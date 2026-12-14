@@ -1,7 +1,8 @@
 """Public software studio pages. Mount via app.include_router(router)."""
+import json
 import os
 from pathlib import Path
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -16,6 +17,9 @@ from omni_site.creative_store import public_items, public_item
 from omni_site.trust_content import PAGES, PAGE_BY_SLUG
 from omni_site.solution_journeys import JOURNEYS, BY_SLUG
 from omni_site.blueprint_specification import compile_specification
+from omni_site.blueprint_graph_draft import graph_draft
+from omni_site.blueprint_plan_import import MAX_BYTES, PlanValidationError, validate_plan
+from omni_site.blueprint_project_plan import build_project_plan
 from omni_site.blueprint_delivery import make_delivery_package
 from omni_site.blueprint_studio import (
     INTEGRATIONS, PRIORITIES, PROCESSES, SECTORS, TEAMS, make_blueprint,
@@ -236,6 +240,143 @@ def download_blueprint_package(
         headers={
             "Content-Disposition": (
                 f'attachment; filename="omnifactory-blueprint-{package.revision}.zip"'
+            ),
+            "Cache-Control": "no-store",
+            "X-Robots-Tag": "noindex, nofollow",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.post("/demo/blueprint/plan", name="download_blueprint_plan")
+def download_blueprint_plan(
+    sector: str = Form(..., max_length=20),
+    team: str = Form(..., max_length=20),
+    process: str = Form(..., max_length=20),
+    priority: str = Form(..., max_length=20),
+    integration: list[str] | None = Form(None),
+):
+    """Export a validated, read-only JSON planning snapshot without persistence."""
+    try:
+        spec = compile_specification(
+            sector=sector, team=team, process=process, priority=priority,
+            integrations=tuple(integration or ()),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    plan = build_project_plan(spec)
+    payload = {
+        "schema": "omnifactory.blueprint.plan.v1",
+        "revision": spec.revision,
+        "status": "draft",
+        "deployable": False,
+        "architecture": plan.architecture,
+        "milestones": plan.milestones,
+        "verification": plan.verification,
+        "risks": plan.risks,
+    }
+    return Response(
+        content=json.dumps(
+            payload, ensure_ascii=False, sort_keys=True, indent=2,
+        ) + "\n",
+        media_type="application/json",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="omnifactory-plan-{spec.revision}.json"'
+            ),
+            "Cache-Control": "no-store",
+            "X-Robots-Tag": "noindex, nofollow",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.post("/demo/blueprint/preview", name="preview_blueprint_plan")
+async def preview_blueprint_plan(
+    plan_file: UploadFile = File(...),
+):
+    """Inspect a user-selected JSON plan without persisting or executing it."""
+    if plan_file.content_type not in ("application/json", "text/plain", "application/octet-stream"):
+        raise HTTPException(status_code=415, detail="JSON file required")
+    try:
+        content = await plan_file.read(MAX_BYTES + 1)
+        preview = validate_plan(content)
+    except PlanValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    finally:
+        await plan_file.close()
+    return Response(
+        content=json.dumps(
+            preview.as_dict(), ensure_ascii=False, sort_keys=True, indent=2,
+        ) + "\n",
+        media_type="application/json",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Robots-Tag": "noindex, nofollow",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.post("/demo/blueprint/preview/html", response_class=HTMLResponse,
+             name="preview_blueprint_plan_html")
+async def preview_blueprint_plan_html(
+    request: Request,
+    plan_file: UploadFile = File(...),
+):
+    """Render a safe, human-readable project preview without storing the upload."""
+    if plan_file.content_type not in (
+        "application/json", "text/plain", "application/octet-stream",
+    ):
+        raise HTTPException(status_code=415, detail="JSON file required")
+    try:
+        content = await plan_file.read(MAX_BYTES + 1)
+        preview = validate_plan(content)
+        plan = json.loads(content)
+    except PlanValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    finally:
+        await plan_file.close()
+    response = templates.TemplateResponse(
+        request=request,
+        name="blueprint_plan_preview.html",
+        context={
+            "preview": preview,
+            "architecture": plan["architecture"],
+            "milestones": plan["milestones"]["items"],
+            "checks": plan["verification"]["checks"],
+            "risks": plan["risks"]["items"],
+        },
+    )
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@router.post("/demo/blueprint/graph-draft", name="export_blueprint_graph_draft")
+async def export_blueprint_graph_draft(
+    plan_file: UploadFile = File(...),
+):
+    """Download an inert graph design from a validated JSON plan."""
+    if plan_file.content_type not in (
+        "application/json", "text/plain", "application/octet-stream",
+    ):
+        raise HTTPException(status_code=415, detail="JSON file required")
+    try:
+        content = await plan_file.read(MAX_BYTES + 1)
+        draft = graph_draft(content)
+    except PlanValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    finally:
+        await plan_file.close()
+    return Response(
+        content=json.dumps(draft, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+        media_type="application/json",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="omnifactory-graph-draft-'
+                f'{draft["source_revision"]}.json"'
             ),
             "Cache-Control": "no-store",
             "X-Robots-Tag": "noindex, nofollow",

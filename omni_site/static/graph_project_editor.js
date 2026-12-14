@@ -341,17 +341,55 @@
       edit("Следующий блок", "next");
     }
     if (node.kind === "choice") {
+      const help = document.createElement("p");
+      help.textContent = "Каждая кнопка ведёт к конкретному блоку. " +
+        "Изменения сохраняются только после нажатия «Сохранить изменения».";
+      inspector.append(help);
       for (const [index, option] of node.options.entries()) {
-        inspector.append(field("Кнопка " + (index + 1), option.label,
-          value => { option.label = value; }));
-        inspector.append(field("Цель кнопки " + (index + 1), option.target,
-          value => { option.target = value; }));
+        const row = document.createElement("div");
+        row.className = "graph-choice-option";
+        const label = field("Кнопка " + (index + 1), option.label, value => {
+          option.label = value;
+          markDirty();
+        });
+        const destination = document.createElement("label");
+        destination.textContent = "Переход к блоку";
+        const select = document.createElement("select");
+        select.setAttribute("aria-label", "Переход кнопки " + (index + 1));
+        for (const target of project.scenario.nodes) {
+          const item = document.createElement("option");
+          item.value = target.id;
+          item.textContent = target.id + " · " + target.kind;
+          select.append(item);
+        }
+        select.value = option.target;
+        select.addEventListener("change", () => {
+          option.target = select.value;
+          renderCanvas();
+          markDirty();
+        });
+        destination.append(select);
+        row.append(label, destination);
+        if (node.options.length > 1) {
+          row.append(makeButton("Удалить кнопку " + (index + 1), () => {
+            node.options.splice(index, 1);
+            renderWorkbench();
+            renderCanvas();
+            markDirty();
+          }));
+        }
+        inspector.append(row);
       }
-      inspector.append(makeButton("+ Кнопка", () => {
+      const addOption = makeButton("+ Кнопка", () => {
         if (node.options.length >= 8) return;
-        node.options.push({label: "Вариант", target: project.scenario.start});
+        node.options.push({label: "Вариант " + (node.options.length + 1),
+          target: project.scenario.start});
         renderWorkbench();
-      }));
+        renderCanvas();
+        markDirty();
+      });
+      addOption.disabled = node.options.length >= 8;
+      inspector.append(addOption);
     }
     inspector.append(makeButton("Соединить с другим блоком", () => {
       connectingFrom = node.id;
@@ -447,16 +485,29 @@
   };
   const exportProject = async () => {
     if (!project) return;
-    status.textContent = "Проверяем и формируем Python ZIP…";
-    const response = await fetch("/api/v1/builder/simple/export", {
-      method: "POST", credentials: "same-origin",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify(project.scenario)
+    if (dirty) {
+      status.textContent = "Сначала сохраните изменения, затем экспортируйте эту ревизию.";
+      return;
+    }
+    if (!project.revision) {
+      status.textContent = "Ревизия проекта не загружена. Обновите редактор.";
+      return;
+    }
+    status.textContent = "Проверяем сохранённую ревизию и формируем Python ZIP…";
+    const response = await fetch("/api/v1/builder/projects/" +
+      encodeURIComponent(projectId) + "/export", {
+      method: "GET", credentials: "same-origin", cache: "no-store",
+      headers: {"If-Match": project.revision}
     });
     if (!response.ok) {
       const details = await response.json().catch(() => ({}));
-      status.textContent = "Экспорт отклонён: " +
-        JSON.stringify(details.detail || details);
+      status.textContent = response.status === 409
+        ? "Проект изменён в другой вкладке. Обновите редактор перед экспортом."
+        : "Экспорт отклонён: " + JSON.stringify(details.detail || details);
+      return;
+    }
+    if (response.headers.get("X-Omni-Project-Revision") !== project.revision) {
+      status.textContent = "Ревизия экспортированного архива не совпадает. Повторите загрузку.";
       return;
     }
     const blob = await response.blob();
@@ -468,7 +519,7 @@
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    status.textContent = "ZIP сформирован из текущей схемы. Telegram-бот не запущен.";
+    status.textContent = "ZIP выпущен из сохранённой ревизии. Telegram-бот не запущен.";
   };
   palette.before(makeButton("Проверить схему", () => {
     runAnalysis().catch(error => { validation.textContent = error.message; });
@@ -644,18 +695,31 @@
         item.textContent = issue.severity + " · " + issue.node_id + ": " + issue.message;
         state.append(item);
       }
+      const revisionLine = document.createElement("p");
+      revisionLine.textContent = "Сохранённая ревизия: " + data.revision.slice(0, 12);
+      state.append(revisionLine);
       const plans = document.createElement("ul");
       for (const plan of data.saved_plans) {
         const item = document.createElement("li");
-        item.textContent = plan.name + " · " + plan.status + " · " + plan.id;
+        item.textContent = plan.name + " · " + plan.status +
+          (plan.current_revision ? " · актуальная ревизия" : " · устаревшая ревизия") +
+          " · " + plan.provider + " · " + plan.id;
         plans.append(item);
       }
       state.append(plans);
-      submit.disabled = !data.scenario_valid;
+      submit.disabled = !data.scenario_valid || dirty || !project ||
+        data.revision !== project.revision;
     };
     form.addEventListener("submit", async event => {
       event.preventDefault();
-      if (dirty && !confirm("План строится по сохранённой версии графа. Продолжить?")) return;
+      if (dirty) {
+        state.textContent = "Сначала сохраните изменения графа перед созданием плана.";
+        return;
+      }
+      if (!project || !project.revision) {
+        state.textContent = "Не удалось определить ревизию. Обновите редактор.";
+        return;
+      }
       submit.disabled = true;
       state.textContent = "Создаём план…";
       try {
@@ -665,11 +729,15 @@
           headers: {"Content-Type": "application/json", ...await csrfHeaders()},
           body: JSON.stringify({
             name: name.value, max_monthly_usd: Number(budget.value),
-            mode: mode.value, transport: transport.value
+            mode: mode.value, transport: transport.value,
+            revision: project.revision
           })
         });
         if (!response.ok) {
           const error = await response.json().catch(() => ({}));
+          if (response.status === 409) {
+            throw new Error("Сохранённая ревизия изменилась. Обновите редактор.");
+          }
           throw new Error(JSON.stringify(error.detail || "Не удалось создать план"));
         }
         const result = await response.json();

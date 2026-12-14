@@ -312,8 +312,20 @@ def export_saved_project(id: str, request: Request):
         ))
         if row is None:
             raise HTTPException(404, "Project not found")
+        expected = request.headers.get("If-Match")
+        if not expected:
+            raise HTTPException(428, detail={
+                "code": "REVISION_REQUIRED",
+                "message": "Укажите ревизию сохранённого проекта перед выпуском.",
+            })
+        ensure_revision(request, row)
         scenario = Scenario.model_validate_json(row.scenario_json)
-    return export_scenario(scenario)
+        revision = project_revision(row)
+    response = export_scenario(scenario)
+    response.headers["X-Omni-Project-Revision"] = revision
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @router.post("/{id}/duplicate", status_code=201)
@@ -382,12 +394,19 @@ def graph_deployment_readiness(id: str, request: Request):
                 continue
             if (manifest.get("version") == "graph-" + row.id or
                     str(manifest.get("version", "")).startswith("graph-" + row.id + "-r")):
+                pinned = str(manifest.get("version", ""))
+                expected = "graph-" + row.id + "-r" + project_revision(row)[:48]
                 linked.append({
                     "id": plan.id, "name": plan.name, "status": plan.status,
                     "manifest_sha256": plan.manifest_sha256,
+                    "version": pinned,
+                    "current_revision": pinned == expected,
+                    "provider": plan.provider,
+                    "created_at": plan.created_at.isoformat() + "Z",
                 })
         return {
-            "project_id": row.id, "scenario_valid": report["ok"],
+            "project_id": row.id, "revision": project_revision(row),
+            "scenario_valid": report["ok"],
             "diagnostics": report, "saved_plans": linked,
             "live_deployment_enabled": False,
             "token_collection_enabled": False,

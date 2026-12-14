@@ -711,6 +711,121 @@ Type /start in your Telegram bot to begin the conversation.
 """
 
 
+_SMOKE_SOURCE = '''"""Offline smoke test for the generated aiogram bot. No BOT_TOKEN required."""
+import importlib.util
+import json
+import tempfile
+from pathlib import Path
+
+
+def main() -> None:
+    base = Path(__file__).resolve().parent
+    scenario = json.loads((base / "scenario.json").read_text(encoding="utf-8"))
+    ids = {node["id"] for node in scenario["nodes"]}
+    if scenario["start"] not in ids or len(ids) != len(scenario["nodes"]):
+        raise RuntimeError("Invalid scenario start or duplicate node IDs")
+    spec = importlib.util.spec_from_file_location("omni_generated_bot_smoke", base / "bot.py")
+    if spec is None or spec.loader is None:
+        raise RuntimeError("Cannot import generated bot")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    with tempfile.TemporaryDirectory(prefix="omni-smoke-") as directory:
+        module.DB_PATH = Path(directory) / "state.sqlite3"
+        module.init_state()
+        key = (1001, 2002)
+        module.CURSORS[key] = scenario["start"]
+        module.VALUES[key] = {"smoke": "persisted"}
+        module.save_state(key)
+        module.CURSORS.clear()
+        module.VALUES.clear()
+        module.init_state()
+        if module.CURSORS.get(key) != scenario["start"]:
+            raise RuntimeError("Cursor did not survive SQLite reload")
+        if module.VALUES.get(key, {}).get("smoke") != "persisted":
+            raise RuntimeError("Variables did not survive SQLite reload")
+        module.CURSORS.pop(key)
+        module.VALUES.pop(key)
+        module.save_state(key)
+        module.init_state()
+        if key in module.CURSORS or key in module.VALUES:
+            raise RuntimeError("Completed conversation was not removed")
+    print("OMNIFACTORY_SMOKE_OK: import, scenario, SQLite restart, cleanup")
+
+
+if __name__ == "__main__":
+    main()
+'''
+
+_BOT_CI_WORKFLOW = """name: Generated Telegram Bot · verification
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install runtime dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Compile generated Python
+        run: python -m py_compile bot.py smoke.py
+      - name: Offline scenario and SQLite restart smoke
+        run: python smoke.py
+      - name: Verify Docker worker build
+        run: docker build --tag omni-generated-bot:ci .
+"""
+
+_DOCKERFILE = """FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+COPY bot.py scenario.json smoke.py ./
+RUN python smoke.py
+RUN useradd --create-home --uid 10001 omni && mkdir -p /data && chown omni:omni /data
+USER omni
+ENV OMNI_STATE_DB=/data/bot_state.sqlite3
+CMD ["python", "bot.py"]
+"""
+
+_RAILWAY_CONFIG = json.dumps({
+    "$schema": "https://railway.app/railway.schema.json",
+    "build": {"builder": "DOCKERFILE", "dockerfilePath": "Dockerfile"},
+    "deploy": {"restartPolicyType": "ON_FAILURE", "restartPolicyMaxRetries": 10},
+}, indent=2) + "\n"
+
+_DEPLOY_README = """# Railway deployment · Telegram bot
+
+1. Create a NEW Railway service from the extracted ZIP files in a private
+   GitHub repository (or upload the files using Railway's supported workflow).
+2. Add BOT_TOKEN as a Railway secret; never put the token in Git.
+3. Attach a Railway volume mounted at /data BEFORE starting the bot.
+   The generated Dockerfile stores SQLite state at /data/bot_state.sqlite3.
+4. Run exactly ONE replica. Polling and local SQLite are not multi-replica safe.
+5. Before deploying, run `python smoke.py` offline (no token or Telegram calls).
+   The Docker build runs this same smoke test and fails on persistence errors.
+6. Push these files to a private GitHub repository. The included GitHub Actions
+   workflow verifies Python, SQLite restart and Docker build on every PR/push.
+   Configure Railway auto-deploy only after this workflow is green.
+7. Deploy the service and inspect logs. Send /start to your bot and test
+   all branches, inputs, variables and restart persistence.
+8. Revoke the bot token immediately if accidentally exposed.
+
+This ZIP is a runnable aiogram bot, not an automatically provisioned service.
+There is no HTTP health endpoint: it is a Telegram polling worker.
+Railway configuration intentionally does not set a web healthcheck.
+Do not connect this bot to the OmniFactory production service/database.
+"""
+
 @router.post("/export")
 def export_scenario(scenario: Scenario):
     """Return a fixed-template ZIP, never executing user content as Python."""
@@ -732,6 +847,11 @@ def export_scenario(scenario: Scenario):
         output.writestr("requirements.txt", "aiogram>=3.0,<4.0\n")
         output.writestr(".env.example", "BOT_TOKEN=YOUR_BOTFATHER_TOKEN\n")
         output.writestr("README.md", _README)
+        output.writestr("Dockerfile", _DOCKERFILE)
+        output.writestr("smoke.py", _SMOKE_SOURCE)
+        output.writestr(".github/workflows/verify.yml", _BOT_CI_WORKFLOW)
+        output.writestr("railway.json", _RAILWAY_CONFIG)
+        output.writestr("DEPLOY_RAILWAY.md", _DEPLOY_README)
     try:
         contract = verify_export_archive(mem.getvalue())
     except ExportContractError as exc:
