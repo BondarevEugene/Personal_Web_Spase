@@ -1,0 +1,8 @@
+{% extends "platform_shell.html" %}{% block title %}Swarm Manager — OmniFactory{% endblock %}{% block content %}
+<p><a href="/admin/fleet">Bot Fleet</a> / Swarm Manager</p><h1>Swarm Manager</h1>
+<p>Operator-managed project groups. Telegram bot identity is not verified by membership.</p>
+<form method="post" action="/admin/swarms/create"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><label>Group name <input name="name" maxlength="100" required></label> <button>Create swarm</button></form>
+<div class="grid">{% for g in groups %}<article class="tile"><b>{{ g.name }}</b></article>{% else %}<p>No swarms yet.</p>{% endfor %}</div>
+<h2>Project assignments</h2><p>First 200 projects. Single means no group assignment.</p>
+{% for p in projects %}<article class="tile"><b>{{ p.name }}</b><form method="post" action="/admin/swarms/assign"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="project_id" value="{{ p.id }}"><select name="swarm_id" aria-label="Swarm"><option value="">Single</option>{% for g in groups %}<option value="{{ g.id }}" {% if p.swarm_id == g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select> <button>Save assignment</button></form></article>{% else %}<p>No projects.</p>{% endfor %}
+{% endblock %}

@@ -745,3 +745,19 @@ class GrowthLead(Base):
     telegram_status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending")
     created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utcnow)
+
+
+class FleetSwarm(Base):
+    __tablename__ = "portal_fleet_swarms"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid)
+    name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+
+
+class FleetMembership(Base):
+    __tablename__ = "portal_fleet_memberships"
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("portal_builder_projects.id", ondelete="CASCADE"), primary_key=True
+    )
+    swarm_id: Mapped[str] = mapped_column(
+        ForeignKey("portal_fleet_swarms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
