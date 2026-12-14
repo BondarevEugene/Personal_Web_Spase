@@ -1,0 +1,10 @@
+{% extends "platform_shell.html" %}{% block title %}Bot Fleet — OmniFactory{% endblock %}{% block content %}
+<p><a href="/admin">Admin Center</a> / Bot Fleet</p><h1>Bot Fleet</h1>
+<p>Platform-wide inventory · read-only · operator access</p>
+<div class="grid">{% for label,value in metrics.items() %}<article class="tile"><small>{{ label }}</small><strong>{{ value }}</strong></article>{% endfor %}</div>
+<h2>Builder projects</h2><p>Projects are not verified running Telegram bots. Latest 200 records.</p>
+<div class="grid">{% for p in projects %}<article class="tile"><b>{{ p.name }}</b><p><small>Account: {{ p.customer_id }}</small></p><small>Project: {{ p.id }}</small></article>{% else %}<p>No projects registered.</p>{% endfor %}</div>
+<h2>Railway services</h2><p>Cached provider observations, not live bot heartbeat. Latest 200 matched bindings.</p>
+<div class="grid">{% for s in services %}<article class="tile"><b>{{ s.name }}</b><p>Provider: {{ s.last_provider_status or "Not checked" }}</p><small>Checked: {{ s.last_checked_at or "Never" }} (UTC)</small><p><small>Account: {{ s.customer_id }}<br>Service: {{ s.service_id }}</small></p></article>{% else %}<p>No matched services.</p>{% endfor %}</div>
+<h2>Management boundaries</h2><p>Telegram identity, swarm membership, Mini CRM synchronization, heartbeat and remote actions are not connected to this inventory yet.</p><a href="/bots/lab">Open account-scoped Bot Lab</a>
+{% endblock %}
