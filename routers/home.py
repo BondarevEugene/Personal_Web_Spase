@@ -106,8 +106,3 @@ async def bot_lab(request: Request):
     response = render(request, "bot_lab.html")
     response.headers["Cache-Control"] = "no-store"
     return response
-
-
-@router.get("/admin", include_in_schema=False)
-async def legacy_admin(request: Request):
-    return RedirectResponse("/bots/lab", status_code=307)
