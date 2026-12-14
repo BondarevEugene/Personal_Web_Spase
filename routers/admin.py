@@ -40,12 +40,17 @@ def admin_center(request: Request):
 
 
 @router.get("/fleet", response_class=HTMLResponse)
-def bot_fleet(request: Request):
+def bot_fleet(request: Request, page: int = 1, q: str = ""):
+    page = max(1, min(page, 100000))
+    q = q.strip()[:100]
     with session_factory()() as db:
         require_operator(request, db)
         projects = db.execute(
-            select(BuilderProject.id, BuilderProject.name, BuilderProject.customer_id)
-            .order_by(BuilderProject.updated_at.desc()).limit(200)
+            select(BuilderProject.id, BuilderProject.name, BuilderProject.customer_id, FleetSwarm.name.label("swarm_name"))
+            .outerjoin(FleetMembership, FleetMembership.project_id == BuilderProject.id)
+            .outerjoin(FleetSwarm, FleetSwarm.id == FleetMembership.swarm_id)
+            .where(BuilderProject.name.icontains(q, autoescape=True))
+            .order_by(BuilderProject.updated_at.desc(), BuilderProject.id).offset((page - 1) * 50).limit(51)
         ).all()
         services = db.execute(
             select(
@@ -65,7 +70,8 @@ def bot_fleet(request: Request):
             "Railway bindings": db.scalar(select(func.count()).select_from(CloudRailwayBinding)),
         }
     response = render(
-        request, "admin_fleet.html", projects=projects, services=services, metrics=metrics,
+        request, "admin_fleet.html", projects=projects[:50], services=services, metrics=metrics,
+        page=page, q=q, has_next=len(projects) > 50,
     )
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Robots-Tag"] = "noindex"
