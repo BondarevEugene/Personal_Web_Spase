@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from omni_site.telegram_leads import StudioLead, format_telegram_message
+from omni_site.telegram_leads import StudioLead
 from portal.growth_admin import STATUSES
 from portal.models import GrowthLead
 
@@ -21,14 +21,6 @@ def test_lead_consent_and_attribution_contract():
     assert lead.utm_campaign == "november"
     with pytest.raises(ValidationError):
         StudioLead(name="", contact="x", topic="", message="short")
-
-
-def test_telegram_payload_escapes_untrusted_fields():
-    lead = StudioLead(name="<b>John</b>", contact="mail@example.com",
-                      topic="CRM", message="Build a CRM <script>alert(1)</script>")
-    message = format_telegram_message(lead)
-    assert "&lt;script&gt;" in message
-    assert "<script>" not in message
 
 
 def test_growth_model_and_statuses():

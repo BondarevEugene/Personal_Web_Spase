@@ -47,6 +47,17 @@ Do **not** share the URL, DB username, password, API token or secrets in chat. N
 - Supply runtime and migration URLs in the Railway service's variables. For a pooled Neon runtime URL, the direct migration URL is required. Do not put connection URLs in chat or code.
 - The Docker startup command runs the portal migration chain before the web service starts, independently of Railway dashboard settings. With no PostgreSQL configured, the public site still deploys but explicitly disables its lead form. A configured migration that fails stops the new release rather than replacing the active one.
 - Grant the intended owner access to Growth CRM through the existing owner/operator flow. Submit one labelled synthetic test with approval, then confirm exactly one lead in `/support/growth`. Telegram delivery is optional; do not enable it just to test CRM.
+
+### Optional private Telegram alerts
+
+Use a dedicated BotFather bot, open its private chat as the owner, and press Start.
+Set `OMNI_STUDIO_BOT_TOKEN` directly in Railway and
+`OMNI_STUDIO_CHAT_ID` to the owner's positive numeric private chat ID. Do not
+paste the token into a conversation or repository. Group/channel IDs are not used.
+The bot sends only a fixed new-lead alert and a link to the protected Growth CRM;
+customer contact details, messages and attribution remain in the database.
+No extra Railway service is required. A failed notification does not discard
+the lead or ask the visitor to submit again.
 - `/health` indicates the web process is responding, not that the form has saved a lead.
 
 ## Commercial policy
