@@ -33,8 +33,15 @@ def lead_intake_configured() -> bool:
     return not os.getenv("RAILWAY_ENVIRONMENT_ID") or has_portal_postgres()
 
 
+def _with_installed_postgres_driver(value: str) -> str:
+    """Keep the bare provider URL stable across SQLAlchemy versions."""
+    if value.startswith("postgresql://"):
+        return value.replace("postgresql://", "postgresql+psycopg2://", 1)
+    return value
+
+
 def database_url() -> str:
-    return (os.getenv("OMNI_PORTAL_DATABASE_URL") or
+    return _with_installed_postgres_driver(os.getenv("OMNI_PORTAL_DATABASE_URL") or
             f"sqlite:///{(ROOT / 'portal_dev.sqlite3').as_posix()}")
 
 
@@ -42,7 +49,7 @@ def migration_url() -> str:
     url = os.getenv("OMNI_PORTAL_MIGRATION_URL") or database_url()
     if "-pooler." in url and url.startswith("postgresql"):
         raise RuntimeError("Use a DIRECT Neon URL for schema migrations (OMNI_PORTAL_MIGRATION_URL)")
-    return url
+    return _with_installed_postgres_driver(url)
 
 
 @lru_cache(maxsize=1)

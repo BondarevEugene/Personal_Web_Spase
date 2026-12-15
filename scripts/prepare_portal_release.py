@@ -30,7 +30,7 @@ def main() -> int:
         if direct.database != make_url(runtime).database:
             raise ValueError("Runtime and migration targets must use the same database")
         command.upgrade(Config(str(ROOT / "portal_alembic.ini")), "head")
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 (sanitize all failure paths)
         # No connection URLs, passwords or SQL parameters in release logs.
         print(f"Portal release migration failed ({type(exc).__name__}); deployment stopped.")
         return 1
