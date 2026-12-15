@@ -12,7 +12,7 @@ def test_founders_on_homepage():
         assert 'id="founders-heading"' in html
         assert '/studio-assets/founders/founder-01.webp' in html
         assert '/studio-assets/founders/founder-02.webp' in html
-        assert 'home_page.bundle.css?v=2' in html
+        assert 'home_page.bundle.css?v=3' in html
         assert 'href="#founders"' in html
         assert html.count('class="omni-founder-card"') == 2
 
