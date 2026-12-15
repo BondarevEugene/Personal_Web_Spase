@@ -48,8 +48,11 @@ def test_growth_statuses_have_a_conversion_outcome():
     ("timeout", "unconfirmed"),
     ("rejected", "unconfirmed"),
 ])
-def test_studio_lead_persists_even_when_notification_is_unavailable(monkeypatch, tmp_path, notification, expected_status):
-    import httpx
+def test_studio_lead_persists_even_when_notification_is_unavailable(
+    monkeypatch, tmp_path, caplog, notification, expected_status,
+):
+    from types import SimpleNamespace
+
     from fastapi.testclient import TestClient
     from sqlalchemy import create_engine, select
     from sqlalchemy.orm import sessionmaker
@@ -62,26 +65,39 @@ def test_studio_lead_persists_even_when_notification_is_unavailable(monkeypatch,
     factory = sessionmaker(bind=engine, expire_on_commit=False)
     monkeypatch.setattr(telegram_leads, "session_factory", lambda: factory)
     monkeypatch.setattr(telegram_leads, "_CLIENT_HITS", telegram_leads.defaultdict(telegram_leads.deque))
+    fake_token = "123456789:synthetic_token_not_for_telegram"
     for key in ("OMNI_STUDIO_BOT_TOKEN", "OMNI_STUDIO_CHAT_ID"):
         monkeypatch.delenv(key, raising=False)
         if notification != "not_configured":
-            monkeypatch.setenv(key, "test-only" if key.endswith("TOKEN") else "123456789")
+            monkeypatch.setenv(key, fake_token if key.endswith("TOKEN") else "123456789")
     if notification == "group":
         monkeypatch.setenv("OMNI_STUDIO_CHAT_ID", "-100123456789")
-    original_client = httpx.AsyncClient
     noticed = []
 
-    def telegram(request):
-        with factory() as db:
-            assert db.scalars(select(GrowthLead)).one().telegram_status == "pending"
-        noticed.append(request)
-        if notification == "timeout":
-            raise httpx.ReadTimeout("test timeout", request=request)
-        return httpx.Response(200, json={"ok": notification == "ok"})
+    class TelegramConnection:
+        def __init__(self, host, timeout):
+            assert host == "api.telegram.org" and timeout == 10
 
-    monkeypatch.setattr(telegram_leads.httpx, "AsyncClient", lambda **kwargs: original_client(
-        transport=httpx.MockTransport(telegram), **kwargs,
-    ))
+        def request(self, method, path, body, headers):
+            with factory() as db:
+                assert db.scalars(select(GrowthLead)).one().telegram_status == "pending"
+            assert method == "POST" and path == f"/bot{fake_token}/sendMessage"
+            assert headers == {"Content-Type": "application/json"}
+            noticed.append(json.loads(body))
+            if notification == "timeout":
+                raise TimeoutError(f"test timeout at {path}")
+
+        def getresponse(self):
+            return SimpleNamespace(
+                status=200 if notification == "ok" else 403,
+                read=lambda limit: b'{"ok": true}',
+            )
+
+        def close(self):
+            pass
+
+    caplog.set_level("DEBUG")
+    monkeypatch.setattr(telegram_leads, "HTTPSConnection", TelegramConnection)
     response = TestClient(app).post("/studio/api/lead", json={
         "name": "Тест", "contact": "a@example.com", "topic": "CRM",
         "message": "Нужна CRM для заявок", "consent": True,
@@ -97,7 +113,7 @@ def test_studio_lead_persists_even_when_notification_is_unavailable(monkeypatch,
         assert not noticed
     else:
         assert len(noticed) == 1
-        assert json.loads(noticed[0].content) == {
+        assert noticed[0] == {
             "chat_id": "123456789",
             "text": "OmniFactory · Новая заявка",
             "link_preview_options": {"is_disabled": True},
@@ -108,4 +124,5 @@ def test_studio_lead_persists_even_when_notification_is_unavailable(monkeypatch,
                 }]],
             },
         }
+    assert fake_token not in caplog.text
     engine.dispose()
