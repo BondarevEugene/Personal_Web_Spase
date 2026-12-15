@@ -1,0 +1,14 @@
+{
+  "name": "Пилот · заявка в студию",
+  "start": "welcome",
+  "nodes": [
+    {"id":"welcome","kind":"choice","text":"Пилот OmniFactory. Хотите обсудить проект?","options":[{"label":"Оставить заявку","target":"name"},{"label":"Не сейчас","target":"cancel"}]},
+    {"id":"name","kind":"input","text":"Как к вам обращаться?","variable":"name","next":"contact"},
+    {"id":"contact","kind":"input","text":"Куда ответить? В симуляции используйте demo@example.invalid.","variable":"contact","next":"topic"},
+    {"id":"topic","kind":"input","text":"Что нужно сделать? Например: сайт или бот.","variable":"topic","next":"brief"},
+    {"id":"brief","kind":"input","text":"Опишите задачу в двух словах.","variable":"message","next":"consent"},
+    {"id":"consent","kind":"choice","text":"{{name}}, подтвердите, что согласны передать контакт и описание задачи студии.","options":[{"label":"Подтверждаю","target":"preview"},{"label":"Отменить","target":"cancel"}]},
+    {"id":"preview","kind":"end","text":"Данные готовы к передаче. В этом пилоте ничего не отправлено."},
+    {"id":"cancel","kind":"end","text":"Отменено. Данные не отправлены."}
+  ]
+}
