@@ -58,12 +58,10 @@ def test_studio_lead_invalid_payload_returns_422():
     assert response.status_code == 422
 
 
-def test_studio_lead_requires_telegram_configuration(monkeypatch):
-    monkeypatch.delenv("OMNI_STUDIO_BOT_TOKEN", raising=False)
-    monkeypatch.delenv("OMNI_STUDIO_CHAT_ID", raising=False)
+def test_studio_lead_without_consent_is_rejected():
     response = client.post("/studio/api/lead", json=VALID_LEAD)
-    assert response.status_code == 503
-    assert response.json()["detail"] == "Telegram lead delivery not configured"
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Consent required"
 
 
 def test_studio_honeypot_does_not_send_telegram_request(monkeypatch):
