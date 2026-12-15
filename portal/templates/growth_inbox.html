@@ -19,19 +19,24 @@
     </nav>
   </header>
 
-  <section aria-label="Сводка" class="summary">
-    <a href="{{ inbox_url(view='list', status='new', overdue='') }}"><span>Новые</span><strong>{{ counts.get('new', 0) }}</strong></a>
-    <a href="{{ inbox_url(view='list', status='new', overdue='true') }}" class="priority"><span>Новые дольше 24 ч</span><strong>{{ waiting }}</strong></a>
-    <a href="{{ inbox_url(view='list', status='qualified', overdue='') }}"><span>В работе</span><strong>{{ counts.get('qualified', 0) }}</strong></a>
-    <a href="{{ inbox_url(view='list', status='won', overdue='') }}"><span>Выиграны</span><strong>{{ counts.get('won', 0) }}</strong></a>
+  <section aria-label="Очередь на сегодня" class="summary">
+    {% for key, name in due_names.items() %}
+      <a href="{{ inbox_url(view='list', status='', overdue='', q='', due=key) }}"{% if key == 'late' %} class="priority"{% endif %}{% if due == key %} aria-current="page"{% endif %}><span>{{ name }}</span><strong>{{ due_counts[key] }}</strong></a>
+    {% endfor %}
+    <a href="{{ inbox_url(view='list', status='new', overdue='true', due='', q='') }}" class="priority"><span>Новые дольше 24 ч</span><strong>{{ waiting }}</strong></a>
   </section>
 
   {% if result == 'saved' %}<p role="status" class="notice">Этап заявки обновлён.</p>{% endif %}
   {% if result == 'conflict' %}<p role="alert" class="notice priority">Этап уже поменялся. Доска обновлена: проверьте карточку и при необходимости переместите её снова.</p>{% endif %}
+  {% if result == 'step_saved' %}<p role="status" class="notice">Следующий шаг сохранён.</p>{% endif %}
+  {% if result == 'step_done' %}<p role="status" class="notice">Шаг отмечен выполненным. Этап заявки не изменился.</p>{% endif %}
+  {% if result == 'step_invalid' %}<p role="alert" class="notice priority" data-step-invalid>Укажите, что нужно сделать, и выберите дату.</p>{% endif %}
+  {% if result == 'step_conflict' %}<p role="alert" class="notice priority">Карточка уже изменилась. Откройте её и проверьте актуальный шаг.</p>{% endif %}
 
   <form method="get" action="/support/growth" class="toolbar" role="search">
     <input type="hidden" name="view" value="{{ view }}">
     {% if overdue %}<input type="hidden" name="overdue" value="true">{% endif %}
+    {% if due %}<input type="hidden" name="due" value="{{ due }}">{% endif %}
     <label class="search"><span class="sr-only">Поиск заявок</span>
       <input type="search" name="q" value="{{ q }}" maxlength="120" placeholder="Имя, контакт или тема">
     </label>
@@ -42,8 +47,18 @@
     </select></label>
     {% endif %}
     <button>Найти</button>
-    {% if q or filter_status or overdue %}<a href="{{ inbox_url(q='', status='', overdue='') }}">Сбросить</a>{% endif %}
+    {% if q or filter_status or overdue or due %}<a href="{{ inbox_url(q='', status='', overdue='', due='') }}">Сбросить</a>{% endif %}
   </form>
+
+  {% macro view_fields() %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="view" value="{{ view }}">
+    <input type="hidden" name="q" value="{{ q }}">
+    <input type="hidden" name="filter_status" value="{{ filter_status }}">
+    <input type="hidden" name="overdue" value="{{ 'true' if overdue else 'false' }}">
+    <input type="hidden" name="page" value="{{ page }}">
+    <input type="hidden" name="due" value="{{ due }}">
+  {% endmacro %}
 
   {% macro card(lead) %}
   <article class="lead" id="lead-{{ lead.id }}" data-lead data-stage="{{ lead.status }}">
@@ -53,6 +68,28 @@
     </header>
     <p class="meta"><time datetime="{{ lead.created_at.isoformat() }}Z">{{ lead.created_at.strftime('%d.%m.%Y %H:%M') }} UTC</time> · {{ lead.utm_source or 'Прямой переход' }}</p>
     {% if lead.id in waiting_ids %}<span class="badge priority">Новая &gt;24 ч</span>{% endif %}
+    {% if lead.next_step %}
+      <div class="step-preview">
+        {% if lead.status in active_statuses and lead.next_step_due %}
+          {% if lead.next_step_due < today %}<span class="badge priority">Просрочено</span>
+          {% elif lead.next_step_due == today %}<span class="badge today">Сегодня</span>{% endif %}
+          <time class="meta" datetime="{{ lead.next_step_due.isoformat() }}">{{ lead.next_step_due.strftime('%d.%m.%Y') }}</time>
+        {% else %}<span class="meta">Последний запланированный шаг</span>{% endif %}
+        <p>{{ lead.next_step }}</p>
+      </div>
+    {% endif %}
+    {% if lead.status in active_statuses %}
+      <details class="step-editor"><summary>{{ 'Изменить следующий шаг' if lead.next_step else 'Добавить следующий шаг' }}</summary>
+        <form class="step-form" method="post" action="/support/growth/{{ lead.id }}/next-step">
+          {{ view_fields() }}
+          <input type="hidden" name="expected_update" value="{{ lead.updated_at.isoformat() }}">
+          <label>Что сделать<input type="text" name="next_step" maxlength="240" placeholder="Например: отправить смету" required value="{{ lead.next_step or '' }}"></label>
+          <label>Срок<input type="date" name="next_step_due" required value="{{ lead.next_step_due.isoformat() if lead.next_step_due else '' }}"></label>
+          <button name="intent" value="save">Сохранить шаг</button>
+          {% if lead.next_step %}<button name="intent" value="done" formnovalidate>Шаг выполнен</button>{% endif %}
+        </form>
+      </details>
+    {% endif %}
     <details><summary>Открыть заявку</summary>
       <p class="contact"><b>Контакт:</b> {{ lead.contact }}</p>
       <p class="message">{{ lead.message }}</p>
@@ -60,13 +97,8 @@
       <p class="meta">Telegram: {{ {'sent':'принято Telegram','pending':'ожидает','unconfirmed':'не подтверждено','not_configured':'не подключён'}.get(lead.telegram_status, 'нет данных') }}</p>
     </details>
     <form class="move" method="post" action="/support/growth/{{ lead.id }}/status">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {{ view_fields() }}
       <input type="hidden" name="expected_status" value="{{ lead.status }}">
-      <input type="hidden" name="view" value="{{ view }}">
-      <input type="hidden" name="q" value="{{ q }}">
-      <input type="hidden" name="filter_status" value="{{ filter_status }}">
-      <input type="hidden" name="overdue" value="{{ 'true' if overdue else 'false' }}">
-      <input type="hidden" name="page" value="{{ page }}">
       <label><span class="sr-only">Этап заявки {{ lead.name }}</span><select name="status">
         {% for key in statuses %}<option value="{{ key }}"{% if lead.status == key %} selected{% endif %}>{{ status_names[key] }}</option>{% endfor %}
       </select></label>
@@ -92,7 +124,7 @@
       {% endfor %}
     </div>
   {% else %}
-    <p class="meta">Заявок: {{ total }}{% if overdue %} · новые дольше 24 ч{% endif %}</p>
+    <p class="meta">Заявок: {{ total }}{% if due %} · {{ due_names[due] }}{% endif %}{% if overdue %} · новые дольше 24 ч{% endif %}</p>
     <section class="list" aria-label="Список заявок">
       {% for lead in leads %}{{ card(lead) }}{% else %}<p class="empty">По этим условиям заявок нет.</p>{% endfor %}
     </section>

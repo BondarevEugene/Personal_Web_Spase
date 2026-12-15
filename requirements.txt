@@ -17,3 +17,4 @@ argon2-cffi>=23.1,<26
 cryptography>=43,<48
 itsdangerous>=2.2,<3
 asyncpg>=0.30,<1
+tzdata>=2024.1
