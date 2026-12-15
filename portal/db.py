@@ -5,7 +5,8 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, make_url
+from sqlalchemy.exc import ArgumentError
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -13,6 +14,23 @@ ROOT = Path(__file__).resolve().parent.parent
 
 class Base(DeclarativeBase):
     pass
+
+
+def has_portal_postgres() -> bool:
+    """Only an explicit PostgreSQL target is durable on Railway."""
+    value = os.getenv("OMNI_PORTAL_DATABASE_URL", "").strip()
+    if not value:
+        return False
+    try:
+        url = make_url(value)
+    except ArgumentError:
+        return False
+    return url.get_backend_name() == "postgresql" and bool(url.host and url.database)
+
+
+def lead_intake_configured() -> bool:
+    """Keep local SQLite development; never accept leads on ephemeral Railway SQLite."""
+    return not os.getenv("RAILWAY_ENVIRONMENT_ID") or has_portal_postgres()
 
 
 def database_url() -> str:
