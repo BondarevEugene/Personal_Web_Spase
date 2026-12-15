@@ -1,0 +1,22 @@
+name: OmniFactory Bot Fleet gateway
+on:
+  pull_request:
+    paths:
+      - 'portal/fleet_gateway.py'
+      - 'routers/admin.py'
+      - 'templates/admin_fleet.html'
+      - 'tests/test_fleet_gateway.py'
+      - '.github/workflows/bot_fleet_gateway.yml'
+permissions:
+  contents: read
+jobs:
+  gateway:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt pytest ruff
+      - run: python -m ruff check portal/fleet_gateway.py tests/test_fleet_gateway.py
+      - run: python -m pytest -q tests/test_fleet_gateway.py tests/test_fleet_migration.py tests/test_railway_fleet_reconciliation.py

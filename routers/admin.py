@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 
 from core.templates import render
 from portal.db import session_factory
+from portal.fleet_gateway import fleet_observations
 from portal.models import (
     BuilderProject,
     CloudDeployment,
@@ -69,9 +70,10 @@ def bot_fleet(request: Request, page: int = 1, q: str = ""):
             "Builder projects": db.scalar(select(func.count()).select_from(BuilderProject)),
             "Railway bindings": db.scalar(select(func.count()).select_from(CloudRailwayBinding)),
         }
+    bots, fleet_message = fleet_observations()
     response = render(
         request, "admin_fleet.html", projects=projects[:50], services=services, metrics=metrics,
-        page=page, q=q, has_next=len(projects) > 50,
+        page_number=page, q=q, has_next=len(projects) > 50, bots=bots, fleet_message=fleet_message,
     )
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Robots-Tag"] = "noindex"
