@@ -4,4 +4,6 @@ from alembic.script import ScriptDirectory
 
 def test_fleet_migration_single_head():
     scripts = ScriptDirectory.from_config(Config("portal_alembic.ini"))
-    assert scripts.get_heads() == ["20261214_portal_24"]
+    heads = scripts.get_heads()
+    assert len(heads) == 1
+    assert "20261214_portal_24" in {step.revision for step in scripts.iterate_revisions(heads[0], "base")}

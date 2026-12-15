@@ -3,9 +3,54 @@
 {% block content %}
 <div class="operator-home">
   <header class="operator-head">
-    <div><small>OPERATIONS / ADMIN</small><h1>Admin Center</h1><p>Review requests, manage public content and troubleshoot services.</p></div>
-    <a class="operator-primary" href="/support/growth">Open Growth CRM <span aria-hidden="true">↗</span></a>
+    <div><small>OPERATIONS / ADMIN</small><h1>Admin Center</h1><p>Заявки, поддержка и состояние сервисов.</p></div>
+    <a class="operator-primary" href="/support/growth">Открыть Growth CRM <span aria-hidden="true">↗</span></a>
   </header>
+
+  <section aria-labelledby="operator-attention">
+    <h2 id="operator-attention">Требует внимания</h2>
+    <div class="attention-grid">
+      <div class="tile attention-card">
+        <div class="attention-title"><h3>Просроченные шаги</h3><span class="attention-count{% if due_count %} attention-warn{% endif %}">{{ due_count }}</span></div>
+        {% if due_rows %}<ul class="attention-rows">
+          {% for lead in due_rows %}
+            <li><a href="/support/growth?lead={{ lead.id|urlencode }}#lead-{{ lead.id|urlencode }}"><b>{{ lead.next_step }}</b><small>{{ lead.topic }} · срок {{ lead.next_step_due.strftime('%d.%m.%Y') }}</small></a></li>
+          {% endfor %}
+        </ul>{% else %}<p>Просроченных шагов нет.</p>{% endif %}
+        <a class="attention-link" href="/support/growth?view=list&amp;due=late">Все просроченные шаги ↗</a>
+      </div>
+      <div class="tile attention-card">
+        <div class="attention-title"><h3>Поддержка ждёт ответа</h3><span class="attention-count{% if waiting_count %} attention-warn{% endif %}">{{ waiting_count }}</span></div>
+        {% if support_rows %}<ul class="attention-rows">
+          {% for ticket in support_rows %}
+            <li><a href="/support/desk/{{ ticket.id|urlencode }}"><b>{{ ticket.subject }}</b><small>Ожидает с {{ ticket.waiting_since.strftime('%d.%m.%Y %H:%M') }} UTC</small></a></li>
+          {% endfor %}
+        </ul>{% else %}<p>Обращений, ожидающих ответа, нет.</p>{% endif %}
+        <a class="attention-link" href="/support/desk?attention=true">Все обращения без ответа ↗</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="tile" id="attention-bots" aria-labelledby="operator-signals">
+    <div class="attention-title"><h2 id="operator-signals">Сигналы ботов</h2><a href="/admin/fleet">Открыть Bot Fleet ↗</a></div>
+    {% if fleet_error or signal_error %}
+      <p>Не удалось прочитать подключение к реестру. Состояние ботов неизвестно.</p>
+    {% elif not fleet_count %}
+      <p>Реестр ботов ещё не подключён. Состояние ботов неизвестно.</p>
+    {% elif not signals_checked %}
+      <p>Настроено подключений: {{ fleet_count }}. Сигналы на этом экране ещё не проверены.</p>
+    {% else %}
+      <ul class="attention-rows signal-rows" aria-label="Результаты проверки сигналов">
+        {% for bot in signals %}
+          <li><b>@{{ bot.username }}</b><small{% if bot.status != 'Signal received' %} class="attention-warn"{% endif %}>
+            {{ 'Свежий сигнал' if bot.status == 'Signal received' else signal_labels.get(bot.status, 'Состояние неизвестно') }}
+            {% if bot.heartbeat_utc %} · {{ bot.heartbeat_utc }}{% endif %}</small></li>
+        {% else %}<li>Нет подтверждённых наблюдений.</li>{% endfor %}
+      </ul>
+    {% endif %}
+    {% if fleet_count %}<a class="attention-link" href="/admin?check_bots=true#attention-bots">Проверить сигналы сейчас</a>{% endif %}
+    <p><small>Сигнал не подтверждает обработку заказов. Статусы Railway смотрите отдельно в Bot Fleet.</small></p>
+  </section>
 
   <section aria-labelledby="operator-overview">
     <h2 id="operator-overview">Overview</h2>
