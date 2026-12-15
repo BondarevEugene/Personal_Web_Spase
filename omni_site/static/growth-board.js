@@ -1,9 +1,13 @@
 (() => {
   const formatDate = new Intl.DateTimeFormat('ru-RU', {dateStyle: 'short', timeStyle: 'short'});
-  document.querySelectorAll('.lead time').forEach(time => {
+  document.querySelectorAll('.lead time[datetime$="Z"]').forEach(time => {
     const date = new Date(time.dateTime);
     if (!Number.isNaN(date.valueOf())) time.textContent = formatDate.format(date);
   });
+  if (document.querySelector('[data-step-invalid]') && location.hash.startsWith('#lead-')) {
+    const editor = document.getElementById(location.hash.slice(1))?.querySelector('.step-editor');
+    if (editor) editor.open = true;
+  }
   const board = document.querySelector('.board');
   if (!board) return;
   let moving = null;
