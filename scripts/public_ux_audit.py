@@ -139,25 +139,24 @@ def audit(base_url: str, output: Path) -> int:
                     if not geometry["title"]:
                         issues.append("missing document title")
                     if route == "/":
-                        if page.locator(
-                            ".omni-hero-pathways a"
-                        ).count() != 3:
-                            issues.append("hero business routes missing")
+                        hero = page.locator(".of-hero")
+                        primary = hero.locator(".of-primary")
+                        if (primary.count() != 1 or not primary.is_visible()
+                                or primary.get_attribute("href") != "/studio#contact"):
+                            issues.append("primary project CTA missing")
+                        if page.locator(".of-services a").count() != 4:
+                            issues.append("service paths missing")
                         if width <= 430:
-                            contact = page.locator(".omni-mobile-contact")
-                            if not contact.is_visible():
-                                issues.append("mobile contact CTA hidden")
-                            menu = page.locator("#menu-toggle")
+                            menu = page.locator(".of-mobile-menu summary")
                             if not menu.is_visible():
                                 issues.append("mobile menu toggle hidden")
                             else:
                                 menu.click()
-                                if menu.get_attribute(
-                                    "aria-expanded"
-                                ) != "true":
-                                    issues.append(
-                                        "mobile navigation failed to open"
-                                    )
+                                if not page.locator(
+                                    ".of-mobile-menu nav a[href='/services']"
+                                ).is_visible():
+                                    issues.append("mobile navigation failed to open")
+                                menu.click()
                     if route in ("/demo", "/demo/telegram"):
                         if page.locator(
                             "[data-demo-tab]"

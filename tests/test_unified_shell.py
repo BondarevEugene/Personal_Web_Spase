@@ -3,11 +3,9 @@
 No browser or database required; this catches nav drift and malformed cabinet KPIs.
 """
 from pathlib import Path
-import re
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = (
-    "index.html",
     "templates/builder_pro_final.html",
     "templates/cloud_deploy.html",
     "templates/automation_studio.html",
@@ -33,18 +31,15 @@ def test_all_primary_pages_load_unified_shell():
         assert content.count("unified_shell.css") == 1, page
 
 
-def test_home_uses_top_level_routes_and_right_section_navigation():
+def test_public_home_separates_sales_navigation_from_private_tools():
     page = _html("index.html")
-    top = page.split('<nav id="main-nav"', 1)[1].split("</nav>", 1)[0]
-    assert 'href="#founders"' not in top
-    for href in ("/architect", "/cloud/deploy", "/automation/studio", "/account"):
+    top = page.split('<nav class="of-desktop-nav"', 1)[1].split("</nav>", 1)[0]
+    for href in ("/services", "/cases", "/demo"):
         assert f'href="{href}"' in top
-    aside = page.split('class="omni-section-rail"', 1)[1].split("</nav>", 1)[0]
-    for target in ("workspace", "products", "founders", "status"):
-        assert f'href="#{target}"' in aside
-        assert re.search(r'id="' + target + r'"', page)
-    assert 'id="omni-idea-next"' in page
-    assert "/studio-assets/unified_shell.js?v=1" in page
+    assert 'href="/admin' not in page
+    assert 'href="/account/login"' in page
+    assert 'href="/architect"' in page
+    assert "omni-section-rail" not in page
 
 
 def test_customer_dashboard_kpis_have_balanced_article_tags():

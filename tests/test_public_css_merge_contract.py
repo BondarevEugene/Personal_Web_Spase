@@ -9,20 +9,6 @@ from server import app
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_homepage_uses_only_existing_two_ordered_stylesheets():
-    html = TestClient(app).get("/")
-    assert html.status_code == 200
-    styles = [
-        line.strip()
-        for line in html.text.splitlines()
-        if '<link rel="stylesheet"' in line
-    ]
-    assert len(styles) == 2
-    assert '/studio-assets/site.css?v=3' in styles[0]
-    assert '/studio-assets/home_features.bundle.css?v=1' in styles[1]
-    assert 'home.bundle.css' not in html.text
-
-
 def test_generated_feature_bundle_is_byte_identical_and_ordered():
     actual = (STATIC / OUTPUT).read_text(encoding="utf-8")
     assert actual == build()

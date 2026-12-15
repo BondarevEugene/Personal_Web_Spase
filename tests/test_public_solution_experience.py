@@ -74,7 +74,7 @@ def test_homepage_and_search_sitemap_link_experience_lab(monkeypatch):
     page = CLIENT.get("/")
     assert page.status_code == 200
     assert 'href="/demo"' in page.text
-    assert "Показываем путь решения." in page.text
+    assert "Посмотрите, как это устроено" in page.text
     for journey in JOURNEYS:
         assert f'href="/demo/{journey.slug}"' in page.text
 

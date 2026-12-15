@@ -1,4 +1,4 @@
-"""Build the one-request homepage CSS from the current two authoritative layers.
+"""Build the one-request homepage CSS from the current authoritative layers.
 
 Preserves the site.css @import as the first rule and the homepage feature order.
 The existing build_home_css.py remains authoritative for the feature layer.
@@ -10,7 +10,7 @@ from pathlib import Path
 
 STATIC = Path(__file__).resolve().parents[1] / "omni_site" / "static"
 OUTPUT = STATIC / "home_page.bundle.css"
-SOURCES = ("site.css", "home_features.bundle.css")
+SOURCES = ("site.css", "home_features.bundle.css", "home_showcase.css")
 HEADER = "/* GENERATED FILE — run python -m scripts.build_home_page_css */\n"
 
 

@@ -1,3 +1,36 @@
-{% extends "platform_shell.html" %}{% block title %}Admin Center — OmniFactory{% endblock %}{% block content %}
-<h1>Admin Center</h1><p>Operator command center · live database totals</p><div class="grid">{% for label, value in metrics.items() %}<article class="tile"><small>{{ label }}</small><strong>{{ value }}</strong></article>{% endfor %}</div>
-<h2>Management</h2><div class="grid">{% for label, url, detail in [("Growth CRM","/support/growth","Lead pipeline and conversion"),("Support Desk","/support/desk","Tickets and customer support"),("Content","/support/content","Public content management"),("Creative Studio","/support/creative","Creative publishing"),("Bot Fleet","/admin/fleet","Platform-wide project and service inventory"),("Bot Lab","/bots/lab","Existing bot operations workspace"),("Automation","/automation/control","Existing automation controls"),("Diagnostics","/dashboard","HTTP service checks")] %}<article class="tile"><h2><a href="{{ url }}">{{ label }}</a></h2><p>{{ detail }}</p></article>{% endfor %}</div><p><small>Bot Lab and automation retain their own account permissions. Fleet-wide metrics, finance and infrastructure telemetry are not connected here yet.</small></p>{% endblock %}
+{% extends "platform_shell.html" %}
+{% block title %}Admin Center — OmniFactory{% endblock %}
+{% block content %}
+<div class="operator-home">
+  <header class="operator-head">
+    <div><small>OPERATIONS / ADMIN</small><h1>Admin Center</h1><p>Review requests, manage public content and troubleshoot services.</p></div>
+    <a class="operator-primary" href="/support/growth">Open Growth CRM <span aria-hidden="true">↗</span></a>
+  </header>
+
+  <section aria-labelledby="operator-overview">
+    <h2 id="operator-overview">Overview</h2>
+    <p><small>Totals from the platform database, not live service telemetry.</small></p>
+    <dl class="grid operator-metrics">
+      {% for label, value in metrics.items() %}
+      <div class="tile"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+      {% endfor %}
+    </dl>
+  </section>
+
+  {% for heading, links in [
+    ("Clients and requests", [("Growth CRM", "/support/growth", "Review new leads and move them through the pipeline."), ("Support Desk", "/support/desk", "Read and respond to support tickets.")]),
+    ("Public website", [("Content", "/support/content", "Manage public content and editorial settings."), ("Creative Studio", "/support/creative", "Edit and publish homepage, service and case copy.")]),
+    ("Bots and infrastructure", [("Bot Fleet", "/admin/fleet", "View bot projects, groups, Railway bindings and available heartbeat signals."), ("Bot Lab", "/bots/lab", "Open the existing bot workspace."), ("Automation", "/automation/control", "Open the automation operations console."), ("Diagnostics", "/dashboard", "Check the status of HTTP services.")])
+  ] %}
+  <section aria-labelledby="operator-section-{{ loop.index }}">
+    <h2 id="operator-section-{{ loop.index }}">{{ heading }}</h2>
+    <div class="grid">
+      {% for label, url, detail in links %}
+      <a class="tile operator-link" href="{{ url }}"><span>{{ label }} <b aria-hidden="true">↗</b></span><small>{{ detail }}</small></a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+  <p><small>Bot Lab and Automation keep their own access rules.</small></p>
+</div>
+{% endblock %}
