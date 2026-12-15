@@ -1,9 +1,120 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Growth CRM · OmniFactory</title>
-<style>body{margin:0;background:#080f1c;color:#eaf1ff;font:15px/1.6 system-ui,sans-serif}main{max-width:1240px;margin:auto;padding:36px 20px}a{color:#9fd4ff}h1{font-size:clamp(30px,5vw,52px)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.panel,.lead{background:#101d30;border:1px solid #2b405d;border-radius:16px;padding:18px}.panel strong{font-size:26px;display:block}.filters{display:flex;gap:10px;flex-wrap:wrap;margin:25px 0}.filters a{border:1px solid #38516e;padding:7px 13px;border-radius:99px}.lead{margin:12px 0}.meta{color:#a6b9d2;font-size:13px}.message{white-space:pre-wrap;overflow-wrap:anywhere}.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}select,button{font:inherit;border-radius:8px;padding:8px;background:#172d47;color:#fff;border:1px solid #56718c}button{cursor:pointer}@media(min-width:900px){.lead{display:grid;grid-template-columns:1fr 1.4fr;gap:24px}}</style></head><body><main>
-<a href="/support/desk">← Операторский кабинет</a><h1>Growth CRM</h1><p>Заявки с сайта · источники · воронка продаж</p>
-<form class="actions" action="/support/growth/telegram-check" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">Проверить подключение Telegram</button><span class="meta">Без заявки и без сообщения.</span></form>
-<section class="grid">{% for key in statuses %}<div class="panel"><span>{{ key }}</span><strong>{{ counts.get(key,0) }}</strong></div>{% endfor %}</section>
-<nav class="filters"><a href="/support/growth">Все</a>{% for key in statuses %}<a href="/support/growth?status={{ key }}">{{ key }}</a>{% endfor %}</nav>
-<section class="panel"><strong>Источники</strong>{% for source, count in sources.items() %}<span>{{ source }} · {{ count }}{% if not loop.last %} · {% endif %}</span>{% endfor %}</section>
-{% for lead in leads %}<article class="lead"><div><h2>{{ lead.name }}</h2><p class="meta">{{ lead.created_at }} · {{ lead.topic }} · {{ lead.status }}</p><p>Контакт: {{ lead.contact }}</p><p class="meta">Источник: {{ lead.source_path }} · {{ lead.utm_source or "direct" }} / {{ lead.utm_medium }} / {{ lead.utm_campaign }}</p><p class="meta">Telegram: {{ lead.telegram_status }}</p></div><div><p class="message">{{ lead.message }}</p><form class="actions" action="/support/growth/{{ lead.id }}/status" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><label for="status-{{ lead.id }}">Этап</label><select id="status-{{ lead.id }}" name="status">{% for key in statuses %}<option value="{{ key }}"{% if lead.status == key %} selected{% endif %}>{{ key }}</option>{% endfor %}</select><button type="submit">Сохранить</button></form></div></article>{% else %}<p>Пока нет заявок по выбранному фильтру.</p>{% endfor %}
-</main></body></html>
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Заявки · Growth CRM</title>
+  <link rel="stylesheet" href="/studio-assets/growth-board.css">
+  <script src="/studio-assets/growth-board.js" defer></script>
+</head>
+<body>
+<main>
+  <a class="back" href="/support/desk">← Операторский кабинет</a>
+  <header class="intro">
+    <div><p class="eyebrow">OMNIFACTORY · GROWTH CRM</p><h1>Заявки</h1></div>
+    <nav aria-label="Вид заявок" class="tabs">
+      <a href="{{ inbox_url(view='board', status='') }}"{% if view == 'board' %} aria-current="page"{% endif %}>Доска</a>
+      <a href="{{ inbox_url(view='list', status='') }}"{% if view == 'list' %} aria-current="page"{% endif %}>Список</a>
+    </nav>
+  </header>
+
+  <section aria-label="Сводка" class="summary">
+    <a href="{{ inbox_url(view='list', status='new', overdue='') }}"><span>Новые</span><strong>{{ counts.get('new', 0) }}</strong></a>
+    <a href="{{ inbox_url(view='list', status='new', overdue='true') }}" class="priority"><span>Новые дольше 24 ч</span><strong>{{ waiting }}</strong></a>
+    <a href="{{ inbox_url(view='list', status='qualified', overdue='') }}"><span>В работе</span><strong>{{ counts.get('qualified', 0) }}</strong></a>
+    <a href="{{ inbox_url(view='list', status='won', overdue='') }}"><span>Выиграны</span><strong>{{ counts.get('won', 0) }}</strong></a>
+  </section>
+
+  {% if result == 'saved' %}<p role="status" class="notice">Этап заявки обновлён.</p>{% endif %}
+  {% if result == 'conflict' %}<p role="alert" class="notice priority">Этап уже поменялся. Доска обновлена: проверьте карточку и при необходимости переместите её снова.</p>{% endif %}
+
+  <form method="get" action="/support/growth" class="toolbar" role="search">
+    <input type="hidden" name="view" value="{{ view }}">
+    {% if overdue %}<input type="hidden" name="overdue" value="true">{% endif %}
+    <label class="search"><span class="sr-only">Поиск заявок</span>
+      <input type="search" name="q" value="{{ q }}" maxlength="120" placeholder="Имя, контакт или тема">
+    </label>
+    {% if view == 'list' %}
+    <label><span class="sr-only">Этап</span><select name="status">
+      <option value="">Все этапы</option>
+      {% for key in statuses %}<option value="{{ key }}"{% if filter_status == key %} selected{% endif %}>{{ status_names[key] }}</option>{% endfor %}
+    </select></label>
+    {% endif %}
+    <button>Найти</button>
+    {% if q or filter_status or overdue %}<a href="{{ inbox_url(q='', status='', overdue='') }}">Сбросить</a>{% endif %}
+  </form>
+
+  {% macro card(lead) %}
+  <article class="lead" id="lead-{{ lead.id }}" data-lead data-stage="{{ lead.status }}">
+    <header class="card-head">
+      <div><h3>{{ lead.name }}</h3><p>{{ lead.topic }}</p></div>
+      {% if view == 'board' %}<span class="grip" draggable="true" data-grip aria-hidden="true" title="Перетащить карточку">⠿</span>{% endif %}
+    </header>
+    <p class="meta"><time datetime="{{ lead.created_at.isoformat() }}Z">{{ lead.created_at.strftime('%d.%m.%Y %H:%M') }} UTC</time> · {{ lead.utm_source or 'Прямой переход' }}</p>
+    {% if lead.id in waiting_ids %}<span class="badge priority">Новая &gt;24 ч</span>{% endif %}
+    <details><summary>Открыть заявку</summary>
+      <p class="contact"><b>Контакт:</b> {{ lead.contact }}</p>
+      <p class="message">{{ lead.message }}</p>
+      <p class="meta">Источник: {{ lead.source_path }} · {{ lead.utm_source or 'Прямой переход' }}{% if lead.utm_medium %} / {{ lead.utm_medium }}{% endif %}{% if lead.utm_campaign %} / {{ lead.utm_campaign }}{% endif %}</p>
+      <p class="meta">Telegram: {{ {'sent':'принято Telegram','pending':'ожидает','unconfirmed':'не подтверждено','not_configured':'не подключён'}.get(lead.telegram_status, 'нет данных') }}</p>
+    </details>
+    <form class="move" method="post" action="/support/growth/{{ lead.id }}/status">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="expected_status" value="{{ lead.status }}">
+      <input type="hidden" name="view" value="{{ view }}">
+      <input type="hidden" name="q" value="{{ q }}">
+      <input type="hidden" name="filter_status" value="{{ filter_status }}">
+      <input type="hidden" name="overdue" value="{{ 'true' if overdue else 'false' }}">
+      <input type="hidden" name="page" value="{{ page }}">
+      <label><span class="sr-only">Этап заявки {{ lead.name }}</span><select name="status">
+        {% for key in statuses %}<option value="{{ key }}"{% if lead.status == key %} selected{% endif %}>{{ status_names[key] }}</option>{% endfor %}
+      </select></label>
+      <button type="submit">Сохранить</button>
+    </form>
+  </article>
+  {% endmacro %}
+
+  {% if view == 'board' %}
+    <p class="meta desktop-hint">На компьютере возьмите карточку за ⠿. На телефоне выберите этап и нажмите «Сохранить».</p>
+    <nav class="lanes-nav" aria-label="Перейти к этапу">
+      {% for key in statuses %}<a href="#stage-{{ key }}">{{ status_names[key] }} <b>{{ group_totals.get(key, 0) }}</b></a>{% endfor %}
+    </nav>
+    <div class="board" aria-label="Воронка заявок">
+      {% for key in statuses %}
+      <section class="lane" data-lane="{{ key }}" id="stage-{{ key }}" aria-labelledby="title-{{ key }}">
+        <header class="lane-head"><h2 id="title-{{ key }}">{{ status_names[key] }}</h2><span class="count">{{ group_totals.get(key,0) }}</span></header>
+        {% for lead in groups[key] %}{{ card(lead) }}{% else %}<p class="empty">Пока пусто</p>{% endfor %}
+        {% if group_totals.get(key,0) > groups[key]|length %}
+          <a class="more" href="{{ inbox_url(view='list', status=key) }}">Все заявки этапа ({{ group_totals[key] }}) →</a>
+        {% endif %}
+      </section>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="meta">Заявок: {{ total }}{% if overdue %} · новые дольше 24 ч{% endif %}</p>
+    <section class="list" aria-label="Список заявок">
+      {% for lead in leads %}{{ card(lead) }}{% else %}<p class="empty">По этим условиям заявок нет.</p>{% endfor %}
+    </section>
+    {% if page > 1 or has_next %}<nav class="pager" aria-label="Страницы">
+      {% if page > 1 %}<a href="{{ inbox_url(page=page-1) }}">← Назад</a>{% endif %}
+      <span>Страница {{ page }}</span>
+      {% if has_next %}<a href="{{ inbox_url(page=page+1) }}">Дальше →</a>{% endif %}
+    </nav>{% endif %}
+  {% endif %}
+
+  <details class="settings">
+    <summary>Источники заявок</summary>
+    <ul>{% for source, count in sources %}<li>{{ source or 'Прямой переход / не указан' }} · {{ count }}</li>{% else %}<li>Заявок пока нет</li>{% endfor %}</ul>
+  </details>
+  <details class="settings">
+    <summary>Диагностика</summary>
+    <form action="/support/growth/telegram-check" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit">Проверить подключение Telegram</button>
+      <span class="meta">Без заявки и без сообщения.</span>
+    </form>
+  </details>
+</main>
+</body>
+</html>
