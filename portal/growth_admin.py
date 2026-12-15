@@ -168,6 +168,72 @@ def growth_inbox(
         return response
 
 
+_ATTENTION_PAGE_SIZE = 25
+_ATTENTION_FILTERS = {
+    "all": "Все", "deadline": "Сроки", "step": "Следующие шаги",
+    "new": "Ждут разбора", "unplanned": "Без плана",
+}
+
+
+@router.get("/attention", response_class=HTMLResponse)
+def growth_attention(
+    request: Request, kind: str = Query("all", max_length=16),
+    page: int = Query(1, ge=1, le=100000),
+):
+    kind = kind if kind in _ATTENTION_FILTERS else "all"
+    today = _queue_today()
+    now = utcnow()
+    deadline = GrowthLead.deadline
+    step_due = GrowthLead.next_step_due
+    conditions = {
+        "deadline": deadline <= today,
+        "step": step_due <= today,
+        "new": (GrowthLead.status == "new") & (GrowthLead.created_at <= now - timedelta(hours=24)),
+        "unplanned": (
+            (GrowthLead.status != "new") & step_due.is_(None)
+            & (GrowthLead.updated_at <= now - timedelta(hours=48))
+        ),
+    }
+    conditions = {"all": or_(*conditions.values()), **conditions}
+    active = GrowthLead.status.in_(ACTIVE_STATUSES)
+    severity = case(
+        (deadline < today, 0), (step_due < today, 1),
+        (deadline == today, 2), (step_due == today, 3),
+        (conditions["new"], 4), else_=5,
+    )
+    relevant_date = case(
+        (severity.in_((0, 2)), deadline),
+        (severity.in_((1, 3)), step_due),
+        else_=None,
+    )
+    with session_factory()() as db:
+        operator = require_operator(request, db)
+        counts = db.execute(
+            select(*(func.count(case((condition, 1))).label(key) for key, condition in conditions.items()))
+            .select_from(GrowthLead).where(active),
+        ).one()._mapping
+        total = counts[kind]
+        last_page = max(1, (total + _ATTENTION_PAGE_SIZE - 1) // _ATTENTION_PAGE_SIZE)
+        page = min(page, last_page)
+        # Project only what the queue displays. Contacts and request text stay in the private card.
+        rows = db.execute(
+            select(
+                GrowthLead.id, GrowthLead.name, GrowthLead.topic, GrowthLead.status, GrowthLead.priority,
+                deadline, step_due, GrowthLead.next_step,
+                *(condition.label(f"flag_{key}") for key, condition in conditions.items() if key != "all"),
+            ).where(active, conditions[kind]).order_by(
+                severity, relevant_date, priority_order(), GrowthLead.created_at, GrowthLead.id,
+            ).offset((page - 1) * _ATTENTION_PAGE_SIZE).limit(_ATTENTION_PAGE_SIZE),
+        ).all() if total else []
+        response = form_page(
+            request, "growth_attention.html", user=operator, attention_view=True,
+            filters=_ATTENTION_FILTERS, kind=kind, counts=counts, rows=rows, page=page,
+            last_page=last_page, today=today, priorities=PRIORITIES, status_names=STATUS_NAMES,
+        )
+    response.headers["X-Robots-Tag"] = "noindex"
+    return response
+
+
 @router.post("/telegram-check", response_class=HTMLResponse)
 def growth_telegram_check(request: Request, csrf_token: str = Form("")):
     verify_csrf(request, csrf_token)

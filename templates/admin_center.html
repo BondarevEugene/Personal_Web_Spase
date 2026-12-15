@@ -9,7 +9,10 @@
   </header>
 
   <section class="ops-module operator-action-area" aria-labelledby="operator-attention">
-    <h2 id="operator-attention">Требует внимания</h2>
+    <div class="attention-title">
+      <h2 id="operator-attention">Требует внимания</h2>
+      <a class="attention-link" href="/support/growth/attention">Очередь заявок {{ icon('arrow') }}</a>
+    </div>
     <div class="attention-grid">
       <div class="tile attention-card{% if not ending_count %} is-empty{% endif %}">
         <div class="attention-title"><h3><span aria-hidden="true">◷</span> Дедлайны заявок</h3><span class="attention-count{% if ending_count %} attention-warn{% endif %}">{{ ending_count }}</span></div>
