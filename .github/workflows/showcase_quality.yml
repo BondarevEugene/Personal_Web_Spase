@@ -1,0 +1,33 @@
+name: OmniFactory Showcase Quality
+on:
+  pull_request:
+    paths:
+      - "index.html"
+      - "omni_site/**"
+      - "templates/admin_center.html"
+      - "templates/platform_shell.html"
+      - "scripts/build_home_page_css.py"
+      - "tests/test_home_page_bundle.py"
+      - "tests/test_public_visual_excellence.py"
+      - "tests/test_fleet_gateway.py"
+      - ".github/workflows/showcase_quality.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  showcase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt pytest
+      - run: python -m scripts.build_home_page_css --check
+      - run: >-
+          python -m pytest -q
+          tests/test_home_page_bundle.py tests/test_public_visual_excellence.py
+          tests/test_public_growth_experience.py tests/test_creative_content_studio.py
+          tests/test_growth_crm_pipeline.py tests/test_fleet_gateway.py

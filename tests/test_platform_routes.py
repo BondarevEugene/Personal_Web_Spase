@@ -5,13 +5,12 @@ from server import app
 client = TestClient(app)
 
 
-def test_platform_matches_studio_visual_system():
+def test_public_showcase_links_studio_and_builder():
     r = client.get("/")
     assert r.status_code == 200
-    assert 'href="/studio-assets/site.css?v=3"' in r.text
-    assert 'href="/studio-assets/platform.css?v=1"' in r.text
+    assert 'href="/studio-assets/home_page.bundle.css?v=2"' in r.text
     assert 'href="/studio"' in r.text
-    assert 'href="/builder_pro_final.html"' in r.text
+    assert 'href="/architect"' in r.text
 
 
 def test_platform_css_is_served():

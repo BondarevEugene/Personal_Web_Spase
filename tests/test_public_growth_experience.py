@@ -17,16 +17,15 @@ def test_public_homepage_has_product_first_hero_and_real_conversion_routes():
     response = CLIENT.get("/")
     assert response.status_code == 200
     body = response.text
-    assert "Меньше рутины. Больше возможностей." in body
-    assert "Ваш бизнес." in body
+    assert "Упрощаем работу." in body
+    assert "Собираем сложное." in body
     assert 'href="/studio#contact"' in body
     assert 'href="/architect"' in body
     assert 'id="benefit"' in body
     assert 'id="growth-calculator"' in body
     assert 'id="growth-money"' in body
     assert 'id="growth-solution"' in body
-    assert 'href="/automation/studio"' in body
-    assert 'home_page.bundle.css?v=1' in body
+    assert 'home_page.bundle.css?v=2' in body
     assert 'public_growth.js?v=1' in body
     assert 'name="description"' in body
     assert 'property="og:title"' in body

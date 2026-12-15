@@ -82,9 +82,9 @@ def test_public_shell_does_not_change_authenticated_account_layout():
     assert 'class="journal-header omni-global-header"' not in markup
 
 
-def test_public_homepage_keeps_original_navigation_and_interactive_lab():
+def test_public_homepage_keeps_service_navigation_and_interactive_lab():
     markup = CLIENT.get("/").text
-    assert 'class="site-header"' in markup
+    assert 'class="of-header"' in markup
     assert 'href="/demo"' in markup
     assert 'id="growth-calculator"' in markup
     assert 'class="journal-header omni-global-header"' not in markup

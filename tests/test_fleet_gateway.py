@@ -7,9 +7,11 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 from test_creative_content_studio import db_ready, operator, registered  # noqa: F401
 
 from portal.fleet_gateway import Connection, configuration, fetch_observation
+from server import app
 
 BOT = Connection("food_porn", "TestKitchen_bot", 123456789, "f" * 64)
 ORIGIN = "https://registry.example"
@@ -79,3 +81,18 @@ def test_config_is_opt_in_and_contains_no_user_supplied_origins(monkeypatch):
         "bot_key": BOT.key, "username": BOT.username, "telegram_id": BOT.expected_id, "read_key": BOT.read_key,
     }]))
     assert configuration() == (ORIGIN, (BOT,))
+
+
+@pytest.mark.usefixtures("db_ready")
+def test_admin_center_groups_existing_actions_without_broadening_access(monkeypatch):
+    assert TestClient(app).get("/admin").status_code == 401
+    visitor = registered("adminvisitor")
+    assert visitor.get("/admin").status_code == 403
+    result = operator(monkeypatch).get("/admin")
+    assert result.status_code == 200
+    assert result.headers["cache-control"] == "no-store"
+    assert result.headers["x-robots-tag"] == "noindex"
+    for label in ("Clients and requests", "Public website", "Bots and infrastructure"):
+        assert label in result.text
+    for href in ("/support/growth", "/support/creative", "/admin/fleet", "/dashboard"):
+        assert f'href="{href}"' in result.text
