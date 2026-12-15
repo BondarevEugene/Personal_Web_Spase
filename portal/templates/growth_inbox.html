@@ -2,8 +2,8 @@
 {% block section_key %}leads{% endblock %}
 {% block title %}{{ 'Карточка' if focus_lead else 'Заявки' }} · Growth CRM{% endblock %}
 {% block assets %}
-<link rel="stylesheet" href="/studio-assets/growth-board.css?v=2">
-<script src="/studio-assets/growth-board.js" defer></script>
+<link rel="stylesheet" href="/studio-assets/growth-board.css?v=3">
+<script src="/studio-assets/growth-board.js?v=2" defer></script>
 {% endblock %}
 {% block content %}
 <div class="growth-ui{% if focus_lead %} growth-detail{% endif %}">
@@ -75,6 +75,7 @@
   {% macro move_stage(lead) %}
     <form class="move" method="post" action="/support/growth/{{ lead.id }}/status">
       {{ view_fields() }}
+      <input type="hidden" name="mobile_board" value="false">
       <input type="hidden" name="expected_status" value="{{ lead.status }}">
       <label><span class="sr-only">Этап заявки {{ lead.name }}</span><select name="status">
         {% for key in statuses %}<option value="{{ key }}"{% if lead.status == key %} selected{% endif %}>{{ status_names[key] }}</option>{% endfor %}
@@ -183,7 +184,13 @@
     <nav class="lanes-nav" aria-label="Перейти к этапу">
       {% for key in statuses %}<a href="#stage-{{ key }}">{{ status_names[key] }} <b>{{ group_totals.get(key, 0) }}</b></a>{% endfor %}
     </nav>
-    <div class="board" aria-label="Воронка заявок">
+    <div class="mobile-lane-picker" data-lane-picker hidden>
+      <label for="mobile-lane">Этап</label>
+      <select id="mobile-lane" aria-controls="growth-pipeline" data-lane-select>
+        {% for key in statuses %}<option value="{{ key }}">{{ status_names[key] }} ({{ group_totals.get(key, 0) }})</option>{% endfor %}
+      </select>
+    </div>
+    <div class="board" id="growth-pipeline" aria-label="Воронка заявок">
       {% for key in statuses %}
       <section class="lane" data-lane="{{ key }}" id="stage-{{ key }}" aria-labelledby="title-{{ key }}">
         <header class="lane-head"><h2 id="title-{{ key }}">{{ status_names[key] }}</h2><span class="count">{{ group_totals.get(key,0) }}</span></header>

@@ -10,6 +10,44 @@
   }
   const board = document.querySelector('.board');
   if (!board) return;
+  const picker = document.querySelector('[data-lane-picker]');
+  const laneSelect = picker?.querySelector('[data-lane-select]');
+  const lanes = Array.from(board.querySelectorAll('[data-lane]'));
+  if (laneSelect && lanes.length && window.matchMedia) {
+    const narrow = window.matchMedia('(max-width: 640px)');
+    const breakpoint = () => {
+      const mobile = narrow.matches;
+      const work = board.closest('.queue-work');
+      const visible = lanes.find(lane => lane.dataset.lane === laneSelect.value) || lanes[0];
+      picker.hidden = !mobile;
+      work?.classList.toggle('has-mobile-lane', mobile);
+      board.querySelectorAll('input[name="mobile_board"]').forEach(field => {
+        field.value = mobile ? 'true' : 'false';
+      });
+      for (const lane of lanes) lane.hidden = mobile && lane !== visible;
+    };
+    const syncFromLocation = () => {
+      const target = document.getElementById(location.hash.slice(1));
+      const chosen = target?.closest('[data-lane]');
+      const lane = lanes.includes(chosen)
+        ? chosen
+        : (lanes.find(item => item.querySelector('[data-lead]')) || lanes[0]);
+      laneSelect.value = lane.dataset.lane;
+      breakpoint();
+    };
+    laneSelect.addEventListener('change', () => {
+      const chosen = lanes.find(lane => lane.dataset.lane === laneSelect.value);
+      if (!chosen) return;
+      breakpoint();
+      // Preserve the visible stage on reload/back without jumping past the picker.
+      try { history.replaceState(history.state, '', '#' + chosen.id); } catch {
+        // The picker still works in webviews with a restricted history API.
+      }
+    });
+    narrow.addEventListener('change', breakpoint);
+    window.addEventListener('hashchange', syncFromLocation);
+    syncFromLocation();
+  }
   let moving = null;
 
   function clear() {

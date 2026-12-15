@@ -75,3 +75,32 @@ def test_move_is_protected_persistent_and_rejects_stale_cards(db_ready, monkeypa
     assert "Этап уже поменялся" in client.get(stale.headers["location"]).text
     with session_factory()() as db:
         assert db.get(GrowthLead, lead_id).status == "review"
+
+
+def test_mobile_board_mounts_all_stages_and_reopens_destination(db_ready, monkeypatch):  # noqa: F811
+    lead_id = add_lead("Mobile transfer")
+    client = operator(monkeypatch)
+    board = client.get(PATH)
+    assert '<select id="mobile-lane" aria-controls="growth-pipeline" data-lane-select>' in board.text
+    assert '<option value="new">Новые (1)</option>' in board.text
+    assert 'id="stage-won"' in board.text
+    assert 'data-lane-picker' not in client.get(PATH, params={"view": "list"}).text
+    assert client.get("/studio-assets/growth-board.js?v=2").status_code == 200
+
+    form = {"expected_status": "new", "status": "review"}
+    moved = client.post(f"{PATH}/{lead_id}/status", follow_redirects=False, data={
+        **form, "csrf_token": csrf(client, PATH), "mobile_board": "true",
+    })
+    assert moved.headers["location"].endswith("#stage-review")
+    assert '<option value="review">На разборе (1)</option>' in client.get(PATH).text
+
+    stale = client.post(f"{PATH}/{lead_id}/status", follow_redirects=False, data={
+        "expected_status": "new", "status": "won", "csrf_token": csrf(client, PATH), "mobile_board": "true",
+    })
+    assert "result=conflict" in stale.headers["location"]
+    assert stale.headers["location"].endswith("#stage-review")
+
+    desktop = client.post(f"{PATH}/{lead_id}/status", follow_redirects=False, data={
+        "expected_status": "review", "status": "won", "csrf_token": csrf(client, PATH),
+    })
+    assert "#" not in desktop.headers["location"]
