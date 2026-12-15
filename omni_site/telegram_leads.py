@@ -153,7 +153,7 @@ async def create_lead(lead: StudioLead, request: Request) -> dict[str, bool]:
             db.flush()
             lead_id = saved.id
             db.commit()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 (sanitize all failure paths)
         # Never put database credentials, SQL parameters or customer details in logs.
         logger.error("Studio lead storage failed (%s)", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Lead storage unavailable") from None

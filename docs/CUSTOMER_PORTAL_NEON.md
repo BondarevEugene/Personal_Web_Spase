@@ -45,7 +45,7 @@ Do **not** share the URL, DB username, password, API token or secrets in chat. N
 
 - Use a dedicated OmniFactory PostgreSQL database. Do not point the portal at Food_Porn, Little Legend, or another application's database.
 - Supply runtime and migration URLs in the Railway service's variables. For a pooled Neon runtime URL, the direct migration URL is required. Do not put connection URLs in chat or code.
-- The Railway pre-deploy command runs the portal migration chain before the web service starts. With no PostgreSQL configured, the public site still deploys but explicitly disables its lead form. A configured migration that fails stops the new release rather than replacing the active one.
+- The Docker startup command runs the portal migration chain before the web service starts, independently of Railway dashboard settings. With no PostgreSQL configured, the public site still deploys but explicitly disables its lead form. A configured migration that fails stops the new release rather than replacing the active one.
 - Grant the intended owner access to Growth CRM through the existing owner/operator flow. Submit one labelled synthetic test with approval, then confirm exactly one lead in `/support/growth`. Telegram delivery is optional; do not enable it just to test CRM.
 - `/health` indicates the web process is responding, not that the form has saved a lead.
 
