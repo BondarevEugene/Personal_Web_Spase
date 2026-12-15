@@ -1,11 +1,17 @@
 {% extends "operator_console.html" %}
 {% block section_key %}leads{% endblock %}
 {% block title %}Требует внимания · Growth CRM{% endblock %}
-{% block assets %}<link rel="stylesheet" href="/studio-assets/growth-attention.css?v=1">{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/growth-attention.css?v=2">{% endblock %}
 {% block content %}
 {% macro filter_url(key, target=1) -%}
   /support/growth/attention?kind={{ key }}{% if target > 1 %}&amp;page={{ target }}{% endif %}
 {%- endmacro %}
+{% macro action_context(lead) %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="expected_update" value="{{ lead.updated_at.isoformat() }}">
+  <input type="hidden" name="attention_kind" value="{{ kind }}">
+  <input type="hidden" name="page" value="{{ page }}">
+{% endmacro %}
 <div class="growth-attention">
   <header class="operator-head">
     <h1>Требует внимания</h1>
@@ -21,6 +27,10 @@
       <summary>Как собрана очередь</summary>
       <p>Сначала просрочка, потом дела на сегодня. «Ждут разбора» — новые от 24 часов. «Без плана» — заявки в работе без следующего шага и без обновлений от 48 часов. Закрытые заявки не показываются.</p>
     </details>
+    {% if result == 'step_saved' %}<p class="ga-notice" role="status">Следующий шаг сохранён.</p>{% endif %}
+    {% if result == 'step_done' %}<p class="ga-notice" role="status">Шаг отмечен выполненным. Этап и дедлайн не изменились.</p>{% endif %}
+    {% if result == 'step_invalid' %}<p class="ga-notice is-error" role="alert">Укажи действие и дату следующего шага.</p>{% endif %}
+    {% if result == 'step_conflict' %}<p class="ga-notice is-error" role="alert">Заявка уже изменилась. Очередь обновлена, повтори действие при необходимости.</p>{% endif %}
     {% if rows %}
     <ul class="ga-list" aria-label="Заявки, требующие внимания">
       {% for lead in rows %}
@@ -39,6 +49,23 @@
           {% if lead.flag_new %}<span class="ga-badge">Без разбора ≥24 ч</span>{% endif %}
           {% if lead.flag_unplanned %}<span class="ga-badge">Нет следующего шага ≥48 ч</span>{% endif %}
           {% if lead.flag_step and lead.next_step %}<span class="ga-action">{{ lead.next_step }}</span>{% endif %}
+        </div>
+        <div class="ga-actions">
+          <details class="ga-editor"{% if result == 'step_invalid' and edit == lead.id %} open{% endif %}>
+            <summary>{{ 'Изменить шаг' if lead.next_step else 'Назначить шаг' }}</summary>
+            <form class="ga-edit-form" method="post" action="/support/growth/{{ lead.id }}/next-step">
+              {{ action_context(lead) }}
+              <label>Что сделать<input name="next_step" maxlength="240" required value="{{ lead.next_step or '' }}"></label>
+              <label>Дата шага<input name="next_step_due" type="date" required value="{{ lead.next_step_due.isoformat() if lead.next_step_due else '' }}"></label>
+              <button type="submit" name="intent" value="save">Сохранить</button>
+            </form>
+          </details>
+          {% if lead.next_step %}
+          <form class="ga-done-form" method="post" action="/support/growth/{{ lead.id }}/next-step">
+            {{ action_context(lead) }}
+            <button type="submit" name="intent" value="done">Шаг выполнен</button>
+          </form>
+          {% endif %}
         </div>
       </li>
       {% endfor %}

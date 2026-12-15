@@ -178,7 +178,8 @@ _ATTENTION_FILTERS = {
 @router.get("/attention", response_class=HTMLResponse)
 def growth_attention(
     request: Request, kind: str = Query("all", max_length=16),
-    page: int = Query(1, ge=1, le=100000),
+    page: int = Query(1, ge=1, le=100000), result: str = Query("", max_length=24),
+    edit: str = Query("", max_length=36),
 ):
     kind = kind if kind in _ATTENTION_FILTERS else "all"
     today = _queue_today()
@@ -219,7 +220,7 @@ def growth_attention(
         rows = db.execute(
             select(
                 GrowthLead.id, GrowthLead.name, GrowthLead.topic, GrowthLead.status, GrowthLead.priority,
-                deadline, step_due, GrowthLead.next_step,
+                deadline, step_due, GrowthLead.next_step, GrowthLead.updated_at,
                 *(condition.label(f"flag_{key}") for key, condition in conditions.items() if key != "all"),
             ).where(active, conditions[kind]).order_by(
                 severity, relevant_date, priority_order(), GrowthLead.created_at, GrowthLead.id,
@@ -229,6 +230,7 @@ def growth_attention(
             request, "growth_attention.html", user=operator, attention_view=True,
             filters=_ATTENTION_FILTERS, kind=kind, counts=counts, rows=rows, page=page,
             last_page=last_page, today=today, priorities=PRIORITIES, status_names=STATUS_NAMES,
+            result=result, edit=edit,
         )
     response.headers["X-Robots-Tag"] = "noindex"
     return response
@@ -290,10 +292,19 @@ def update_growth_next_step(
     expected_update: str = Form("", max_length=32), intent: str = Form("save"),
     view: str = Form("board"), q: str = Form("", max_length=120), filter_status: str = Form(""),
     overdue: bool = Form(False), page: int = Form(1, ge=1, le=100000), due: str = Form(""),
-    focus_lead: str = Form("", max_length=36),
+    focus_lead: str = Form("", max_length=36), attention_kind: str = Form("", max_length=16),
 ):
     verify_csrf(request, csrf_token)
     target = lead_id if focus_lead else ""
+
+    def redirect(result: str):
+        if attention_kind in _ATTENTION_FILTERS:
+            params = {"kind": attention_kind, "page": str(page), "result": result}
+            if result == "step_invalid":
+                params["edit"] = lead_id
+            return RedirectResponse("/support/growth/attention?" + urlencode(params), status_code=303)
+        return _growth_redirect(view, result, q, filter_status, overdue, page, due, lead_id, target)
+
     with session_factory()() as db:
         operator = require_operator(request, db)
         lead = db.get(GrowthLead, lead_id)
@@ -307,12 +318,15 @@ def update_growth_next_step(
             except ValueError:
                 deadline = None
             if not description or not deadline or deadline.isoformat() != next_step_due or "\x00" in description:
-                return _growth_redirect(view, "step_invalid", q, filter_status, overdue, page, due, lead_id, target)
+                return redirect("step_invalid")
         elif intent != "done":
             raise HTTPException(422, "Invalid action")
 
-        if lead.status not in ACTIVE_STATUSES or expected_update != lead.updated_at.isoformat():
-            return _growth_redirect(view, "step_conflict", q, filter_status, overdue, page, due, lead_id, target)
+        if (
+            lead.status not in ACTIVE_STATUSES or expected_update != lead.updated_at.isoformat()
+            or (intent == "done" and not lead.next_step)
+        ):
+            return redirect("step_conflict")
         changed = db.execute(update(GrowthLead).where(
             GrowthLead.id == lead_id, GrowthLead.updated_at == lead.updated_at,
             GrowthLead.status.in_(ACTIVE_STATUSES),
@@ -324,4 +338,4 @@ def update_growth_next_step(
         if changed.rowcount:
             add_event(db, lead_id, operator.id, "Следующий шаг сохранён" if intent == "save" else "Шаг выполнен")
         db.commit()
-    return _growth_redirect(view, result, q, filter_status, overdue, page, due, lead_id, target)
+    return redirect(result)
