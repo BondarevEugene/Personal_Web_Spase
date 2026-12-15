@@ -22,13 +22,15 @@ Security:
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import re
 import time
 from collections import defaultdict, deque
+from http.client import HTTPException as HTTPClientError
+from http.client import HTTPSConnection
 
-import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.exc import SQLAlchemyError
@@ -84,6 +86,23 @@ def telegram_notification_payload(chat_id: str) -> dict:
             "inline_keyboard": [[{"text": "Открыть в CRM", "url": _GROWTH_INBOX}]],
         },
     }
+
+
+def _send_telegram_notification(token: str, payload: dict) -> bool:
+    """Use a fixed HTTPS host without logging the token-bearing request path."""
+    connection = HTTPSConnection("api.telegram.org", timeout=10)
+    try:
+        connection.request(
+            "POST", f"/bot{token}/sendMessage", json.dumps(payload).encode("utf-8"),
+            {"Content-Type": "application/json"},
+        )
+        response = connection.getresponse()
+        if response.status != 200:
+            return False
+        result = json.loads(response.read(65_536))
+        return isinstance(result, dict) and result.get("ok") is True
+    finally:
+        connection.close()
 
 
 async def _check_rate_limit(client: str) -> None:
@@ -146,15 +165,12 @@ async def create_lead(lead: StudioLead, request: Request) -> dict[str, bool]:
     if not configured:
         return {"ok": True}
 
-    payload = telegram_notification_payload(chat_id)
     delivered = False
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload)
-            response.raise_for_status()
-            result = response.json()
-            delivered = isinstance(result, dict) and result.get("ok") is True
-    except (httpx.HTTPError, ValueError):
+        delivered = await asyncio.to_thread(_send_telegram_notification, token, telegram_notification_payload(chat_id))
+    except (HTTPClientError, OSError, ValueError):
+        pass
+    if not delivered:
         logger.warning("Studio lead stored, but Telegram notification was not confirmed")
     try:
         with session_factory()() as db:
