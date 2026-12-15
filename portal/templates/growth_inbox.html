@@ -1,31 +1,30 @@
-<!doctype html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="robots" content="noindex,nofollow">
-  <title>Заявки · Growth CRM</title>
-  <link rel="stylesheet" href="/studio-assets/growth-board.css">
-  <script src="/studio-assets/growth-board.js" defer></script>
-</head>
-<body>
-<main>
-  <a class="back" href="/admin">← Admin Center</a>
+{% extends "operator_console.html" %}
+{% block section_key %}leads{% endblock %}
+{% block title %}{{ 'Карточка' if focus_lead else 'Заявки' }} · Growth CRM{% endblock %}
+{% block assets %}
+<link rel="stylesheet" href="/studio-assets/growth-board.css?v=2">
+<script src="/studio-assets/growth-board.js" defer></script>
+{% endblock %}
+{% block content %}
+<div class="growth-ui{% if focus_lead %} growth-detail{% endif %}">
   <header class="intro">
-    <div><p class="eyebrow">OMNIFACTORY · GROWTH CRM</p><h1>{{ 'Карточка заявки' if focus_lead else 'Заявки' }}</h1></div>
+    <h1>{{ 'Карточка заявки' if focus_lead else 'Заявки' }}</h1>
+    {% if focus_lead %}<a class="queue-back" href="/support/growth">← К заявкам</a>{% else %}
     <nav aria-label="Вид заявок" class="tabs">
       <a href="{{ inbox_url(view='board', status='', lead='') }}"{% if view == 'board' %} aria-current="page"{% endif %}>Доска</a>
       <a href="{{ inbox_url(view='list', status='', lead='') }}"{% if view == 'list' %} aria-current="page"{% endif %}>Список</a>
     </nav>
+    {% endif %}
   </header>
 
   {% if not focus_lead %}
-  <section aria-label="Очередь на сегодня" class="summary">
+  <section class="ops-module queue-controls" aria-label="Сводка и поиск">
+  <div aria-label="Очередь на сегодня" class="summary" role="group">
     {% for key, name in due_names.items() %}
       <a href="{{ inbox_url(view='list', status='', overdue='', q='', due=key, lead='', ending='') }}"{% if key == 'late' %} class="priority"{% endif %}{% if due == key %} aria-current="page"{% endif %}><span>{{ name }}</span><strong>{{ due_counts[key] }}</strong></a>
     {% endfor %}
     <a href="{{ inbox_url(view='list', status='new', overdue='true', due='', q='', lead='', ending='') }}" class="priority"><span>Новые дольше 24 ч</span><strong>{{ waiting }}</strong></a>
-  </section>
+  </div>
   {% endif %}
 
   {% if result == 'saved' %}<p role="status" class="notice">Этап заявки обновлён.</p>{% endif %}
@@ -59,6 +58,7 @@
     <button>Найти</button>
     {% if q or filter_status or overdue or due or ending %}<a href="{{ inbox_url(q='', status='', overdue='', due='', lead='', ending='') }}">Сбросить</a>{% endif %}
   </form>
+  </section>
   {% endif %}
 
   {% macro view_fields() %}
@@ -98,6 +98,7 @@
     {% if focus_lead %}
     {{ move_stage(lead) }}
     <nav class="detail-jump" aria-label="Разделы заявки"><a href="#lead-client">Клиент</a><a href="#lead-planning">План</a><a href="#lead-materials">Материалы</a><a href="#lead-history">История</a></nav>
+    <div class="lead-detail-grid">
     <section class="lead-detail-section" id="lead-client" aria-label="Данные клиента">
       <h4>Клиент и задача</h4>
       <p class="contact"><b>Контакт:</b> {{ lead.contact }}</p>
@@ -114,7 +115,6 @@
         <div><label for="card-deadline">Дедлайн заявки</label><input id="card-deadline" name="deadline" type="date" value="{{ lead.deadline.isoformat() if lead.deadline else '' }}"></div>
         <button>Сохранить план</button>
       </form>
-    </section>
     {% endif %}
     {% if lead.id in waiting_ids %}<span class="badge priority">Новая &gt;24 ч</span>{% endif %}
     {% if lead.next_step %}
@@ -127,8 +127,9 @@
         <p>{{ lead.next_step }}</p>
       </div>
     {% endif %}
+    {% if not focus_lead %}<div class="queue-card-actions">{% endif %}
     {% if lead.status in active_statuses %}
-      <details class="step-editor"><summary>{{ 'Изменить следующий шаг' if lead.next_step else 'Добавить следующий шаг' }}</summary>
+      <details class="step-editor"><summary>{{ ('Изменить следующий шаг' if lead.next_step else 'Добавить следующий шаг') if focus_lead else 'Следующий шаг' }}</summary>
         <form class="step-form" method="post" action="/support/growth/{{ lead.id }}/next-step">
           {{ view_fields() }}
           <input type="hidden" name="expected_update" value="{{ lead.updated_at.isoformat() }}">
@@ -140,6 +141,7 @@
       </details>
     {% endif %}
     {% if focus_lead %}
+    </section>
     <section class="lead-detail-section" id="lead-materials">
       <h4>Файлы и ссылки <small>· {{ materials|length }}</small></h4>
       {% if materials %}<ul class="record-list">{% for record in materials %}<li>
@@ -167,12 +169,17 @@
       {% if history %}<ol class="record-list">{% for event in history %}<li><span>{{ event.label }}</span><small><time datetime="{{ event.created_at.isoformat() }}Z">{{ event.created_at.strftime('%d.%m.%Y %H:%M') }} UTC</time>{% if event.display_name %} · {{ event.display_name }}{% endif %}</small></li>{% endfor %}</ol>{% endif %}
       <p class="meta">Поступление заявки: {{ lead.created_at.strftime('%d.%m.%Y %H:%M') }} UTC. Показываются до 50 последних действий; старые изменения задним числом не записываются.</p>
     </section>
-    {% else %}<a class="open-lead" href="{{ inbox_url(lead=lead.id, ending='') }}">Открыть заявку <span aria-hidden="true">↗</span></a>{{ move_stage(lead) }}{% endif %}
+    </div>
+    {% else %}
+    <details class="stage-editor"><summary>Сменить этап</summary>{{ move_stage(lead) }}</details>
+    </div>
+    {% endif %}
   </article>
   {% endmacro %}
 
+  <section class="ops-module queue-work" aria-label="{{ 'Карточка заявки' if focus_lead else 'Рабочая очередь' }}">
   {% if view == 'board' %}
-    <p class="meta desktop-hint">На компьютере возьмите карточку за ⠿. На телефоне выберите этап и нажмите «Сохранить».</p>
+    <p class="meta desktop-hint">Перетащите за ⠿ или выберите «Сменить этап».</p>
     <nav class="lanes-nav" aria-label="Перейти к этапу">
       {% for key in statuses %}<a href="#stage-{{ key }}">{{ status_names[key] }} <b>{{ group_totals.get(key, 0) }}</b></a>{% endfor %}
     </nav>
@@ -199,6 +206,9 @@
     </nav>{% endif %}
   {% endif %}
 
+  </section>
+  {% if not focus_lead %}
+  <div class="queue-settings" aria-label="Служебные инструменты" role="group">
   <details class="settings">
     <summary>Источники заявок</summary>
     <ul>{% for source, count in sources %}<li>{{ source or 'Прямой переход / не указан' }} · {{ count }}</li>{% else %}<li>Заявок пока нет</li>{% endfor %}</ul>
@@ -211,6 +221,7 @@
       <span class="meta">Без заявки и без сообщения.</span>
     </form>
   </details>
-</main>
-</body>
-</html>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
