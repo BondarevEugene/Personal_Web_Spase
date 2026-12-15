@@ -11,6 +11,11 @@ from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.orm import defer
 
 from portal.db import session_factory
+from portal.growth_navigation import (
+    ATTENTION_FILTERS,
+    attention_context,
+    attention_return_url,
+)
 from portal.growth_records import PRIORITIES, add_event, card_records, priority_order
 from portal.growth_records import router as records_router
 from portal.models import GrowthLead, utcnow
@@ -38,7 +43,7 @@ def _queue_today() -> date:
 
 def _growth_redirect(
     view: str, result: str, q: str, status: str, overdue: bool, page: int, due: str, anchor: str = "",
-    focus_lead: str = "", stage_anchor: str = "",
+    focus_lead: str = "", stage_anchor: str = "", return_context: dict[str, str] | None = None,
 ):
     params = {"view": "list" if view == "list" else "board", "result": result}
     if q:
@@ -53,6 +58,7 @@ def _growth_redirect(
         params["due"] = due
     if focus_lead:
         params["lead"] = focus_lead
+        params.update(return_context or {})
     suffix = f"#lead-{quote(anchor, safe='')}" if anchor else ""
     if not suffix and view == "board" and stage_anchor in STATUSES:
         suffix = f"#stage-{stage_anchor}"
@@ -70,6 +76,7 @@ def growth_inbox(
     status = status if status in STATUSES else ""
     view = "list" if view == "list" or (status and view != "board") else "board"
     due = due if due in DUE_NAMES else ""
+    return_context = attention_context(request.query_params) if lead else {}
     if lead:
         view, status, q, overdue, due, page = "list", "", "", False, "", 1
         ending = False
@@ -162,6 +169,8 @@ def growth_inbox(
             page=page, total=total, has_next=page * PAGE_SIZE < total, inbox_url=inbox_url, result=result,
             today=today, due=due, due_names=DUE_NAMES, due_counts=due_counts, active_statuses=ACTIVE_STATUSES,
             focus_lead=lead, materials=materials, history=history, priorities=PRIORITIES, ending=ending,
+            attention_back=attention_return_url(return_context),
+            attention_query=("?" + urlencode(return_context)) if return_context else "",
         )
         response.headers["X-Robots-Tag"] = "noindex"
         response.headers["Cache-Control"] = "no-store"
@@ -169,10 +178,6 @@ def growth_inbox(
 
 
 _ATTENTION_PAGE_SIZE = 25
-_ATTENTION_FILTERS = {
-    "all": "Все", "deadline": "Сроки", "step": "Следующие шаги",
-    "new": "Ждут разбора", "unplanned": "Без плана",
-}
 
 
 @router.get("/attention", response_class=HTMLResponse)
@@ -181,7 +186,7 @@ def growth_attention(
     page: int = Query(1, ge=1, le=100000), result: str = Query("", max_length=24),
     edit: str = Query("", max_length=36),
 ):
-    kind = kind if kind in _ATTENTION_FILTERS else "all"
+    kind = kind if kind in ATTENTION_FILTERS else "all"
     today = _queue_today()
     now = utcnow()
     deadline = GrowthLead.deadline
@@ -228,7 +233,7 @@ def growth_attention(
         ).all() if total else []
         response = form_page(
             request, "growth_attention.html", user=operator, attention_view=True,
-            filters=_ATTENTION_FILTERS, kind=kind, counts=counts, rows=rows, page=page,
+            filters=ATTENTION_FILTERS, kind=kind, counts=counts, rows=rows, page=page,
             last_page=last_page, today=today, priorities=PRIORITIES, status_names=STATUS_NAMES,
             result=result, edit=edit,
         )
@@ -282,6 +287,7 @@ def update_growth_status(request: Request, lead_id: str,
     return _growth_redirect(
         view, result, q, filter_status, overdue, page, due, focus_lead=lead_id if focus_lead else "",
         stage_anchor=actual_status if mobile_board and not focus_lead else "",
+        return_context=attention_context(request.query_params),
     )
 
 
@@ -298,12 +304,15 @@ def update_growth_next_step(
     target = lead_id if focus_lead else ""
 
     def redirect(result: str):
-        if attention_kind in _ATTENTION_FILTERS:
+        if attention_kind in ATTENTION_FILTERS:
             params = {"kind": attention_kind, "page": str(page), "result": result}
             if result == "step_invalid":
                 params["edit"] = lead_id
             return RedirectResponse("/support/growth/attention?" + urlencode(params), status_code=303)
-        return _growth_redirect(view, result, q, filter_status, overdue, page, due, lead_id, target)
+        return _growth_redirect(
+            view, result, q, filter_status, overdue, page, due, lead_id, target,
+            return_context=attention_context(request.query_params),
+        )
 
     with session_factory()() as db:
         operator = require_operator(request, db)

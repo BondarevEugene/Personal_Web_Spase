@@ -10,6 +10,7 @@ from sqlalchemy import case, func, select
 from starlette.datastructures import UploadFile
 
 from portal.db import session_factory
+from portal.growth_navigation import attention_context
 from portal.models import Customer, GrowthLead, GrowthLeadRecord, utcnow
 from portal.security import verify_csrf
 from portal.support_admin import require_operator
@@ -51,9 +52,10 @@ def card_records(db, lead_id: str):
     return materials, events
 
 
-def card_redirect(lead_id: str, result: str, anchor: str):
+def card_redirect(request: Request, lead_id: str, result: str, anchor: str):
+    params = {"lead": lead_id, "result": result, **attention_context(request.query_params)}
     return RedirectResponse(
-        "/support/growth?" + urlencode({"lead": lead_id, "result": result}) + "#" + anchor, status_code=303,
+        "/support/growth?" + urlencode(params) + "#" + anchor, status_code=303,
     )
 
 
@@ -80,9 +82,9 @@ def update_planning(
             if (end and end.isoformat() != deadline) or priority not in PRIORITIES:
                 raise ValueError
         except ValueError:
-            return card_redirect(lead_id, "planning_invalid", "lead-planning")
+            return card_redirect(request, lead_id, "planning_invalid", "lead-planning")
         if lead.updated_at.isoformat() != expected_update:
-            return card_redirect(lead_id, "step_conflict", "lead-planning")
+            return card_redirect(request, lead_id, "step_conflict", "lead-planning")
         if lead.priority != priority:
             add_event(db, lead_id, operator.id, f"Приоритет: {PRIORITIES[priority]}")
         if lead.deadline != end:
@@ -91,7 +93,7 @@ def update_planning(
         lead.priority, lead.deadline = priority, end
         lead.updated_at = utcnow()
         db.commit()
-    return card_redirect(lead_id, "planning_saved", "lead-planning")
+    return card_redirect(request, lead_id, "planning_saved", "lead-planning")
 
 
 def _safe_link(value: str) -> bool:
@@ -122,13 +124,13 @@ def attach_link(request: Request, lead_id: str, csrf_token: str = Form(""),
         require_lead(db, lead_id, lock=True)
         label, url = label.strip(), url.strip()
         if not label or "\x00" in label or not _safe_link(url):
-            return card_redirect(lead_id, "link_invalid", "lead-materials")
+            return card_redirect(request, lead_id, "link_invalid", "lead-materials")
         if not _material_capacity(db, lead_id):
-            return card_redirect(lead_id, "material_limit", "lead-materials")
+            return card_redirect(request, lead_id, "material_limit", "lead-materials")
         db.add(GrowthLeadRecord(lead_id=lead_id, actor_id=operator.id, kind="link", label=label, url=url))
         add_event(db, lead_id, operator.id, "Добавлена ссылка")
         db.commit()
-    return card_redirect(lead_id, "material_saved", "lead-materials")
+    return card_redirect(request, lead_id, "material_saved", "lead-materials")
 
 
 @router.post("/{lead_id}/files")
@@ -138,30 +140,30 @@ async def attach_file(request: Request, lead_id: str):
         require_lead(db, lead_id)
     length = request.headers.get("content-length", "")
     if not length.isascii() or not length.isdecimal() or len(length) > 10 or int(length) > MAX_FILE + 65536:
-        return card_redirect(lead_id, "file_invalid", "lead-materials")
+        return card_redirect(request, lead_id, "file_invalid", "lead-materials")
     async with request.form(max_files=1, max_fields=2, max_part_size=4096) as form:
         csrf_token = form.get("csrf_token")
         verify_csrf(request, csrf_token if isinstance(csrf_token, str) else "")
         upload = form.get("attachment")
         if not isinstance(upload, UploadFile):
-            return card_redirect(lead_id, "file_invalid", "lead-materials")
+            return card_redirect(request, lead_id, "file_invalid", "lead-materials")
         name = PurePosixPath((upload.filename or "").replace("\\", "/")).name.strip()[:120]
         signature = _SIGNATURES.get(PurePosixPath(name).suffix.lower())
         payload = await upload.read(MAX_FILE + 1)
         if not name or any(ord(c) < 32 for c in name) or len(payload) > MAX_FILE or not signature or not signature(payload):
-            return card_redirect(lead_id, "file_invalid", "lead-materials")
+            return card_redirect(request, lead_id, "file_invalid", "lead-materials")
 
     with session_factory()() as db:
         operator = require_operator(request, db)
         require_lead(db, lead_id, lock=True)
         if not _material_capacity(db, lead_id, len(payload)):
-            return card_redirect(lead_id, "material_limit", "lead-materials")
+            return card_redirect(request, lead_id, "material_limit", "lead-materials")
         db.add(GrowthLeadRecord(
             lead_id=lead_id, actor_id=operator.id, kind="file", label=name, payload=payload, size=len(payload),
         ))
         add_event(db, lead_id, operator.id, "Прикреплён файл")
         db.commit()
-    return card_redirect(lead_id, "material_saved", "lead-materials")
+    return card_redirect(request, lead_id, "material_saved", "lead-materials")
 
 
 @router.get("/{lead_id}/files/{record_id}")
