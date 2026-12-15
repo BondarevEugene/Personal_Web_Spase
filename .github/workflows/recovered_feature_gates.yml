@@ -11,6 +11,10 @@ on:
       - "portal/growth_admin.py"
       - "portal/templates/growth_inbox.html"
       - "omni_site/telegram_leads.py"
+      - "portal/db.py"
+      - "railway.json"
+      - "scripts/prepare_portal_release.py"
+      - "tests/test_portal_lead_release.py"
       - "omni_site/services_catalog.py"
       - "omni_site/templates/studio.html"
       - "omni_site/static/site.js"
@@ -76,6 +80,6 @@ jobs:
       - name: Studio intake and Growth CRM contracts
         if: matrix.group == 'growth'
         run: |
-          python -m ruff check omni_site/telegram_leads.py tests/test_growth_lead_crm.py
+          python -m ruff check omni_site/telegram_leads.py tests/test_growth_lead_crm.py scripts/prepare_portal_release.py tests/test_portal_lead_release.py
           node --check omni_site/static/site.js
-          python -m pytest -q tests/test_growth_lead_crm.py tests/test_growth_crm_pipeline.py tests/test_growth_service_landings.py
+          python -m pytest -q tests/test_growth_lead_crm.py tests/test_growth_crm_pipeline.py tests/test_growth_service_landings.py tests/test_portal_lead_release.py

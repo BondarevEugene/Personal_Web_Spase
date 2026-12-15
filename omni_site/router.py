@@ -11,7 +11,7 @@ from fastapi.templating import Jinja2Templates
 from omni_site.editorial import ARTICLES, ARTICLE_BY_SLUG
 from omni_site.search_discovery import canonical_origin
 from omni_site.content_store import public_articles, published_article
-from portal.db import session_factory
+from portal.db import lead_intake_configured, session_factory
 from omni_site.case_library import CATEGORIES
 from omni_site.creative_store import public_items, public_item
 from omni_site.trust_content import PAGES, PAGE_BY_SLUG
@@ -32,7 +32,12 @@ templates = Jinja2Templates(directory=str(BASE / "templates"))
 @router.get('/studio', response_class=HTMLResponse, name='studio_home')
 def studio_home(request: Request):
     """Render the public portfolio without touching internal portal pages."""
-    return templates.TemplateResponse(request=request, name='studio.html', context={})
+    response = templates.TemplateResponse(
+        request=request, name='studio.html',
+        context={'lead_intake_configured': lead_intake_configured()},
+    )
+    response.headers['Cache-Control'] = 'no-store'
+    return response
 
 
 @router.get("/journal", response_class=HTMLResponse, name="engineering_journal")

@@ -41,6 +41,14 @@ By default portal tables are installed into **portal_dev.sqlite3** in the projec
 
 Do **not** share the URL, DB username, password, API token or secrets in chat. Never expose the Neon URL to client-side JavaScript.
 
+## Railway production: Growth CRM intake
+
+- Use a dedicated OmniFactory PostgreSQL database. Do not point the portal at Food_Porn, Little Legend, or another application's database.
+- Supply runtime and migration URLs in the Railway service's variables. For a pooled Neon runtime URL, the direct migration URL is required. Do not put connection URLs in chat or code.
+- The Railway pre-deploy command runs the portal migration chain before the web service starts. With no PostgreSQL configured, the public site still deploys but explicitly disables its lead form. A configured migration that fails stops the new release rather than replacing the active one.
+- Grant the intended owner access to Growth CRM through the existing owner/operator flow. Submit one labelled synthetic test with approval, then confirm exactly one lead in `/support/growth`. Telegram delivery is optional; do not enable it just to test CRM.
+- `/health` indicates the web process is responding, not that the form has saved a lead.
+
 ## Commercial policy
 Registration is **not** an automatic purchase. A record is made with source and timestamp; the free plan is 0 UAH. Paid plan amounts, real invoices, payment gateway integrations, verified provider webhooks, refunds, recurring billing and tax/fiscal documents require product decisions and separate payment-provider development.
 

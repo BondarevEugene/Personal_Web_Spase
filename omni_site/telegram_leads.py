@@ -33,7 +33,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.exc import SQLAlchemyError
 
-from portal.db import session_factory
+from portal.db import lead_intake_configured, session_factory
 from portal.models import GrowthLead
 
 router = APIRouter(prefix="/studio/api", tags=["Studio Leads"])
@@ -131,6 +131,9 @@ async def create_lead(lead: StudioLead, request: Request) -> dict[str, bool]:
     if not lead.consent:
         raise HTTPException(status_code=422, detail="Consent required")
 
+    if not lead_intake_configured():
+        raise HTTPException(status_code=503, detail="Lead storage unavailable")
+
     token = os.getenv("OMNI_STUDIO_BOT_TOKEN", "").strip()
     chat_id = os.getenv("OMNI_STUDIO_CHAT_ID", "").strip()
     configured = bool(token and chat_id)
@@ -147,10 +150,13 @@ async def create_lead(lead: StudioLead, request: Request) -> dict[str, bool]:
                                utm_campaign=lead.utm_campaign,
                                telegram_status="pending" if configured else "not_configured")
             db.add(saved)
-            db.commit()
+            db.flush()
             lead_id = saved.id
+            db.commit()
     except Exception as exc:
-        raise HTTPException(status_code=503, detail="Lead storage unavailable") from exc
+        # Never put database credentials, SQL parameters or customer details in logs.
+        logger.error("Studio lead storage failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Lead storage unavailable") from None
 
     if not configured:
         return {"ok": True}
