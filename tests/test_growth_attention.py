@@ -3,8 +3,9 @@
 from datetime import date, datetime, timedelta
 
 from fastapi.testclient import TestClient
-from test_creative_content_studio import db_ready, operator, registered  # noqa: F401
+from test_creative_content_studio import csrf, db_ready, operator, registered  # noqa: F401
 from test_growth_board import add_lead
+from test_growth_next_step import version
 
 from portal import growth_admin
 from portal.db import session_factory
@@ -87,3 +88,61 @@ def test_attention_pages_and_empty_filter(db_ready, monkeypatch):  # noqa: F811
     second = client.get(PATH, params={"kind": "new", "page": 2}).text
     assert second.count("data-attention-lead=") == 1 and "Очередь 0" in second
     assert "По этому фильтру заявок нет." in client.get(PATH, params={"kind": "deadline"}).text
+
+
+def test_quick_actions_return_to_filter_and_preserve_other_reasons(db_ready, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(growth_admin, "_queue_today", lambda: TODAY)
+    monkeypatch.setattr(growth_admin, "utcnow", lambda: NOW)
+    key = seed("Срок и задача", age=72, idle=72, end=-1, step=-1)
+    client = operator(monkeypatch)
+    url = f"/support/growth/{key}/next-step"
+    page = PATH + "?kind=step"
+    body = client.get(page).text
+    assert "Шаг выполнен" in body and 'name="attention_kind" value="step"' in body
+    old = version(key)
+    form = {
+        "csrf_token": csrf(client, page), "attention_kind": "step",
+        "page": "1", "expected_update": old, "intent": "done",
+    }
+    assert client.post(url, data={**form, "csrf_token": "bad"}, follow_redirects=False).status_code == 403
+    visitor = registered("quickvisitor")
+    assert visitor.post(url, data={**form, "csrf_token": visitor.cookies["omni_portal_csrf"]}).status_code == 403
+    done = client.post(url, data=form, follow_redirects=False)
+    assert done.status_code == 303
+    assert done.headers["location"] == f"{PATH}?kind=step&page=1&result=step_done"
+    shown = client.get(done.headers["location"]).text
+    assert "Шаг отмечен выполненным" in shown and key not in shown
+    assert f'data-attention-lead="{key}"' in client.get(PATH + "?kind=deadline").text
+    with session_factory()() as db:
+        lead = db.get(GrowthLead, key)
+        assert lead.next_step is None and lead.next_step_due is None
+        assert lead.status == "review" and lead.deadline == TODAY - timedelta(days=1)
+    conflict = client.post(url, data={**form, "csrf_token": csrf(client, page)}, follow_redirects=False)
+    assert conflict.headers["location"] == f"{PATH}?kind=step&page=1&result=step_conflict"
+    assert "Шаг выполнен" in client.get(f"/support/growth?lead={key}").text
+
+
+def test_quick_schedule_validation_and_page_context(db_ready, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(growth_admin, "_queue_today", lambda: TODAY)
+    monkeypatch.setattr(growth_admin, "utcnow", lambda: NOW)
+    key = seed("Назначение шага", age=72, idle=72)
+    client = operator(monkeypatch)
+    page = PATH + "?kind=unplanned"
+    assert "Назначить шаг" in client.get(page).text
+    url = f"/support/growth/{key}/next-step"
+    data = {
+        "csrf_token": csrf(client, page), "attention_kind": "unplanned", "page": "2",
+        "expected_update": version(key), "intent": "save", "next_step": "Написать клиенту",
+    }
+    invalid = client.post(url, data={**data, "next_step_due": "2026-02-30"}, follow_redirects=False)
+    assert invalid.headers["location"] == f"{PATH}?kind=unplanned&page=2&result=step_invalid&edit={key}"
+    assert 'class="ga-editor" open' in client.get(invalid.headers["location"]).text
+    saved = client.post(url, data={
+        **data, "csrf_token": csrf(client, page), "next_step_due": "2026-12-18",
+    }, follow_redirects=False)
+    assert saved.headers["location"] == f"{PATH}?kind=unplanned&page=2&result=step_saved"
+    body = client.get(saved.headers["location"]).text
+    assert "Следующий шаг сохранён" in body and key not in body
+    with session_factory()() as db:
+        lead = db.get(GrowthLead, key)
+        assert lead.next_step == "Написать клиенту" and lead.next_step_due == date(2026, 12, 18)
