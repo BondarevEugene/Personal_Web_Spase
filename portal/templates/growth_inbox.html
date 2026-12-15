@@ -10,20 +10,20 @@
 </head>
 <body>
 <main>
-  <a class="back" href="/support/desk">← Операторский кабинет</a>
+  <a class="back" href="/admin">← Admin Center</a>
   <header class="intro">
     <div><p class="eyebrow">OMNIFACTORY · GROWTH CRM</p><h1>Заявки</h1></div>
     <nav aria-label="Вид заявок" class="tabs">
-      <a href="{{ inbox_url(view='board', status='') }}"{% if view == 'board' %} aria-current="page"{% endif %}>Доска</a>
-      <a href="{{ inbox_url(view='list', status='') }}"{% if view == 'list' %} aria-current="page"{% endif %}>Список</a>
+      <a href="{{ inbox_url(view='board', status='', lead='') }}"{% if view == 'board' %} aria-current="page"{% endif %}>Доска</a>
+      <a href="{{ inbox_url(view='list', status='', lead='') }}"{% if view == 'list' %} aria-current="page"{% endif %}>Список</a>
     </nav>
   </header>
 
   <section aria-label="Очередь на сегодня" class="summary">
     {% for key, name in due_names.items() %}
-      <a href="{{ inbox_url(view='list', status='', overdue='', q='', due=key) }}"{% if key == 'late' %} class="priority"{% endif %}{% if due == key %} aria-current="page"{% endif %}><span>{{ name }}</span><strong>{{ due_counts[key] }}</strong></a>
+      <a href="{{ inbox_url(view='list', status='', overdue='', q='', due=key, lead='') }}"{% if key == 'late' %} class="priority"{% endif %}{% if due == key %} aria-current="page"{% endif %}><span>{{ name }}</span><strong>{{ due_counts[key] }}</strong></a>
     {% endfor %}
-    <a href="{{ inbox_url(view='list', status='new', overdue='true', due='', q='') }}" class="priority"><span>Новые дольше 24 ч</span><strong>{{ waiting }}</strong></a>
+    <a href="{{ inbox_url(view='list', status='new', overdue='true', due='', q='', lead='') }}" class="priority"><span>Новые дольше 24 ч</span><strong>{{ waiting }}</strong></a>
   </section>
 
   {% if result == 'saved' %}<p role="status" class="notice">Этап заявки обновлён.</p>{% endif %}
@@ -47,7 +47,7 @@
     </select></label>
     {% endif %}
     <button>Найти</button>
-    {% if q or filter_status or overdue or due %}<a href="{{ inbox_url(q='', status='', overdue='', due='') }}">Сбросить</a>{% endif %}
+    {% if q or filter_status or overdue or due or focus_lead %}<a href="{{ inbox_url(q='', status='', overdue='', due='', lead='') }}">Сбросить</a>{% endif %}
   </form>
 
   {% macro view_fields() %}
@@ -58,6 +58,7 @@
     <input type="hidden" name="overdue" value="{{ 'true' if overdue else 'false' }}">
     <input type="hidden" name="page" value="{{ page }}">
     <input type="hidden" name="due" value="{{ due }}">
+    <input type="hidden" name="focus_lead" value="{{ focus_lead }}">
   {% endmacro %}
 
   {% macro card(lead) %}

@@ -8,15 +8,23 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 
 from portal.db import session_factory
-from portal.models import Customer, Organization, SupportEvent, SupportMessage, SupportTicket, utcnow
-from portal.routes import current_customer, form_page, _SUPPORT_STATUS
+from portal.models import (
+    Customer,
+    Organization,
+    SupportEvent,
+    SupportMessage,
+    SupportTicket,
+    utcnow,
+)
+from portal.routes import _SUPPORT_STATUS, current_customer, form_page
 from portal.security import secure_request, verify_csrf
+from portal.support_attention import support_reply_queue
 
 router = APIRouter(prefix="/support/desk", tags=["OmniFactory Operator Desk"])
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
@@ -53,24 +61,34 @@ def require_operator(request: Request, db) -> Customer:
 
 @router.get("", response_class=HTMLResponse)
 @router.get("/", response_class=HTMLResponse)
-def queue(request: Request, status: str = ""):
+def queue(request: Request, status: str = "", attention: bool = False, page: int = Query(1, ge=1, le=100000)):
     with session_factory()() as db:
         operator = require_operator(request, db)
-        stmt = select(SupportTicket).order_by(
-            SupportTicket.updated_at.desc()
-        ).limit(200)
-        if status and status in _SUPPORT_STATUS:
+        has_next = False
+        stmt = select(SupportTicket)
+        if attention:
+            waiting = support_reply_queue(operator_ids())
+            stmt = stmt.join(waiting, waiting.c.id == SupportTicket.id).order_by(
+                waiting.c.waiting_since, SupportTicket.id,
+            ).offset((page - 1) * 50).limit(51)
+        else:
+            stmt = stmt.order_by(SupportTicket.updated_at.desc()).limit(200)
+        if not attention and status in _SUPPORT_STATUS:
             stmt = stmt.where(SupportTicket.status == status)
         tickets = db.scalars(stmt).all()
+        if attention:
+            has_next = len(tickets) > 50
+            tickets = tickets[:50]
         org_names = {
             o.id: o.name
-            for o in db.scalars(select(Organization)).all()
-            if o.id in {t.org_id for t in tickets}
+            for o in db.scalars(select(Organization).where(Organization.id.in_({t.org_id for t in tickets})))
         }
-        return form_page(request, "support_operator_queue.html",
-                         operator=operator, tickets=tickets,
-                         org_names=org_names, statuses=_SUPPORT_STATUS,
-                         filter_status=status)
+        response = form_page(request, "support_operator_queue.html",
+                             operator=operator, tickets=tickets,
+                             org_names=org_names, statuses=_SUPPORT_STATUS,
+                             filter_status=status, attention=attention, page=page, has_next=has_next)
+        response.headers["X-Robots-Tag"] = "noindex"
+        return response
 
 
 @router.get("/{ticket_id}", response_class=HTMLResponse)

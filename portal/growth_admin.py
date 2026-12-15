@@ -34,6 +34,7 @@ def _queue_today() -> date:
 
 def _growth_redirect(
     view: str, result: str, q: str, status: str, overdue: bool, page: int, due: str, anchor: str = "",
+    focus_lead: str = "",
 ):
     params = {"view": "list" if view == "list" else "board", "result": result}
     if q:
@@ -46,6 +47,8 @@ def _growth_redirect(
         params["page"] = str(page)
     if due in DUE_NAMES:
         params["due"] = due
+    if focus_lead:
+        params["lead"] = focus_lead
     suffix = f"#lead-{quote(anchor, safe='')}" if anchor else ""
     return RedirectResponse("/support/growth?" + urlencode(params) + suffix, status_code=303)
 
@@ -55,10 +58,13 @@ def _growth_redirect(
 def growth_inbox(
     request: Request, status: str = "", view: str = "", q: str = Query("", max_length=120),
     page: int = Query(1, ge=1, le=100000), overdue: bool = False, result: str = "", due: str = "",
+    lead: str = Query("", max_length=36),
 ):
     status = status if status in STATUSES else ""
     view = "list" if view == "list" or (status and view != "board") else "board"
     due = due if due in DUE_NAMES else ""
+    if lead:
+        view, status, q, overdue, due, page = "list", "", "", False, "", 1
     today = _queue_today()
     active = GrowthLead.status.in_(ACTIVE_STATUSES)
     next_due = GrowthLead.next_step_due
@@ -84,6 +90,8 @@ def growth_inbox(
             GrowthLead.utm_source,
         ).order_by(volume.desc(), GrowthLead.utm_source).limit(8)).all()
         query = select(GrowthLead)
+        if lead:
+            query = query.where(GrowthLead.id == lead)
         if q:
             query = query.where(or_(*(
                 col.icontains(q, autoescape=True)
@@ -118,7 +126,10 @@ def growth_inbox(
             rows = db.scalars(query.order_by(*list_order).offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE)).all()
 
         def inbox_url(**changes):
-            params = {"view": view, "status": status, "q": q, "overdue": "true" if overdue else "", "due": due}
+            params = {
+                "view": view, "status": status, "q": q, "overdue": "true" if overdue else "", "due": due,
+                "lead": lead,
+            }
             params.update(changes)
             return "/support/growth?" + urlencode({key: value for key, value in params.items() if value})
 
@@ -133,6 +144,7 @@ def growth_inbox(
             filter_status=status, q=q, waiting=waiting, waiting_ids=waiting_ids, overdue=overdue,
             page=page, total=total, has_next=page * PAGE_SIZE < total, inbox_url=inbox_url, result=result,
             today=today, due=due, due_names=DUE_NAMES, due_counts=due_counts, active_statuses=ACTIVE_STATUSES,
+            focus_lead=lead,
         )
         response.headers["X-Robots-Tag"] = "noindex"
         response.headers["Cache-Control"] = "no-store"
@@ -158,7 +170,7 @@ def update_growth_status(request: Request, lead_id: str,
                          expected_status: str = Form(""), view: str = Form("board"),
                          q: str = Form("", max_length=120), filter_status: str = Form(""),
                          overdue: bool = Form(False), page: int = Form(1, ge=1, le=100000),
-                         due: str = Form("")):
+                         due: str = Form(""), focus_lead: str = Form("", max_length=36)):
     verify_csrf(request, csrf_token)
     if status not in STATUSES or (expected_status and expected_status not in STATUSES):
         raise HTTPException(422, "Invalid status")
@@ -178,7 +190,9 @@ def update_growth_status(request: Request, lead_id: str,
         elif lead.status != previous:
             result = "conflict"
         db.commit()
-    return _growth_redirect(view, result, q, filter_status, overdue, page, due)
+    return _growth_redirect(
+        view, result, q, filter_status, overdue, page, due, focus_lead=lead_id if focus_lead else "",
+    )
 
 
 @router.post("/{lead_id}/next-step")
@@ -188,8 +202,10 @@ def update_growth_next_step(
     expected_update: str = Form("", max_length=32), intent: str = Form("save"),
     view: str = Form("board"), q: str = Form("", max_length=120), filter_status: str = Form(""),
     overdue: bool = Form(False), page: int = Form(1, ge=1, le=100000), due: str = Form(""),
+    focus_lead: str = Form("", max_length=36),
 ):
     verify_csrf(request, csrf_token)
+    target = lead_id if focus_lead else ""
     with session_factory()() as db:
         require_operator(request, db)
         lead = db.get(GrowthLead, lead_id)
@@ -203,12 +219,12 @@ def update_growth_next_step(
             except ValueError:
                 deadline = None
             if not description or not deadline or deadline.isoformat() != next_step_due or "\x00" in description:
-                return _growth_redirect(view, "step_invalid", q, filter_status, overdue, page, due, lead_id)
+                return _growth_redirect(view, "step_invalid", q, filter_status, overdue, page, due, lead_id, target)
         elif intent != "done":
             raise HTTPException(422, "Invalid action")
 
         if lead.status not in ACTIVE_STATUSES or expected_update != lead.updated_at.isoformat():
-            return _growth_redirect(view, "step_conflict", q, filter_status, overdue, page, due, lead_id)
+            return _growth_redirect(view, "step_conflict", q, filter_status, overdue, page, due, lead_id, target)
         changed = db.execute(update(GrowthLead).where(
             GrowthLead.id == lead_id, GrowthLead.updated_at == lead.updated_at,
             GrowthLead.status.in_(ACTIVE_STATUSES),
@@ -218,4 +234,4 @@ def update_growth_next_step(
         ))
         db.commit()
         result = ("step_saved" if intent == "save" else "step_done") if changed.rowcount else "step_conflict"
-    return _growth_redirect(view, result, q, filter_status, overdue, page, due, lead_id)
+    return _growth_redirect(view, result, q, filter_status, overdue, page, due, lead_id, target)

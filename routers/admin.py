@@ -6,7 +6,9 @@ from sqlalchemy.exc import IntegrityError
 
 from core.templates import render
 from portal.db import session_factory
+from portal.fleet_gateway import configuration as fleet_configuration
 from portal.fleet_gateway import fleet_observations
+from portal.growth_admin import ACTIVE_STATUSES, _queue_today
 from portal.models import (
     BuilderProject,
     CloudDeployment,
@@ -18,15 +20,25 @@ from portal.models import (
     SupportTicket,
 )
 from portal.security import issue_csrf, new_csrf_token, verify_csrf
-from portal.support_admin import require_operator
+from portal.support_admin import operator_ids, require_operator
+from portal.support_attention import support_reply_queue
 
 router = APIRouter(prefix="/admin", tags=["Administration"])
+PREVIEW_LIMIT = 5
+BOT_SIGNALS = {
+    "Signal stale": "Сигнал устарел",
+    "Waiting for first verified signal": "Первый сигнал ещё не получен",
+    "Identity mismatch": "Данные бота не совпадают",
+    "Not registered": "Бот не зарегистрирован",
+    "OmniBotCRM unavailable": "Реестр недоступен",
+}
 
 
 @router.get("", response_class=HTMLResponse)
 @router.get("/", response_class=HTMLResponse)
 @router.get("/dashboard", response_class=HTMLResponse)
-def admin_center(request: Request):
+def admin_center(request: Request, check_bots: bool = False):
+    today = _queue_today()
     with session_factory()() as db:
         require_operator(request, db)
         metrics = {
@@ -34,7 +46,29 @@ def admin_center(request: Request):
             "Growth leads": db.scalar(select(func.count()).select_from(GrowthLead)),
             "Support tickets": db.scalar(select(func.count()).select_from(SupportTicket)),
         }
-    response = render(request, "admin_center.html", metrics=metrics)
+        overdue = select(
+            GrowthLead.id, GrowthLead.topic, GrowthLead.next_step, GrowthLead.next_step_due,
+        ).where(GrowthLead.status.in_(ACTIVE_STATUSES), GrowthLead.next_step_due < today).subquery()
+        waiting = support_reply_queue(operator_ids())
+        due_count = db.scalar(select(func.count()).select_from(overdue))
+        waiting_count = db.scalar(select(func.count()).select_from(waiting))
+        due_rows = db.execute(select(overdue).order_by(overdue.c.next_step_due, overdue.c.id).limit(PREVIEW_LIMIT)).all()
+        support_rows = db.execute(
+            select(waiting).order_by(waiting.c.waiting_since, waiting.c.id).limit(PREVIEW_LIMIT),
+        ).all()
+    fleet_count = 0
+    fleet_error = False
+    try:
+        _, connections = fleet_configuration()
+        fleet_count = len(connections)
+    except (TypeError, ValueError):
+        fleet_error = True
+    signals, signal_error = fleet_observations() if check_bots and fleet_count else ([], "")
+    response = render(
+        request, "admin_center.html", metrics=metrics, due_rows=due_rows, due_count=due_count,
+        support_rows=support_rows, waiting_count=waiting_count, fleet_count=fleet_count, fleet_error=fleet_error,
+        signals=signals, signal_error=bool(signal_error), signals_checked=check_bots, signal_labels=BOT_SIGNALS,
+    )
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Robots-Tag"] = "noindex"
     return response
