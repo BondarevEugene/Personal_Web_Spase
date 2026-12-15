@@ -120,13 +120,13 @@
       try { payload = await response.json(); } catch (_) { /* Generic server/network error below. */ }
       if (!response.ok) {
         if (response.status === 503 || response.status === 404) {
-          throw new Error('Приём заявок в Telegram пока не подключён. Для связи используй GitHub в разделе контактов.');
+          throw new Error('Приём заявок временно недоступен. Для связи используй GitHub в разделе контактов.');
         }
         if (response.status === 429) throw new Error('Слишком много запросов. Повтори попытку позже.');
         throw new Error(response.status === 422 ? 'Проверь данные в форме.' : 'Не удалось отправить заявку. Попробуй позже.');
       }
-      if (payload.ok !== true) throw new Error('Не получили подтверждение доставки. Попробуй позже.');
-      setStatus('Заявка отправлена! Сообщение доставлено в Telegram студии.', 'success');
+      if (payload.ok !== true) throw new Error('Не получили подтверждение приёма заявки. Попробуй позже.');
+      setStatus('Заявка принята. Команда студии свяжется с тобой.', 'success');
       leadForm.reset();
     } catch (error) {
       setStatus(error?.message || 'Ошибка сети. Повтори попытку позже.', 'error');

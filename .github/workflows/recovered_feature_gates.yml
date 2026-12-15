@@ -9,6 +9,12 @@ on:
       - "portal/migrations/versions/**"
       - "portal/client_projects.py"
       - "portal/growth_admin.py"
+      - "portal/templates/growth_inbox.html"
+      - "omni_site/telegram_leads.py"
+      - "omni_site/services_catalog.py"
+      - "omni_site/templates/studio.html"
+      - "omni_site/static/site.js"
+      - "tests/test_growth*.py"
       - "omni_site/automation_flagship*"
       - "tests/test_automation*.py"
       - "tests/test_connection*.py"
@@ -36,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [automation, telegram, delivery]
+        group: [automation, telegram, delivery, growth]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -67,3 +73,9 @@ jobs:
         run: |
           python -m alembic -c portal_alembic.ini heads
           python -m alembic -c portal_alembic.ini upgrade head
+      - name: Studio intake and Growth CRM contracts
+        if: matrix.group == 'growth'
+        run: |
+          python -m ruff check omni_site/telegram_leads.py tests/test_growth_lead_crm.py
+          node --check omni_site/static/site.js
+          python -m pytest -q tests/test_growth_lead_crm.py tests/test_growth_crm_pipeline.py tests/test_growth_service_landings.py

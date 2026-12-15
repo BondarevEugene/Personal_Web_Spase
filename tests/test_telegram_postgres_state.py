@@ -9,7 +9,11 @@ import uuid
 
 import pytest
 
-from runtime.telegram.postgres_state import AmbiguousDelivery, Conversation, PostgresStateStore
+from runtime.telegram.postgres_state import (
+    AmbiguousDelivery,
+    Conversation,
+    PostgresStateStore,
+)
 
 DB = os.getenv("OMNI_TEST_RUNTIME_POSTGRES_URL")
 
@@ -121,8 +125,8 @@ def test_bad_bot_identity_fails_closed():
         PostgresStateStore(None, "../../other_bot")
 
 
-def test_production_state_not_silently_optional(monkeypatch):
-    from runtime.telegram.state import StoreUnavailable
+def test_production_state_not_silently_optional():
+    from runtime.telegram.postgres_state import StoreUnavailable
     async def run():
         with pytest.raises(StoreUnavailable):
             await PostgresStateStore.connect("", "valid_bot_name_123")
