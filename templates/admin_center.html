@@ -1,47 +1,49 @@
-{% extends "platform_shell.html" %}
+{% extends "operator_console.html" %}
+{% block section_key %}overview{% endblock %}
 {% block title %}Admin Center — OmniFactory{% endblock %}
 {% block content %}
 <div class="operator-home">
   <header class="operator-head">
-    <div><small>OPERATIONS / ADMIN</small><h1>Admin Center</h1><p>Заявки, поддержка и состояние сервисов.</p></div>
-    <a class="operator-primary" href="/support/growth">Открыть Growth CRM <span aria-hidden="true">↗</span></a>
+    <h1>Панель управления</h1>
+    <a class="operator-primary" href="/support/growth">К заявкам {{ icon('arrow') }}</a>
   </header>
 
-  <section class="operator-action-area" aria-labelledby="operator-attention">
+  <section class="ops-module operator-action-area" aria-labelledby="operator-attention">
     <h2 id="operator-attention">Требует внимания</h2>
     <div class="attention-grid">
-      <div class="tile attention-card">
+      <div class="tile attention-card{% if not ending_count %} is-empty{% endif %}">
         <div class="attention-title"><h3><span aria-hidden="true">◷</span> Дедлайны заявок</h3><span class="attention-count{% if ending_count %} attention-warn{% endif %}">{{ ending_count }}</span></div>
         {% if ending_rows %}<ul class="attention-rows">
           {% for lead in ending_rows %}
             <li><a href="/support/growth?lead={{ lead.id|urlencode }}#lead-{{ lead.id|urlencode }}"><b>{{ lead.topic }}</b><small><i class="attention-dot p-{{ lead.priority }}" aria-hidden="true"></i>{{ priorities.get(lead.priority, 'Обычный') }} · {{ 'Просрочен' if lead.deadline < today else 'Сегодня' }} {{ lead.deadline.strftime('%d.%m.%Y') }}</small></a></li>
           {% endfor %}
-        </ul>{% else %}<p>На сегодня просроченных и срочных дедлайнов нет.</p>{% endif %}
-        <a class="attention-link" href="/support/growth?ending=true">Открыть список ↗</a>
+        </ul>{% else %}<p class="ops-empty">Горящих дедлайнов нет</p>{% endif %}
+        <a class="attention-link" href="/support/growth?ending=true">Список {{ icon('arrow') }}</a>
       </div>
-      <div class="tile attention-card">
+      <div class="tile attention-card{% if not due_count %} is-empty{% endif %}">
         <div class="attention-title"><h3><span aria-hidden="true">✓</span> Просроченные шаги</h3><span class="attention-count{% if due_count %} attention-warn{% endif %}">{{ due_count }}</span></div>
         {% if due_rows %}<ul class="attention-rows">
           {% for lead in due_rows %}
             <li><a href="/support/growth?lead={{ lead.id|urlencode }}#lead-{{ lead.id|urlencode }}"><b>{{ lead.next_step }}</b><small><i class="attention-dot p-{{ lead.priority }}" aria-hidden="true"></i>{{ priorities.get(lead.priority, 'Обычный') }} · {{ lead.topic }} · {{ lead.next_step_due.strftime('%d.%m.%Y') }}</small></a></li>
           {% endfor %}
-        </ul>{% else %}<p>Просроченных шагов нет.</p>{% endif %}
-        <a class="attention-link" href="/support/growth?view=list&amp;due=late">Все просроченные шаги ↗</a>
+        </ul>{% else %}<p class="ops-empty">Просроченных шагов нет</p>{% endif %}
+        <a class="attention-link" href="/support/growth?view=list&amp;due=late">Список {{ icon('arrow') }}</a>
       </div>
-      <div class="tile attention-card">
+      <div class="tile attention-card{% if not waiting_count %} is-empty{% endif %}">
         <div class="attention-title"><h3><span aria-hidden="true">◇</span> Поддержка ждёт ответа</h3><span class="attention-count{% if waiting_count %} attention-warn{% endif %}">{{ waiting_count }}</span></div>
         {% if support_rows %}<ul class="attention-rows">
           {% for ticket in support_rows %}
             <li><a href="/support/desk/{{ ticket.id|urlencode }}"><b>{{ ticket.subject }}</b><small>Ожидает с {{ ticket.waiting_since.strftime('%d.%m.%Y %H:%M') }} UTC</small></a></li>
           {% endfor %}
-        </ul>{% else %}<p>Обращений, ожидающих ответа, нет.</p>{% endif %}
-        <a class="attention-link" href="/support/desk?attention=true">Все обращения без ответа ↗</a>
+        </ul>{% else %}<p class="ops-empty">Нет обращений, ожидающих ответа</p>{% endif %}
+        <a class="attention-link" href="/support/desk?attention=true">Список {{ icon('arrow') }}</a>
       </div>
     </div>
   </section>
 
-  <section class="tile" id="attention-bots" aria-labelledby="operator-signals">
-    <div class="attention-title"><h2 id="operator-signals">Сигналы ботов</h2><a href="/admin/fleet">Открыть Bot Fleet ↗</a></div>
+  <div class="ops-admin-pair">
+  <section class="ops-module" id="attention-bots" aria-labelledby="operator-signals">
+    <div class="attention-title"><h2 id="operator-signals">Сигналы ботов</h2><a href="/admin/fleet">К реестру</a></div>
     {% if fleet_error or signal_error %}
       <p>Не удалось прочитать подключение к реестру. Состояние ботов неизвестно.</p>
     {% elif not fleet_count %}
@@ -61,30 +63,27 @@
     <p><small>Сигнал не подтверждает обработку заказов. Статусы Railway смотрите отдельно в Bot Fleet.</small></p>
   </section>
 
-  <section aria-labelledby="operator-overview">
-    <h2 id="operator-overview">Overview</h2>
-    <p><small>Totals from the platform database, not live service telemetry.</small></p>
+  <section class="ops-module" aria-labelledby="operator-overview">
+    <h2 id="operator-overview">Данные платформы</h2>
     <dl class="grid operator-metrics">
       {% for label, value in metrics.items() %}
-      <div class="tile"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+      <div class="tile"><dt>{{ {'Organizations':'Организации', 'Growth leads':'Заявки', 'Support tickets':'Обращения'}.get(label, label) }}</dt><dd>{{ value }}</dd></div>
       {% endfor %}
     </dl>
   </section>
 
-  {% for heading, links in [
-    ("Clients and requests", [("Growth CRM", "/support/growth", "Review new leads and move them through the pipeline."), ("Support Desk", "/support/desk", "Read and respond to support tickets.")]),
-    ("Public website", [("Content", "/support/content", "Manage public content and editorial settings."), ("Creative Studio", "/support/creative", "Edit and publish homepage, service and case copy.")]),
-    ("Bots and infrastructure", [("Bot Fleet", "/admin/fleet", "View bot projects, groups, Railway bindings and available heartbeat signals."), ("Bot Lab", "/bots/lab", "Open the existing bot workspace."), ("Automation", "/automation/control", "Open the automation operations console."), ("Diagnostics", "/dashboard", "Check the status of HTTP services.")])
-  ] %}
-  <section aria-labelledby="operator-section-{{ loop.index }}">
-    <h2 id="operator-section-{{ loop.index }}">{{ heading }}</h2>
-    <div class="grid">
-      {% for label, url, detail in links %}
-      <a class="tile operator-link" href="{{ url }}"><span>{{ label }} <b aria-hidden="true">↗</b></span><small>{{ detail }}</small></a>
-      {% endfor %}
+  </div>
+
+  <section class="ops-module ops-tools" aria-labelledby="ops-tools">
+    <h2 id="ops-tools">Инструменты</h2>
+    <div class="ops-tool-grid">
+    {% for label, url in [
+      ("Контент и SEO", "/support/content"), ("Creative Studio", "/support/creative"),
+      ("Bot Lab", "/bots/lab"), ("Автоматизация", "/automation/control"), ("Диагностика", "/dashboard")
+    ] %}
+      <a class="operator-link" href="{{ url }}"><strong>{{ label }}</strong>{{ icon('arrow') }}</a>
+    {% endfor %}
     </div>
   </section>
-  {% endfor %}
-  <p><small>Bot Lab and Automation keep their own access rules.</small></p>
 </div>
 {% endblock %}

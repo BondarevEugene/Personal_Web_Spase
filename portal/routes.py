@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import os
 import re
-import secrets
 import time
 from collections import defaultdict, deque
 from pathlib import Path
@@ -15,18 +14,46 @@ from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, or_, select
-from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.exc import IntegrityError
 
 from portal.db import session_factory
 from portal.i18n import normalize_language, translator
-from portal.models import (AutomationWorkflow, BuilderProject, ClientProject, ClientProjectNotification, Customer, CustomerSettings, Invoice, Organization, PaymentRecord,
-                           PortalSession, RegistrationEvent, Subscription, SupportEvent, SupportMessage, SupportTicket, utcnow)
-from portal.security import (CSRF_COOKIE, SESSION_COOKIE, hash_password, issue_csrf,
-                             new_session, password_matches, secure_request,
-                             set_auth_cookie, token_hash, verify_csrf, new_csrf_token)
+from portal.models import (
+    AutomationWorkflow,
+    BuilderProject,
+    ClientProject,
+    ClientProjectNotification,
+    Customer,
+    CustomerSettings,
+    Invoice,
+    Organization,
+    PaymentRecord,
+    PortalSession,
+    RegistrationEvent,
+    Subscription,
+    SupportEvent,
+    SupportMessage,
+    SupportTicket,
+    utcnow,
+)
+from portal.security import (
+    SESSION_COOKIE,
+    hash_password,
+    issue_csrf,
+    new_csrf_token,
+    new_session,
+    password_matches,
+    secure_request,
+    set_auth_cookie,
+    token_hash,
+    verify_csrf,
+)
 
 router = APIRouter(prefix="/account", tags=["Customer Portal"])
-templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+templates = Jinja2Templates(directory=[
+    str(Path(__file__).parent / "templates"),
+    str(Path(__file__).resolve().parents[1] / "templates"),
+])
 _LOGIN_ATTEMPTS: dict[str, deque[float]] = defaultdict(deque)
 _USERNAME = re.compile(r"^[a-z][a-z0-9._-]{3,29}$")
 _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,189}\.[^@\s]{2,}$")

@@ -92,7 +92,7 @@ def test_admin_center_groups_existing_actions_without_broadening_access(monkeypa
     assert result.status_code == 200
     assert result.headers["cache-control"] == "no-store"
     assert result.headers["x-robots-tag"] == "noindex"
-    for label in ("Clients and requests", "Public website", "Bots and infrastructure"):
+    for label in ("Требует внимания", "Сигналы ботов", "Данные платформы", "Инструменты"):
         assert label in result.text
     for href in ("/support/growth", "/support/creative", "/admin/fleet", "/dashboard"):
         assert f'href="{href}"' in result.text

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>{% block title %}OmniFactory · Рабочая панель{% endblock %}</title>
+  <link rel="stylesheet" href="/studio-assets/operator-console.css?v=1">
+  {% block assets %}{% endblock %}
+</head>
+<body class="ops">
+{% macro icon(name) %}
+<svg class="ops-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  {% if name == 'overview' %}<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>
+  {% elif name == 'leads' %}<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m6-16v16"/>
+  {% elif name == 'support' %}<path d="M20 11a8 8 0 0 1-8 8H4l1.5-4A8 8 0 1 1 20 11Z"/><path d="M9 11h6"/>
+  {% elif name == 'fleet' %}<rect x="4" y="6" width="16" height="13" rx="3"/><path d="M12 3v3m-4 6h1m6 0h1m-7 4h6"/>
+  {% elif name == 'arrow' %}<path d="M6 18 18 6m-8 0h8v8"/>
+  {% else %}<path d="m5 12 7-9 7 9-7 9-7-9Z"/><path d="M9 12h6"/>{% endif %}
+</svg>
+{% endmacro %}
+{% set section = self.section_key()|trim %}
+{% set label = {'overview':'Обзор','leads':'Заявки','support':'Поддержка','fleet':'Боты'}[section] %}
+<a class="ops-skip" href="#ops-main">К содержанию</a>
+<div class="ops-frame">
+  <div class="ops-chrome">
+    <header class="ops-top">
+      <a class="ops-brand" href="/admin"><span class="ops-mark">{{ icon('brand') }}</span><strong>OmniFactory</strong></a>
+      <nav class="ops-crumb" aria-label="Путь к странице">
+        <a href="/admin">Панель управления</a><span aria-hidden="true">/</span>
+        {% if section == 'leads' and focus_lead %}<a href="/support/growth">Заявки</a><span aria-hidden="true">/</span><span aria-current="page">Карточка</span>
+        {% elif section == 'support' and ticket %}<a href="/support/desk">Поддержка</a><span aria-hidden="true">/</span><span aria-current="page">Обращение</span>
+        {% else %}<span aria-current="page">{{ label }}</span>{% endif %}
+      </nav>
+    </header>
+    <nav class="ops-nav" aria-label="Рабочие разделы">
+      {% for id, href, title in [('overview','/admin','Обзор'),('leads','/support/growth','Заявки'),('support','/support/desk','Поддержка'),('fleet','/admin/fleet','Боты')] %}
+      <a href="{{ href }}"{% if section == id %} aria-current="{{ 'location' if focus_lead or (section == 'support' and ticket) else 'page' }}"{% endif %}>{{ icon(id) }}<span>{{ title }}</span></a>
+      {% endfor %}
+    </nav>
+  </div>
+  <div class="ops-workspace">
+    <main id="ops-main" class="ops-main">{% block content %}{% endblock %}</main>
+    <footer class="ops-footer"><span>OmniFactory · Рабочая панель</span><a href="/account">Кабинет</a></footer>
+  </div>
+</div>
+</body>
+</html>
