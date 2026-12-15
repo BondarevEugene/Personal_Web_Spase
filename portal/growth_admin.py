@@ -12,6 +12,7 @@ from portal.models import GrowthLead, utcnow
 from portal.routes import form_page
 from portal.security import verify_csrf
 from portal.support_admin import require_operator
+from portal.telegram_diagnostics import check_studio_telegram
 
 router = APIRouter(prefix="/support/growth", tags=["Growth CRM"])
 STATUSES = ("new", "review", "contacted", "qualified", "won", "lost")
@@ -32,6 +33,19 @@ def growth_inbox(request: Request, status: str = ""):
         response.headers["X-Robots-Tag"] = "noindex"
         response.headers["Cache-Control"] = "no-store"
         return response
+
+
+@router.post("/telegram-check", response_class=HTMLResponse)
+def growth_telegram_check(request: Request, csrf_token: str = Form("")):
+    verify_csrf(request, csrf_token)
+    with session_factory()() as db:
+        operator = require_operator(request, db)
+    response = form_page(
+        request, "growth_telegram_check.html", user=operator, result=check_studio_telegram(),
+    )
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Robots-Tag"] = "noindex"
+    return response
 
 
 @router.post("/{lead_id}/status")
