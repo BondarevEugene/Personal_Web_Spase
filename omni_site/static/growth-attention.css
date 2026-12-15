@@ -1,0 +1,26 @@
+.ga-filters { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px }
+.ga-filters a { min-width: 0; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 5px; padding: 4px 8px; border: 1px solid var(--stroke); border-radius: 8px; background: var(--raised); color: var(--ink); font-size: 12px; line-height: 1.2; text-decoration: none }
+.ga-filters a[aria-current], .ga-filters a:hover { border-color: var(--accent); background: #292643 }
+.ga-filters b { font-variant-numeric: tabular-nums; font-size: 14px }
+.ga-help { margin: 5px 0; color: var(--muted); font-size: 12px }
+.ga-help summary { box-sizing: border-box; min-height: 36px; padding: 8px 0; cursor: pointer }
+.ga-list { list-style: none; display: grid; gap: 6px; margin: 0; padding: 0 }
+.ga-row { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,.8fr) minmax(0,2fr); gap: 5px 10px; padding: 7px 8px; align-items: start; background: var(--raised); border: 1px solid #43454f; border-radius: 8px; overflow-wrap: anywhere }
+.ga-title a { font-weight: 720 }
+.ga-title small, .ga-action { display: block; font-size: 12px; color: var(--muted) }
+.ga-action { flex-basis: 100% }
+.ga-state, .ga-reasons { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 6px; font-size: 12px }
+.ga-state { color: var(--muted) }
+.ga-badge { display: inline-flex; flex-wrap: wrap; gap: 0 5px; padding: 1px 6px; border-radius: 5px; background: #30323d }
+.ga-badge.is-late { background: #45272e; color: #ffb9c2 }
+.ga-badge.is-today { background: #403325; color: #ffce93 }
+.ga-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 6px; font-size: 12px; color: var(--muted) }
+.ga-pager a { display: inline-flex; align-items: center; min-height: 44px }
+@media(max-width:640px) {
+  .ga-filters { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .ga-filters a:first-child { grid-column: 1/-1 }
+  .ga-row { grid-template-columns: minmax(0,1fr) auto }
+  .ga-state { max-width: 94px; justify-content: flex-end }
+  .ga-reasons { grid-column: 1/-1 }
+  .ga-title a { display: inline-flex; align-items: center; min-height: 40px }
+}

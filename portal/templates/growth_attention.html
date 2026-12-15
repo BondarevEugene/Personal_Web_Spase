@@ -1,0 +1,58 @@
+{% extends "operator_console.html" %}
+{% block section_key %}leads{% endblock %}
+{% block title %}Требует внимания · Growth CRM{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/growth-attention.css?v=1">{% endblock %}
+{% block content %}
+{% macro filter_url(key, target=1) -%}
+  /support/growth/attention?kind={{ key }}{% if target > 1 %}&amp;page={{ target }}{% endif %}
+{%- endmacro %}
+<div class="growth-attention">
+  <header class="operator-head">
+    <h1>Требует внимания</h1>
+    <a class="operator-primary" href="/support/growth">К доске {{ icon('arrow') }}</a>
+  </header>
+  <section class="ops-module">
+    <nav class="ga-filters" aria-label="Причина попадания в очередь">
+      {% for key, label in filters.items() %}
+      <a href="{{ filter_url(key) }}"{% if kind == key %} aria-current="page"{% endif %}><span>{{ label }}</span><b>{{ counts[key] }}</b></a>
+      {% endfor %}
+    </nav>
+    <details class="ga-help">
+      <summary>Как собрана очередь</summary>
+      <p>Сначала просрочка, потом дела на сегодня. «Ждут разбора» — новые от 24 часов. «Без плана» — заявки в работе без следующего шага и без обновлений от 48 часов. Закрытые заявки не показываются.</p>
+    </details>
+    {% if rows %}
+    <ul class="ga-list" aria-label="Заявки, требующие внимания">
+      {% for lead in rows %}
+      <li class="ga-row" data-attention-lead="{{ lead.id }}">
+        <div class="ga-title">
+          <a href="/support/growth?lead={{ lead.id|urlencode }}">{{ lead.name }}</a>
+          <small>{{ lead.topic }}</small>
+        </div>
+        <div class="ga-state">
+          <span>{{ status_names[lead.status] }}</span>
+          <span><i class="attention-dot p-{{ lead.priority }}" aria-hidden="true"></i>{{ priorities.get(lead.priority, 'Обычный') }}</span>
+        </div>
+        <div class="ga-reasons">
+          {% if lead.flag_deadline %}<span class="ga-badge {{ 'is-late' if lead.deadline < today else 'is-today' }}">Дедлайн {{ 'просрочен' if lead.deadline < today else 'сегодня' }} <time datetime="{{ lead.deadline.isoformat() }}">{{ lead.deadline.strftime('%d.%m') }}</time></span>{% endif %}
+          {% if lead.flag_step %}<span class="ga-badge {{ 'is-late' if lead.next_step_due < today else 'is-today' }}">Шаг {{ 'просрочен' if lead.next_step_due < today else 'на сегодня' }} <time datetime="{{ lead.next_step_due.isoformat() }}">{{ lead.next_step_due.strftime('%d.%m') }}</time></span>{% endif %}
+          {% if lead.flag_new %}<span class="ga-badge">Без разбора ≥24 ч</span>{% endif %}
+          {% if lead.flag_unplanned %}<span class="ga-badge">Нет следующего шага ≥48 ч</span>{% endif %}
+          {% if lead.flag_step and lead.next_step %}<span class="ga-action">{{ lead.next_step }}</span>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="ga-empty">{{ 'Сейчас нет заявок, требующих внимания.' if kind == 'all' else 'По этому фильтру заявок нет.' }}</p>
+    {% endif %}
+    {% if last_page > 1 %}
+    <nav class="ga-pager" aria-label="Страницы очереди">
+      {% if page > 1 %}<a href="{{ filter_url(kind, page-1) }}">← Назад</a>{% endif %}
+      <span>{{ page }} из {{ last_page }}</span>
+      {% if page < last_page %}<a href="{{ filter_url(kind, page+1) }}">Дальше →</a>{% endif %}
+    </nav>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

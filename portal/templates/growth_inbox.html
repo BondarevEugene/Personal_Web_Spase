@@ -13,6 +13,7 @@
     <nav aria-label="Вид заявок" class="tabs">
       <a href="{{ inbox_url(view='board', status='', lead='') }}"{% if view == 'board' %} aria-current="page"{% endif %}>Доска</a>
       <a href="{{ inbox_url(view='list', status='', lead='') }}"{% if view == 'list' %} aria-current="page"{% endif %}>Список</a>
+      <a href="/support/growth/attention">Внимание</a>
     </nav>
     {% endif %}
   </header>
