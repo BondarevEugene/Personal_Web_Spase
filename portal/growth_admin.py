@@ -38,7 +38,7 @@ def _queue_today() -> date:
 
 def _growth_redirect(
     view: str, result: str, q: str, status: str, overdue: bool, page: int, due: str, anchor: str = "",
-    focus_lead: str = "",
+    focus_lead: str = "", stage_anchor: str = "",
 ):
     params = {"view": "list" if view == "list" else "board", "result": result}
     if q:
@@ -54,6 +54,8 @@ def _growth_redirect(
     if focus_lead:
         params["lead"] = focus_lead
     suffix = f"#lead-{quote(anchor, safe='')}" if anchor else ""
+    if not suffix and view == "board" and stage_anchor in STATUSES:
+        suffix = f"#stage-{stage_anchor}"
     return RedirectResponse("/support/growth?" + urlencode(params) + suffix, status_code=303)
 
 
@@ -185,7 +187,8 @@ def update_growth_status(request: Request, lead_id: str,
                          expected_status: str = Form(""), view: str = Form("board"),
                          q: str = Form("", max_length=120), filter_status: str = Form(""),
                          overdue: bool = Form(False), page: int = Form(1, ge=1, le=100000),
-                         due: str = Form(""), focus_lead: str = Form("", max_length=36)):
+                         due: str = Form(""), focus_lead: str = Form("", max_length=36),
+                         mobile_board: bool = Form(False)):
     verify_csrf(request, csrf_token)
     if status not in STATUSES or (expected_status and expected_status not in STATUSES):
         raise HTTPException(422, "Invalid status")
@@ -206,9 +209,11 @@ def update_growth_status(request: Request, lead_id: str,
                 add_event(db, lead_id, operator.id, f"Этап: {STATUS_NAMES.get(previous, previous)} → {STATUS_NAMES[status]}")
         elif lead.status != previous:
             result = "conflict"
+        actual_status = status if result == "saved" else lead.status
         db.commit()
     return _growth_redirect(
         view, result, q, filter_status, overdue, page, due, focus_lead=lead_id if focus_lead else "",
+        stage_anchor=actual_status if mobile_board and not focus_lead else "",
     )
 
 

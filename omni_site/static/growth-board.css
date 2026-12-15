@@ -115,3 +115,25 @@
 .queue-card-actions { display: flex; flex-wrap: wrap; gap: 0 8px; margin-top: 4px; border-top: 1px solid var(--edge) }
 .growth-ui .queue-card-actions .stage-editor { margin: 0; border: 0 }
 .queue-card-actions details[open] { flex-basis: 100% }
+
+/* Mobile board: one lane with a native stage switcher. Keep the anchor
+   shortcuts and all stages available when JavaScript is blocked. */
+.growth-ui .mobile-lane-picker[hidden],
+.growth-ui .board .lane[hidden] { display: none }
+@media (max-width: 640px) {
+  .growth-ui .has-mobile-lane .lanes-nav { display: none }
+  .growth-ui .mobile-lane-picker:not([hidden]) {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr);
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    position: sticky;
+    top: 101px;
+    z-index: 2;
+    background: var(--surface);
+  }
+  .has-mobile-lane .board :is(.lane,.lead) { scroll-margin-top: 153px }
+  .mobile-lane-picker label { color: var(--muted); font-size: 12px; font-weight: 650 }
+  .mobile-lane-picker select { width: 100%; min-width: 0 }
+}
