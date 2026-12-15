@@ -36,7 +36,7 @@
       {% for lead in rows %}
       <li class="ga-row" data-attention-lead="{{ lead.id }}">
         <div class="ga-title">
-          <a href="/support/growth?lead={{ lead.id|urlencode }}">{{ lead.name }}</a>
+          <a href="/support/growth?lead={{ lead.id|urlencode }}&amp;return_kind={{ kind }}{% if page > 1 %}&amp;return_page={{ page }}{% endif %}">{{ lead.name }}</a>
           <small>{{ lead.topic }}</small>
         </div>
         <div class="ga-state">

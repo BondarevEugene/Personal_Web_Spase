@@ -9,7 +9,7 @@
 <div class="growth-ui{% if focus_lead %} growth-detail{% endif %}">
   <header class="intro">
     <h1>{{ 'Карточка заявки' if focus_lead else 'Заявки' }}</h1>
-    {% if focus_lead %}<a class="queue-back" href="/support/growth">← К заявкам</a>{% else %}
+    {% if focus_lead %}<a class="queue-back" href="{{ attention_back or '/support/growth' }}">← {{ 'К очереди внимания' if attention_back else 'К заявкам' }}</a>{% else %}
     <nav aria-label="Вид заявок" class="tabs">
       <a href="{{ inbox_url(view='board', status='', lead='') }}"{% if view == 'board' %} aria-current="page"{% endif %}>Доска</a>
       <a href="{{ inbox_url(view='list', status='', lead='') }}"{% if view == 'list' %} aria-current="page"{% endif %}>Список</a>
@@ -74,7 +74,7 @@
   {% endmacro %}
 
   {% macro move_stage(lead) %}
-    <form class="move" method="post" action="/support/growth/{{ lead.id }}/status">
+    <form class="move" method="post" action="/support/growth/{{ lead.id }}/status{{ attention_query }}">
       {{ view_fields() }}
       <input type="hidden" name="mobile_board" value="false">
       <input type="hidden" name="expected_status" value="{{ lead.status }}">
@@ -110,7 +110,7 @@
     </section>
     <section class="lead-detail-section" id="lead-planning">
       <h4>Приоритет и дата окончания</h4>
-      <form class="detail-form" method="post" action="/support/growth/{{ lead.id }}/planning">
+      <form class="detail-form" method="post" action="/support/growth/{{ lead.id }}/planning{{ attention_query }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="expected_update" value="{{ lead.updated_at.isoformat() }}">
         <div><label for="card-priority">Приоритет</label><select id="card-priority" name="priority">{% for key, label in priorities.items() %}<option value="{{ key }}"{% if lead.priority == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
@@ -132,7 +132,7 @@
     {% if not focus_lead %}<div class="queue-card-actions">{% endif %}
     {% if lead.status in active_statuses %}
       <details class="step-editor"><summary>{{ ('Изменить следующий шаг' if lead.next_step else 'Добавить следующий шаг') if focus_lead else 'Следующий шаг' }}</summary>
-        <form class="step-form" method="post" action="/support/growth/{{ lead.id }}/next-step">
+        <form class="step-form" method="post" action="/support/growth/{{ lead.id }}/next-step{{ attention_query }}">
           {{ view_fields() }}
           <input type="hidden" name="expected_update" value="{{ lead.updated_at.isoformat() }}">
           <label>Что сделать<input type="text" name="next_step" maxlength="240" placeholder="Например: отправить смету" required value="{{ lead.next_step or '' }}"></label>
@@ -151,14 +151,14 @@
         {% else %}<a href="{{ record.url }}" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">↗</span> {{ record.label }}</a><small>Внешняя ссылка</small>{% endif %}
       </li>{% endfor %}</ul>{% else %}<p class="meta">Материалов пока нет.</p>{% endif %}
       <details><summary>Прикрепить файл</summary>
-        <form class="detail-form" method="post" enctype="multipart/form-data" action="/support/growth/{{ lead.id }}/files">
+        <form class="detail-form" method="post" enctype="multipart/form-data" action="/support/growth/{{ lead.id }}/files{{ attention_query }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <label>PDF, PNG, JPG или WebP, до 2 МБ<input type="file" name="attachment" accept=".pdf,.png,.jpg,.jpeg,.webp" required></label>
           <button>Прикрепить</button>
         </form>
       </details>
       <details><summary>Добавить ссылку</summary>
-        <form class="detail-form" method="post" action="/support/growth/{{ lead.id }}/links">
+        <form class="detail-form" method="post" action="/support/growth/{{ lead.id }}/links{{ attention_query }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <label>Название<input name="label" maxlength="120" required></label>
           <label>HTTPS-ссылка<input type="url" name="url" maxlength="2048" required></label>

@@ -1,6 +1,7 @@
 """Verify the unified attention queue using private synthetic lead fixtures."""
 
 from datetime import date, datetime, timedelta
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi.testclient import TestClient
 from test_creative_content_studio import csrf, db_ready, operator, registered  # noqa: F401
@@ -62,7 +63,7 @@ def test_attention_access_rules_and_order(db_ready, monkeypatch):  # noqa: F811
     assert all(key not in body for key in not_listed)
     assert "board@example.invalid" not in body and "Синтетическая заявка" not in body
     assert "Дедлайн просрочен" in body and "Шаг просрочен" in body
-    assert 'href="/support/growth?lead=' + overdue + '"' in body
+    assert f'href="/support/growth?lead={overdue}&amp;return_kind=all"' in body
     assert PATH in client.get("/admin").text
     assert PATH in client.get("/support/growth").text
 
@@ -146,3 +147,46 @@ def test_quick_schedule_validation_and_page_context(db_ready, monkeypatch):  # n
     with session_factory()() as db:
         lead = db.get(GrowthLead, key)
         assert lead.next_step == "Написать клиенту" and lead.next_step_due == date(2026, 12, 18)
+
+
+def test_attention_return_survives_card_actions(db_ready, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(growth_admin, "_queue_today", lambda: TODAY)
+    key = seed("Карточка из очереди", end=-1)
+    for i in range(25):
+        seed(f"Ранее {i}", end=-2)
+    client = operator(monkeypatch)
+    page = PATH + "?kind=deadline&page=2"
+    queue = client.get(page).text
+    card_path = f"/support/growth?lead={key}"
+    context = "return_kind=deadline&return_page=2"
+    card = f"{card_path}&{context}"
+    assert card.replace("&", "&amp;") in queue
+
+    actions = (
+        ("planning", {"priority": "high", "deadline": "2026-12-14"}, None, "planning_saved"),
+        ("next-step", {"focus_lead": key, "next_step": "Подготовить смету", "next_step_due": "2026-12-18"},
+         None, "step_saved"),
+        ("status", {"focus_lead": key, "status": "qualified", "expected_status": "review"}, None, "saved"),
+        ("links", {"url": "https://example.invalid/brief", "label": "Бриф"}, None, "material_saved"),
+        ("files", {}, {"attachment": ("brief.pdf", b"%PDF-1.4\n", "application/pdf")}, "material_saved"),
+    )
+    for action, fields, files, result in actions:
+        post_url = f"/support/growth/{key}/{action}?{context}"
+        body = client.get(card).text
+        assert f'href="{page.replace("&", "&amp;")}"' in body
+        assert f'action="{post_url.replace("&", "&amp;")}"' in body
+        response = client.post(post_url, data={
+            **fields, "csrf_token": csrf(client, card), "expected_update": version(key),
+        }, files=files, follow_redirects=False)
+        assert response.status_code == 303, response.text
+        redirect = urlsplit(response.headers["location"])
+        assert redirect.path == "/support/growth"
+        params = parse_qs(redirect.query)
+        assert params["lead"] == [key] and params["result"] == [result]
+        assert params["return_kind"] == ["deadline"] and params["return_page"] == ["2"]
+        assert "К очереди внимания" in client.get(response.headers["location"]).text
+
+    assert "К очереди внимания" not in client.get(card_path + "&return_kind=https://invalid.test").text
+    assert 'href="/support/growth/attention?kind=deadline"' in client.get(
+        card_path + "&return_kind=deadline&return_page=100001",
+    ).text
