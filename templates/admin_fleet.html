@@ -2,11 +2,22 @@
 <p><a href="/admin">Admin Center</a> / Bot Fleet</p><h1>Bot Fleet</h1><p><a href="/admin/swarms">Swarm Manager</a></p>
 <p>Platform-wide inventory · read-only · operator access</p>
 <div class="grid">{% for label,value in metrics.items() %}<article class="tile"><small>{{ label }}</small><strong>{{ value }}</strong></article>{% endfor %}</div>
+<h2>Connected Telegram bots</h2>
+<p>Verified runtime signals from OmniBotCRM. Bot groups below come from that registry, not the Builder project list.</p>
+{% if fleet_message %}<p>{{ fleet_message }}</p>{% endif %}
+<div class="grid">
+{% for bot in bots %}<article class="tile">
+  <h3>@{{ bot.username }}</h3>
+  <p>{{ bot.status }}</p>
+  {% if bot.telegram_id %}<p>Telegram ID: {{ bot.telegram_id }}<br>Last signal: {{ bot.heartbeat_utc }}<br>Swarm: {{ bot.swarm or "Single" }}</p>{% endif %}
+  {% if bot.mini_crm_url %}<a href="{{ bot.mini_crm_url }}" rel="noreferrer">Open Mini CRM in Telegram</a>{% endif %}
+</article>{% endfor %}
+</div>
 <h2>Builder projects</h2><p>Projects are not verified running Telegram bots. Search and browse project records.</p>
 <form method="get" action="/admin/fleet"><label>Project name <input name="q" value="{{ q }}" maxlength="100"></label> <button>Search</button></form>
 <div class="grid">{% for p in projects %}<article class="tile"><b>{{ p.name }}</b><p><small>Account: {{ p.customer_id }}</small></p><small>Project: {{ p.id }}</small><p>Group: {{ p.swarm_name or "Unassigned" }}</p></article>{% else %}<p>No projects registered.</p>{% endfor %}</div>
-<p>Page {{ page }} {% if page > 1 %}<a href="?page={{ page - 1 }}&amp;q={{ q|urlencode }}">Previous</a>{% endif %} {% if has_next %}<a href="?page={{ page + 1 }}&amp;q={{ q|urlencode }}">Next</a>{% endif %}</p>
+<p>Page {{ page_number }} {% if page_number > 1 %}<a href="?page={{ page_number - 1 }}&amp;q={{ q|urlencode }}">Previous</a>{% endif %} {% if has_next %}<a href="?page={{ page_number + 1 }}&amp;q={{ q|urlencode }}">Next</a>{% endif %}</p>
 <h2>Railway services</h2><p>Cached provider observations, not live bot heartbeat. Latest 200 matched bindings.</p>
 <div class="grid">{% for s in services %}<article class="tile"><b>{{ s.name }}</b><p>Provider: {{ s.last_provider_status or "Not checked" }}</p><small>Checked: {{ s.last_checked_at or "Never" }} (UTC)</small><p><small>Account: {{ s.customer_id }}<br>Service: {{ s.service_id }}</small></p></article>{% else %}<p>No matched services.</p>{% endfor %}</div>
-<h2>Management boundaries</h2><p>Project group membership is displayed above. Verified Telegram identity, Mini CRM synchronization, heartbeat and remote actions are not connected yet.</p><a href="/bots/lab">Open account-scoped Bot Lab</a>
+<h2>Management boundaries</h2><p>Mini CRM opens with the bot’s existing Telegram permissions. Prices, orders and settings stay there; Bot Fleet does not edit them or remotely control Railway.</p><a href="/bots/lab">Open account-scoped Bot Lab</a>
 {% endblock %}
