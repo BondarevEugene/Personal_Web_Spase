@@ -1,9 +1,11 @@
 """Growth lead intake and attribution regression tests."""
 
+import json
+
 import pytest
 from pydantic import ValidationError
 
-from omni_site.telegram_leads import StudioLead, format_telegram_message
+from omni_site.telegram_leads import StudioLead
 from portal.growth_admin import STATUSES
 from portal.models import GrowthLead
 
@@ -25,19 +27,6 @@ def test_lead_attribution_has_bounded_fields():
         )
 
 
-def test_telegram_html_escapes_user_content_and_source():
-    lead = StudioLead(
-        name="<b>Customer</b>", contact="client@example.com",
-        topic="CRM", message="Need a customer portal <script>alert(1)</script>",
-        source_path="/studio", utm_source="organic", consent=True,
-    )
-    text = format_telegram_message(lead)
-    assert "&lt;b&gt;Customer&lt;/b&gt;" in text
-    assert "&lt;script&gt;" in text
-    assert "<script>" not in text
-    assert "organic" in text
-
-
 def test_growth_model_is_isolated_from_tenant_customer_records():
     assert GrowthLead.__tablename__ == "portal_growth_leads"
     assert "org_id" not in GrowthLead.__table__.columns
@@ -52,22 +41,9 @@ def test_growth_statuses_have_a_conversion_outcome():
     assert "lost" in STATUSES
 
 
-def test_notification_keeps_attribution_and_fits_telegram_limit():
-    lead = StudioLead(
-        name="<" * 100, contact='"' * 200, topic="'" * 160,
-        message="😀<&" * 1000, source_path="/" + "<" * 199,
-        utm_source="<campaign>", utm_medium="paid", utm_campaign="launch",
-        consent=True,
-    )
-    notice = format_telegram_message(lead)
-    assert "&lt;campaign&gt; / paid / launch" in notice
-    assert "<campaign>" not in notice
-    assert notice.endswith("…")
-    assert len(notice.encode("utf-16-le")) // 2 <= 4096
-
-
 @pytest.mark.parametrize(("notification", "expected_status"), [
     ("not_configured", "not_configured"),
+    ("group", "not_configured"),
     ("ok", "sent"),
     ("timeout", "unconfirmed"),
     ("rejected", "unconfirmed"),
@@ -89,11 +65,15 @@ def test_studio_lead_persists_even_when_notification_is_unavailable(monkeypatch,
     for key in ("OMNI_STUDIO_BOT_TOKEN", "OMNI_STUDIO_CHAT_ID"):
         monkeypatch.delenv(key, raising=False)
         if notification != "not_configured":
-            monkeypatch.setenv(key, "test-only")
+            monkeypatch.setenv(key, "test-only" if key.endswith("TOKEN") else "123456789")
+    if notification == "group":
+        monkeypatch.setenv("OMNI_STUDIO_CHAT_ID", "-100123456789")
     original_client = httpx.AsyncClient
     noticed = []
 
     def telegram(request):
+        with factory() as db:
+            assert db.scalars(select(GrowthLead)).one().telegram_status == "pending"
         noticed.append(request)
         if notification == "timeout":
             raise httpx.ReadTimeout("test timeout", request=request)
@@ -113,8 +93,19 @@ def test_studio_lead_persists_even_when_notification_is_unavailable(monkeypatch,
         assert lead.status == "new"
         assert lead.telegram_status == expected_status
         assert lead.utm_source == "newsletter"
-    if notification == "not_configured":
+    if notification in {"not_configured", "group"}:
         assert not noticed
     else:
-        assert len(noticed) == 1 and b"newsletter / email / launch" in noticed[0].content
+        assert len(noticed) == 1
+        assert json.loads(noticed[0].content) == {
+            "chat_id": "123456789",
+            "text": "OmniFactory · Новая заявка",
+            "link_preview_options": {"is_disabled": True},
+            "reply_markup": {
+                "inline_keyboard": [[{
+                    "text": "Открыть в CRM",
+                    "url": "https://omnifactory.up.railway.app/support/growth",
+                }]],
+            },
+        }
     engine.dispose()

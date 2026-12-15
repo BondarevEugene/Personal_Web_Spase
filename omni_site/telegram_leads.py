@@ -1,7 +1,7 @@
 """Telegram lead intake for the public OmniFactory Studio website.
 
 Purpose:
-    Receive contact requests from /studio and forward them through Telegram's
+    Receive contact requests from /studio and notify the owner through Telegram's
     Bot API **on the server**, without exposing bot credentials in HTML/JS.
 
 Installation:
@@ -11,10 +11,10 @@ Installation:
 
 Environment (required for actual Telegram delivery):
     OMNI_STUDIO_BOT_TOKEN: Telegram bot token from BotFather.
-    OMNI_STUDIO_CHAT_ID:  numeric user/group chat ID where leads should arrive.
+    OMNI_STUDIO_CHAT_ID:  numeric private chat ID for the owner.
 
 Security:
-    Data length limits, Pydantic validation, HTML escaping, honeypot, and a
+    Data length limits, Pydantic validation, data minimization, honeypot, and a
     lightweight per-IP cooldown. For public production deployments, add
     a shared (Redis) rate limiter and anti-abuse challenge at the edge.
 """
@@ -22,9 +22,9 @@ Security:
 from __future__ import annotations
 
 import asyncio
-import html
 import logging
 import os
+import re
 import time
 from collections import defaultdict, deque
 
@@ -70,35 +70,20 @@ class StudioLead(BaseModel):
         return clean
 
 
-def format_telegram_message(lead: StudioLead) -> str:
-    """Escape all user fields before using Telegram's HTML parse mode."""
-    def clean(value: str, limit: int = 100) -> str:
-        return html.escape(value if len(value) <= limit else value[:limit - 1] + "…", quote=True)
+# Do not derive this URL from a visitor's Host header or attribution fields.
+_GROWTH_INBOX = "https://omnifactory.up.railway.app/support/growth"
 
-    attribution = " / ".join(clean(value, 55) for value in (
-        lead.utm_source.strip(), lead.utm_medium.strip(), lead.utm_campaign.strip(),
-    ) if value)
-    header = (
-        "<b>◈ OMNIFACTORY · NEW LEAD</b>\n\n"
-        f"<b>Имя:</b> {clean(lead.name)}\n"
-        f"<b>Контакт:</b> {clean(lead.contact)}\n"
-        f"<b>Направление:</b> {clean(lead.topic)}\n"
-        f"<b>Страница:</b> {clean(lead.source_path)}\n"
-        f"<b>Источник:</b> {attribution or 'Прямой переход'}\n\n"
-        "<b>Задача:</b>\n"
-    )
-    # Keep Telegram under its size limit even when input needs heavy escaping.
-    # The complete lead and attribution stay in CRM.
-    remaining = 4096 - len(header.encode("utf-16-le")) // 2
-    parts = []
-    for char in lead.message:
-        escaped = clean(char)
-        remaining -= len(escaped.encode("utf-16-le")) // 2
-        if remaining < 1:
-            parts.append("…")
-            break
-        parts.append(escaped)
-    return header + "".join(parts)
+
+def telegram_notification_payload(chat_id: str) -> dict:
+    """Build a private alert without including anything submitted on the form."""
+    return {
+        "chat_id": chat_id,
+        "text": "OmniFactory · Новая заявка",
+        "link_preview_options": {"is_disabled": True},
+        "reply_markup": {
+            "inline_keyboard": [[{"text": "Открыть в CRM", "url": _GROWTH_INBOX}]],
+        },
+    }
 
 
 async def _check_rate_limit(client: str) -> None:
@@ -136,7 +121,7 @@ async def create_lead(lead: StudioLead, request: Request) -> dict[str, bool]:
 
     token = os.getenv("OMNI_STUDIO_BOT_TOKEN", "").strip()
     chat_id = os.getenv("OMNI_STUDIO_CHAT_ID", "").strip()
-    configured = bool(token and chat_id)
+    configured = bool(token and re.fullmatch(r"[1-9][0-9]{0,18}", chat_id))
 
     # request.client.host is a connection IP. Do not blindly trust X-Forwarded-For.
     client_ip = request.client.host if request.client else "unknown"
@@ -161,12 +146,7 @@ async def create_lead(lead: StudioLead, request: Request) -> dict[str, bool]:
     if not configured:
         return {"ok": True}
 
-    payload = {
-        "chat_id": chat_id,
-        "text": format_telegram_message(lead),
-        "parse_mode": "HTML",
-        "disable_web_page_preview": True,
-    }
+    payload = telegram_notification_payload(chat_id)
     delivered = False
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
