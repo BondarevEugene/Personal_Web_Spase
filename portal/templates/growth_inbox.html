@@ -12,19 +12,21 @@
 <main>
   <a class="back" href="/admin">← Admin Center</a>
   <header class="intro">
-    <div><p class="eyebrow">OMNIFACTORY · GROWTH CRM</p><h1>Заявки</h1></div>
+    <div><p class="eyebrow">OMNIFACTORY · GROWTH CRM</p><h1>{{ 'Карточка заявки' if focus_lead else 'Заявки' }}</h1></div>
     <nav aria-label="Вид заявок" class="tabs">
       <a href="{{ inbox_url(view='board', status='', lead='') }}"{% if view == 'board' %} aria-current="page"{% endif %}>Доска</a>
       <a href="{{ inbox_url(view='list', status='', lead='') }}"{% if view == 'list' %} aria-current="page"{% endif %}>Список</a>
     </nav>
   </header>
 
+  {% if not focus_lead %}
   <section aria-label="Очередь на сегодня" class="summary">
     {% for key, name in due_names.items() %}
-      <a href="{{ inbox_url(view='list', status='', overdue='', q='', due=key, lead='') }}"{% if key == 'late' %} class="priority"{% endif %}{% if due == key %} aria-current="page"{% endif %}><span>{{ name }}</span><strong>{{ due_counts[key] }}</strong></a>
+      <a href="{{ inbox_url(view='list', status='', overdue='', q='', due=key, lead='', ending='') }}"{% if key == 'late' %} class="priority"{% endif %}{% if due == key %} aria-current="page"{% endif %}><span>{{ name }}</span><strong>{{ due_counts[key] }}</strong></a>
     {% endfor %}
-    <a href="{{ inbox_url(view='list', status='new', overdue='true', due='', q='', lead='') }}" class="priority"><span>Новые дольше 24 ч</span><strong>{{ waiting }}</strong></a>
+    <a href="{{ inbox_url(view='list', status='new', overdue='true', due='', q='', lead='', ending='') }}" class="priority"><span>Новые дольше 24 ч</span><strong>{{ waiting }}</strong></a>
   </section>
+  {% endif %}
 
   {% if result == 'saved' %}<p role="status" class="notice">Этап заявки обновлён.</p>{% endif %}
   {% if result == 'conflict' %}<p role="alert" class="notice priority">Этап уже поменялся. Доска обновлена: проверьте карточку и при необходимости переместите её снова.</p>{% endif %}
@@ -32,11 +34,19 @@
   {% if result == 'step_done' %}<p role="status" class="notice">Шаг отмечен выполненным. Этап заявки не изменился.</p>{% endif %}
   {% if result == 'step_invalid' %}<p role="alert" class="notice priority" data-step-invalid>Укажите, что нужно сделать, и выберите дату.</p>{% endif %}
   {% if result == 'step_conflict' %}<p role="alert" class="notice priority">Карточка уже изменилась. Откройте её и проверьте актуальный шаг.</p>{% endif %}
+  {% if result == 'planning_saved' %}<p role="status" class="notice">Приоритет и дедлайн сохранены.</p>{% endif %}
+  {% if result == 'planning_invalid' %}<p role="alert" class="notice priority">Проверьте приоритет и дату окончания.</p>{% endif %}
+  {% if result == 'material_saved' %}<p role="status" class="notice">Материал прикреплён.</p>{% endif %}
+  {% if result == 'link_invalid' %}<p role="alert" class="notice priority">Введите название и HTTPS-ссылку без логина или пароля.</p>{% endif %}
+  {% if result == 'file_invalid' %}<p role="alert" class="notice priority">Выберите PDF, PNG, JPG или WebP размером не более 2 МБ.</p>{% endif %}
+  {% if result == 'material_limit' %}<p role="alert" class="notice priority">Лимит: до 12 материалов и до 8 МБ файлов на заявку.</p>{% endif %}
 
+  {% if not focus_lead %}
   <form method="get" action="/support/growth" class="toolbar" role="search">
     <input type="hidden" name="view" value="{{ view }}">
     {% if overdue %}<input type="hidden" name="overdue" value="true">{% endif %}
     {% if due %}<input type="hidden" name="due" value="{{ due }}">{% endif %}
+    {% if ending %}<input type="hidden" name="ending" value="true">{% endif %}
     <label class="search"><span class="sr-only">Поиск заявок</span>
       <input type="search" name="q" value="{{ q }}" maxlength="120" placeholder="Имя, контакт или тема">
     </label>
@@ -47,8 +57,9 @@
     </select></label>
     {% endif %}
     <button>Найти</button>
-    {% if q or filter_status or overdue or due or focus_lead %}<a href="{{ inbox_url(q='', status='', overdue='', due='', lead='') }}">Сбросить</a>{% endif %}
+    {% if q or filter_status or overdue or due or ending %}<a href="{{ inbox_url(q='', status='', overdue='', due='', lead='', ending='') }}">Сбросить</a>{% endif %}
   </form>
+  {% endif %}
 
   {% macro view_fields() %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -61,13 +72,50 @@
     <input type="hidden" name="focus_lead" value="{{ focus_lead }}">
   {% endmacro %}
 
+  {% macro move_stage(lead) %}
+    <form class="move" method="post" action="/support/growth/{{ lead.id }}/status">
+      {{ view_fields() }}
+      <input type="hidden" name="expected_status" value="{{ lead.status }}">
+      <label><span class="sr-only">Этап заявки {{ lead.name }}</span><select name="status">
+        {% for key in statuses %}<option value="{{ key }}"{% if lead.status == key %} selected{% endif %}>{{ status_names[key] }}</option>{% endfor %}
+      </select></label>
+      <button type="submit">Сохранить этап</button>
+    </form>
+  {% endmacro %}
+
   {% macro card(lead) %}
   <article class="lead" id="lead-{{ lead.id }}" data-lead data-stage="{{ lead.status }}">
     <header class="card-head">
-      <div><h3>{{ lead.name }}</h3><p>{{ lead.topic }}</p></div>
+      <div><h3>{% if focus_lead %}{{ lead.name }}{% else %}<a href="{{ inbox_url(lead=lead.id, ending='') }}">{{ lead.name }}</a>{% endif %}</h3><p>{{ lead.topic }}</p></div>
       {% if view == 'board' %}<span class="grip" draggable="true" data-grip aria-hidden="true" title="Перетащить карточку">⠿</span>{% endif %}
     </header>
-    <p class="meta"><time datetime="{{ lead.created_at.isoformat() }}Z">{{ lead.created_at.strftime('%d.%m.%Y %H:%M') }} UTC</time> · {{ lead.utm_source or 'Прямой переход' }}</p>
+    <div class="lead-flags">
+      <span class="lead-priority p-{{ lead.priority }}"><i aria-hidden="true"></i>{{ priorities.get(lead.priority, 'Обычный') }}</span>
+      {% if lead.deadline %}
+        <span class="lead-date{% if lead.status in active_statuses and lead.deadline <= today %} deadline-hot{% endif %}"><span aria-hidden="true">◷</span> {{ 'Дедлайн' if lead.status in active_statuses else 'Срок был' }} {{ lead.deadline.strftime('%d.%m.%Y') }}</span>
+      {% else %}<span class="lead-date meta">Без дедлайна</span>{% endif %}
+    </div>
+    {% if focus_lead %}
+    {{ move_stage(lead) }}
+    <nav class="detail-jump" aria-label="Разделы заявки"><a href="#lead-client">Клиент</a><a href="#lead-planning">План</a><a href="#lead-materials">Материалы</a><a href="#lead-history">История</a></nav>
+    <section class="lead-detail-section" id="lead-client" aria-label="Данные клиента">
+      <h4>Клиент и задача</h4>
+      <p class="contact"><b>Контакт:</b> {{ lead.contact }}</p>
+      <p class="message">{{ lead.message }}</p>
+      <p class="meta">Поступила <time datetime="{{ lead.created_at.isoformat() }}Z">{{ lead.created_at.strftime('%d.%m.%Y %H:%M') }} UTC</time> · {{ lead.source_path }} · {{ lead.utm_source or 'Прямой переход' }}{% if lead.utm_campaign %} / {{ lead.utm_campaign }}{% endif %}</p>
+      <p class="meta">Telegram: {{ {'sent':'принято Telegram','pending':'ожидает','unconfirmed':'не подтверждено','not_configured':'не подключён'}.get(lead.telegram_status, 'нет данных') }}</p>
+    </section>
+    <section class="lead-detail-section" id="lead-planning">
+      <h4>Приоритет и дата окончания</h4>
+      <form class="detail-form" method="post" action="/support/growth/{{ lead.id }}/planning">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="expected_update" value="{{ lead.updated_at.isoformat() }}">
+        <div><label for="card-priority">Приоритет</label><select id="card-priority" name="priority">{% for key, label in priorities.items() %}<option value="{{ key }}"{% if lead.priority == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+        <div><label for="card-deadline">Дедлайн заявки</label><input id="card-deadline" name="deadline" type="date" value="{{ lead.deadline.isoformat() if lead.deadline else '' }}"></div>
+        <button>Сохранить план</button>
+      </form>
+    </section>
+    {% endif %}
     {% if lead.id in waiting_ids %}<span class="badge priority">Новая &gt;24 ч</span>{% endif %}
     {% if lead.next_step %}
       <div class="step-preview">
@@ -85,26 +133,41 @@
           {{ view_fields() }}
           <input type="hidden" name="expected_update" value="{{ lead.updated_at.isoformat() }}">
           <label>Что сделать<input type="text" name="next_step" maxlength="240" placeholder="Например: отправить смету" required value="{{ lead.next_step or '' }}"></label>
-          <label>Срок<input type="date" name="next_step_due" required value="{{ lead.next_step_due.isoformat() if lead.next_step_due else '' }}"></label>
+          <label>Дата следующего шага<input type="date" name="next_step_due" required value="{{ lead.next_step_due.isoformat() if lead.next_step_due else '' }}"></label>
           <button name="intent" value="save">Сохранить шаг</button>
           {% if lead.next_step %}<button name="intent" value="done" formnovalidate>Шаг выполнен</button>{% endif %}
         </form>
       </details>
     {% endif %}
-    <details><summary>Открыть заявку</summary>
-      <p class="contact"><b>Контакт:</b> {{ lead.contact }}</p>
-      <p class="message">{{ lead.message }}</p>
-      <p class="meta">Источник: {{ lead.source_path }} · {{ lead.utm_source or 'Прямой переход' }}{% if lead.utm_medium %} / {{ lead.utm_medium }}{% endif %}{% if lead.utm_campaign %} / {{ lead.utm_campaign }}{% endif %}</p>
-      <p class="meta">Telegram: {{ {'sent':'принято Telegram','pending':'ожидает','unconfirmed':'не подтверждено','not_configured':'не подключён'}.get(lead.telegram_status, 'нет данных') }}</p>
-    </details>
-    <form class="move" method="post" action="/support/growth/{{ lead.id }}/status">
-      {{ view_fields() }}
-      <input type="hidden" name="expected_status" value="{{ lead.status }}">
-      <label><span class="sr-only">Этап заявки {{ lead.name }}</span><select name="status">
-        {% for key in statuses %}<option value="{{ key }}"{% if lead.status == key %} selected{% endif %}>{{ status_names[key] }}</option>{% endfor %}
-      </select></label>
-      <button type="submit">Сохранить</button>
-    </form>
+    {% if focus_lead %}
+    <section class="lead-detail-section" id="lead-materials">
+      <h4>Файлы и ссылки <small>· {{ materials|length }}</small></h4>
+      {% if materials %}<ul class="record-list">{% for record in materials %}<li>
+        {% if record.kind == 'file' %}<a class="material-file" href="/support/growth/{{ lead.id }}/files/{{ record.id }}"><span aria-hidden="true">↓</span> {{ record.label }}</a><small>{{ (record.size / 1024)|round(1) }} КБ</small>
+        {% else %}<a href="{{ record.url }}" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">↗</span> {{ record.label }}</a><small>Внешняя ссылка</small>{% endif %}
+      </li>{% endfor %}</ul>{% else %}<p class="meta">Материалов пока нет.</p>{% endif %}
+      <details><summary>Прикрепить файл</summary>
+        <form class="detail-form" method="post" enctype="multipart/form-data" action="/support/growth/{{ lead.id }}/files">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label>PDF, PNG, JPG или WebP, до 2 МБ<input type="file" name="attachment" accept=".pdf,.png,.jpg,.jpeg,.webp" required></label>
+          <button>Прикрепить</button>
+        </form>
+      </details>
+      <details><summary>Добавить ссылку</summary>
+        <form class="detail-form" method="post" action="/support/growth/{{ lead.id }}/links">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label>Название<input name="label" maxlength="120" required></label>
+          <label>HTTPS-ссылка<input type="url" name="url" maxlength="2048" required></label>
+          <button>Сохранить ссылку</button>
+        </form>
+      </details>
+    </section>
+    <section class="lead-detail-section" id="lead-history" aria-label="История изменений">
+      <h4>История изменений</h4>
+      {% if history %}<ol class="record-list">{% for event in history %}<li><span>{{ event.label }}</span><small><time datetime="{{ event.created_at.isoformat() }}Z">{{ event.created_at.strftime('%d.%m.%Y %H:%M') }} UTC</time>{% if event.display_name %} · {{ event.display_name }}{% endif %}</small></li>{% endfor %}</ol>{% endif %}
+      <p class="meta">Поступление заявки: {{ lead.created_at.strftime('%d.%m.%Y %H:%M') }} UTC. Показываются до 50 последних действий; старые изменения задним числом не записываются.</p>
+    </section>
+    {% else %}<a class="open-lead" href="{{ inbox_url(lead=lead.id, ending='') }}">Открыть заявку <span aria-hidden="true">↗</span></a>{{ move_stage(lead) }}{% endif %}
   </article>
   {% endmacro %}
 
@@ -125,8 +188,8 @@
       {% endfor %}
     </div>
   {% else %}
-    <p class="meta">Заявок: {{ total }}{% if due %} · {{ due_names[due] }}{% endif %}{% if overdue %} · новые дольше 24 ч{% endif %}</p>
-    <section class="list" aria-label="Список заявок">
+    {% if not focus_lead %}<p class="meta">Заявок: {{ total }}{% if due %} · {{ due_names[due] }}{% endif %}{% if overdue %} · новые дольше 24 ч{% endif %}{% if ending %} · дедлайн сегодня или раньше{% endif %}</p>{% endif %}
+    <section class="list{% if focus_lead %} detail-view{% endif %}" aria-label="Список заявок">
       {% for lead in leads %}{{ card(lead) }}{% else %}<p class="empty">По этим условиям заявок нет.</p>{% endfor %}
     </section>
     {% if page > 1 or has_next %}<nav class="pager" aria-label="Страницы">

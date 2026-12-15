@@ -8,8 +8,11 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import case, func, or_, select, update
+from sqlalchemy.orm import defer
 
 from portal.db import session_factory
+from portal.growth_records import PRIORITIES, add_event, card_records, priority_order
+from portal.growth_records import router as records_router
 from portal.models import GrowthLead, utcnow
 from portal.routes import form_page
 from portal.security import verify_csrf
@@ -17,6 +20,7 @@ from portal.support_admin import require_operator
 from portal.telegram_diagnostics import check_studio_telegram
 
 router = APIRouter(prefix="/support/growth", tags=["Growth CRM"])
+router.include_router(records_router)
 STATUSES = ("new", "review", "contacted", "qualified", "won", "lost")
 STATUS_NAMES = dict(zip(STATUSES, (
     "Новые", "На разборе", "Связались", "В работе", "Выиграны", "Закрыты без сделки",
@@ -59,21 +63,26 @@ def growth_inbox(
     request: Request, status: str = "", view: str = "", q: str = Query("", max_length=120),
     page: int = Query(1, ge=1, le=100000), overdue: bool = False, result: str = "", due: str = "",
     lead: str = Query("", max_length=36),
+    ending: bool = False,
 ):
     status = status if status in STATUSES else ""
     view = "list" if view == "list" or (status and view != "board") else "board"
     due = due if due in DUE_NAMES else ""
     if lead:
         view, status, q, overdue, due, page = "list", "", "", False, "", 1
+        ending = False
+    if ending:
+        view = "list"
     today = _queue_today()
     active = GrowthLead.status.in_(ACTIVE_STATUSES)
     next_due = GrowthLead.next_step_due
     due_rules = {"today": next_due == today, "late": next_due < today, "unscheduled": next_due.is_(None)}
     cutoff = utcnow() - timedelta(hours=24)
     order = (GrowthLead.created_at.desc(), GrowthLead.id.desc())
-    priority = (
-        case((next_due <= today, 0), else_=1),
-        case((next_due <= today, next_due), else_=None),
+    urgency = (
+        case((GrowthLead.deadline <= today, 0), (next_due <= today, 1), else_=2),
+        case((GrowthLead.deadline <= today, GrowthLead.deadline), (next_due <= today, next_due), else_=None),
+        priority_order(),
     )
     q = q.strip()
     with session_factory()() as db:
@@ -103,10 +112,13 @@ def growth_inbox(
             query = query.where(GrowthLead.status == "new", GrowthLead.created_at <= cutoff)
         if due:
             query = query.where(active, due_rules[due])
+        if ending:
+            query = query.where(active, GrowthLead.deadline <= today)
         groups = {}
         group_totals = {}
         rows = []
         total = 0
+        cards_query = query if lead else query.options(defer(GrowthLead.contact), defer(GrowthLead.message))
         if view == "board":
             group_totals = dict(db.execute(
                 query.with_only_columns(GrowthLead.status, func.count()).group_by(GrowthLead.status),
@@ -114,21 +126,23 @@ def growth_inbox(
             for key in STATUSES:
                 lane_order = (GrowthLead.created_at, GrowthLead.id) if key == "new" else order
                 if key in ACTIVE_STATUSES:
-                    lane_order = (*priority, *lane_order)
+                    lane_order = (*urgency, *lane_order)
                 groups[key] = db.scalars(
-                    query.where(GrowthLead.status == key)
+                    cards_query.where(GrowthLead.status == key)
                     .order_by(*lane_order)
                     .limit(BOARD_LIMIT),
                 ).all() if group_totals.get(key) else []
         else:
             total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
-            list_order = (*priority, *order) if due in {"today", "late"} else order
-            rows = db.scalars(query.order_by(*list_order).offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE)).all()
+            list_order = (*urgency, *order)
+            rows = db.scalars(
+                cards_query.order_by(*list_order).offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE),
+            ).all()
 
         def inbox_url(**changes):
             params = {
                 "view": view, "status": status, "q": q, "overdue": "true" if overdue else "", "due": due,
-                "lead": lead,
+                "lead": lead, "ending": "true" if ending else "",
             }
             params.update(changes)
             return "/support/growth?" + urlencode({key: value for key, value in params.items() if value})
@@ -138,13 +152,14 @@ def growth_inbox(
             lead.id for lead in visible
             if lead.status == "new" and lead.created_at <= cutoff
         }
+        materials, history = card_records(db, lead) if lead and rows else ([], [])
         response = form_page(
             request, "growth_inbox.html", user=operator, leads=rows, groups=groups, group_totals=group_totals,
             statuses=STATUSES, status_names=STATUS_NAMES, view=view, sources=sources,
             filter_status=status, q=q, waiting=waiting, waiting_ids=waiting_ids, overdue=overdue,
             page=page, total=total, has_next=page * PAGE_SIZE < total, inbox_url=inbox_url, result=result,
             today=today, due=due, due_names=DUE_NAMES, due_counts=due_counts, active_statuses=ACTIVE_STATUSES,
-            focus_lead=lead,
+            focus_lead=lead, materials=materials, history=history, priorities=PRIORITIES, ending=ending,
         )
         response.headers["X-Robots-Tag"] = "noindex"
         response.headers["Cache-Control"] = "no-store"
@@ -176,7 +191,7 @@ def update_growth_status(request: Request, lead_id: str,
         raise HTTPException(422, "Invalid status")
     result = "saved"
     with session_factory()() as db:
-        require_operator(request, db)
+        operator = require_operator(request, db)
         lead = db.get(GrowthLead, lead_id)
         if lead is None:
             raise HTTPException(404, "Lead not found")
@@ -187,6 +202,8 @@ def update_growth_status(request: Request, lead_id: str,
             ).values(status=status, updated_at=utcnow()))
             if not changed.rowcount:
                 result = "conflict"
+            else:
+                add_event(db, lead_id, operator.id, f"Этап: {STATUS_NAMES.get(previous, previous)} → {STATUS_NAMES[status]}")
         elif lead.status != previous:
             result = "conflict"
         db.commit()
@@ -207,7 +224,7 @@ def update_growth_next_step(
     verify_csrf(request, csrf_token)
     target = lead_id if focus_lead else ""
     with session_factory()() as db:
-        require_operator(request, db)
+        operator = require_operator(request, db)
         lead = db.get(GrowthLead, lead_id)
         if lead is None:
             raise HTTPException(404, "Lead not found")
@@ -232,6 +249,8 @@ def update_growth_next_step(
             next_step=description if intent == "save" else None,
             next_step_due=deadline, updated_at=utcnow(),
         ))
-        db.commit()
         result = ("step_saved" if intent == "save" else "step_done") if changed.rowcount else "step_conflict"
+        if changed.rowcount:
+            add_event(db, lead_id, operator.id, "Следующий шаг сохранён" if intent == "save" else "Шаг выполнен")
+        db.commit()
     return _growth_redirect(view, result, q, filter_status, overdue, page, due, lead_id, target)

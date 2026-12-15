@@ -9,6 +9,7 @@ from portal.db import session_factory
 from portal.fleet_gateway import configuration as fleet_configuration
 from portal.fleet_gateway import fleet_observations
 from portal.growth_admin import ACTIVE_STATUSES, _queue_today
+from portal.growth_records import PRIORITIES, priority_order
 from portal.models import (
     BuilderProject,
     CloudDeployment,
@@ -47,12 +48,20 @@ def admin_center(request: Request, check_bots: bool = False):
             "Support tickets": db.scalar(select(func.count()).select_from(SupportTicket)),
         }
         overdue = select(
-            GrowthLead.id, GrowthLead.topic, GrowthLead.next_step, GrowthLead.next_step_due,
+            GrowthLead.id, GrowthLead.topic, GrowthLead.next_step, GrowthLead.next_step_due, GrowthLead.priority,
         ).where(GrowthLead.status.in_(ACTIVE_STATUSES), GrowthLead.next_step_due < today).subquery()
+        ending = select(
+            GrowthLead.id, GrowthLead.topic, GrowthLead.deadline, GrowthLead.priority,
+            priority_order().label("weight"),
+        ).where(GrowthLead.status.in_(ACTIVE_STATUSES), GrowthLead.deadline <= today).subquery()
         waiting = support_reply_queue(operator_ids())
         due_count = db.scalar(select(func.count()).select_from(overdue))
+        ending_count = db.scalar(select(func.count()).select_from(ending))
         waiting_count = db.scalar(select(func.count()).select_from(waiting))
         due_rows = db.execute(select(overdue).order_by(overdue.c.next_step_due, overdue.c.id).limit(PREVIEW_LIMIT)).all()
+        ending_rows = db.execute(
+            select(ending).order_by(ending.c.deadline, ending.c.weight, ending.c.id).limit(PREVIEW_LIMIT),
+        ).all()
         support_rows = db.execute(
             select(waiting).order_by(waiting.c.waiting_since, waiting.c.id).limit(PREVIEW_LIMIT),
         ).all()
@@ -67,6 +76,7 @@ def admin_center(request: Request, check_bots: bool = False):
     response = render(
         request, "admin_center.html", metrics=metrics, due_rows=due_rows, due_count=due_count,
         support_rows=support_rows, waiting_count=waiting_count, fleet_count=fleet_count, fleet_error=fleet_error,
+        ending_count=ending_count, ending_rows=ending_rows, priorities=PRIORITIES, today=today,
         signals=signals, signal_error=bool(signal_error), signals_checked=check_bots, signal_labels=BOT_SIGNALS,
     )
     response.headers["Cache-Control"] = "no-store"
