@@ -756,8 +756,27 @@ class GrowthLead(Base):
     telegram_status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending")
     next_step: Mapped[str | None] = mapped_column(String(240), nullable=True)
     next_step_due: Mapped[date | None] = mapped_column(Date, nullable=True)
+    priority: Mapped[str] = mapped_column(String(12), nullable=False, default="normal", server_default="normal")
+    deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utcnow)
+
+
+class GrowthLeadRecord(Base):
+    """Private operator history and materials attached to a single inquiry."""
+
+    __tablename__ = "portal_growth_lead_records"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid)
+    lead_id: Mapped[str] = mapped_column(
+        ForeignKey("portal_growth_leads.id", ondelete="CASCADE"), index=True, nullable=False,
+    )
+    actor_id: Mapped[str | None] = mapped_column(ForeignKey("portal_customers.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(15), nullable=False)
+    label: Mapped[str] = mapped_column(String(240), nullable=False)
+    url: Mapped[str | None] = mapped_column(String(2048))
+    payload: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    size: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utcnow)
 
 
 class FleetSwarm(Base):

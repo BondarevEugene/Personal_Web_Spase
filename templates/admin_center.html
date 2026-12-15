@@ -7,20 +7,29 @@
     <a class="operator-primary" href="/support/growth">Открыть Growth CRM <span aria-hidden="true">↗</span></a>
   </header>
 
-  <section aria-labelledby="operator-attention">
+  <section class="operator-action-area" aria-labelledby="operator-attention">
     <h2 id="operator-attention">Требует внимания</h2>
     <div class="attention-grid">
       <div class="tile attention-card">
-        <div class="attention-title"><h3>Просроченные шаги</h3><span class="attention-count{% if due_count %} attention-warn{% endif %}">{{ due_count }}</span></div>
+        <div class="attention-title"><h3><span aria-hidden="true">◷</span> Дедлайны заявок</h3><span class="attention-count{% if ending_count %} attention-warn{% endif %}">{{ ending_count }}</span></div>
+        {% if ending_rows %}<ul class="attention-rows">
+          {% for lead in ending_rows %}
+            <li><a href="/support/growth?lead={{ lead.id|urlencode }}#lead-{{ lead.id|urlencode }}"><b>{{ lead.topic }}</b><small><i class="attention-dot p-{{ lead.priority }}" aria-hidden="true"></i>{{ priorities.get(lead.priority, 'Обычный') }} · {{ 'Просрочен' if lead.deadline < today else 'Сегодня' }} {{ lead.deadline.strftime('%d.%m.%Y') }}</small></a></li>
+          {% endfor %}
+        </ul>{% else %}<p>На сегодня просроченных и срочных дедлайнов нет.</p>{% endif %}
+        <a class="attention-link" href="/support/growth?ending=true">Открыть список ↗</a>
+      </div>
+      <div class="tile attention-card">
+        <div class="attention-title"><h3><span aria-hidden="true">✓</span> Просроченные шаги</h3><span class="attention-count{% if due_count %} attention-warn{% endif %}">{{ due_count }}</span></div>
         {% if due_rows %}<ul class="attention-rows">
           {% for lead in due_rows %}
-            <li><a href="/support/growth?lead={{ lead.id|urlencode }}#lead-{{ lead.id|urlencode }}"><b>{{ lead.next_step }}</b><small>{{ lead.topic }} · срок {{ lead.next_step_due.strftime('%d.%m.%Y') }}</small></a></li>
+            <li><a href="/support/growth?lead={{ lead.id|urlencode }}#lead-{{ lead.id|urlencode }}"><b>{{ lead.next_step }}</b><small><i class="attention-dot p-{{ lead.priority }}" aria-hidden="true"></i>{{ priorities.get(lead.priority, 'Обычный') }} · {{ lead.topic }} · {{ lead.next_step_due.strftime('%d.%m.%Y') }}</small></a></li>
           {% endfor %}
         </ul>{% else %}<p>Просроченных шагов нет.</p>{% endif %}
         <a class="attention-link" href="/support/growth?view=list&amp;due=late">Все просроченные шаги ↗</a>
       </div>
       <div class="tile attention-card">
-        <div class="attention-title"><h3>Поддержка ждёт ответа</h3><span class="attention-count{% if waiting_count %} attention-warn{% endif %}">{{ waiting_count }}</span></div>
+        <div class="attention-title"><h3><span aria-hidden="true">◇</span> Поддержка ждёт ответа</h3><span class="attention-count{% if waiting_count %} attention-warn{% endif %}">{{ waiting_count }}</span></div>
         {% if support_rows %}<ul class="attention-rows">
           {% for ticket in support_rows %}
             <li><a href="/support/desk/{{ ticket.id|urlencode }}"><b>{{ ticket.subject }}</b><small>Ожидает с {{ ticket.waiting_since.strftime('%d.%m.%Y %H:%M') }} UTC</small></a></li>

@@ -1,9 +1,11 @@
 """Portal production intake and one-time release migrations."""
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from test_creative_content_studio import db_ready, operator  # noqa: F401
 
 from omni_site import telegram_leads
 from portal import db as portal_db
+from portal.models import GrowthLead
 from scripts import prepare_portal_release
 from server import app
 
@@ -59,9 +61,13 @@ def test_local_migrated_intake_inserts_one_visible_lead(db_ready, monkeypatch): 
     result = client.post("/studio/api/lead", json=LEAD)
     assert result.status_code == 200 and result.json() == {"ok": True}
     assert client.get("/support/growth").status_code == 401
-    inbox = operator(monkeypatch).get("/support/growth")
+    staff = operator(monkeypatch)
+    inbox = staff.get("/support/growth")
     assert inbox.status_code == 200
-    assert inbox.text.count(LEAD["message"]) == 1
+    assert LEAD["name"] in inbox.text and LEAD["message"] not in inbox.text
+    with portal_db.session_factory()() as db:
+        lead_id = db.scalars(select(GrowthLead.id).where(GrowthLead.message == LEAD["message"])).one()
+    assert staff.get("/support/growth", params={"lead": lead_id}).text.count(LEAD["message"]) == 1
 
 
 def test_bare_neon_url_uses_packaged_driver_for_runtime_and_migrations(monkeypatch):
