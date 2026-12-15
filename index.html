@@ -15,7 +15,7 @@
 <meta name="twitter:title" content="OMNIFACTORY — Python Engineering">
 <meta name="twitter:description" content="CRM, автоматизация и Telegram-боты для бизнеса.">
 <title>OMNIFACTORY — CRM, Telegram-боты и автоматизация для бизнеса</title>
-<link rel="stylesheet" href="/studio-assets/home_page.bundle.css?v=2">
+<link rel="stylesheet" href="/studio-assets/home_page.bundle.css?v=3">
 
 <script defer src="/studio-assets/site.js?v=3"></script>
 <script defer src="/studio-assets/public_growth.js?v=1"></script>
@@ -48,16 +48,27 @@
       <a class="of-secondary" href="#cases">Посмотреть работы <span aria-hidden="true">↓</span></a>
     </div>
   </div>
-  <figure class="of-blueprint">
-    <figcaption><span>ЧЕРТЁЖ РЕШЕНИЯ <span class="of-drawing-index">/ 01</span></span><span>ПРИМЕР</span></figcaption>
+  <figure class="of-blueprint" aria-label="Пример автоматизации заказа">
+    <svg class="of-orbits" viewBox="0 0 560 410" fill="none" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="of-orbit-silver" x1="15" y1="310" x2="510" y2="75" gradientUnits="userSpaceOnUse">
+          <stop stop-color="#9caac2" stop-opacity="0"/>
+          <stop offset=".47" stop-color="#afbcd0" stop-opacity=".42"/>
+          <stop offset="1" stop-color="#dbe3ef" stop-opacity=".05"/>
+        </linearGradient>
+      </defs>
+      <path d="M-38 327C72 365 140 353 233 223S417 59 597 113" stroke="url(#of-orbit-silver)"/>
+      <path d="M-42 350C80 390 169 355 250 233S423 73 603 119" stroke="url(#of-orbit-silver)" opacity=".51"/>
+      <path d="M-51 374C88 416 177 364 268 241S424 93 613 128" stroke="url(#of-orbit-silver)" opacity=".27"/>
+      <circle cx="198" cy="270" r="3" fill="#bdc9dd"/>
+      <circle cx="406" cy="106" r="2.5" fill="#cbd5e6"/>
+    </svg>
+    <figcaption><span>Сценарий автоматизации</span><span>Пример</span></figcaption>
     <div class="of-flow">
-      <div class="of-node"><span>01</span><div><small>ВХОД</small><strong>Заявка в Telegram</strong></div></div>
-      <div class="of-linkline" aria-hidden="true"></div>
-      <div class="of-node of-node-main"><span>02</span><div><small>ОБРАБОТКА</small><strong>Заказ в CRM</strong></div></div>
-      <div class="of-linkline" aria-hidden="true"></div>
-      <div class="of-node"><span>03</span><div><small>РЕЗУЛЬТАТ</small><strong>Клиент получает файл</strong></div></div>
+      <div class="of-node"><span aria-hidden="true">01</span><div><small>На входе</small><strong>Заявка в Telegram</strong></div></div>
+      <div class="of-node of-node-main"><span aria-hidden="true">02</span><div><small>В работе</small><strong>Заказ в CRM</strong></div></div>
+      <div class="of-node"><span aria-hidden="true">03</span><div><small>На выходе</small><strong>Клиент получает файл</strong></div></div>
     </div>
-    <div class="of-blueprint-foot">Один заказ. Один маршрут. <span aria-hidden="true">FIG. 01</span></div>
   </figure>
 </section>
 <section class="of-wrap of-section" id="services" aria-labelledby="of-services">

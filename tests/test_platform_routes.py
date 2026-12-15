@@ -8,7 +8,7 @@ client = TestClient(app)
 def test_public_showcase_links_studio_and_builder():
     r = client.get("/")
     assert r.status_code == 200
-    assert 'href="/studio-assets/home_page.bundle.css?v=2"' in r.text
+    assert 'href="/studio-assets/home_page.bundle.css?v=3"' in r.text
     assert 'href="/studio"' in r.text
     assert 'href="/architect"' in r.text
 

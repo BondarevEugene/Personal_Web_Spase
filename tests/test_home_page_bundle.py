@@ -24,7 +24,7 @@ def test_homepage_uses_one_css_request_without_losing_content():
     response = client.get("/")
     assert response.status_code == 200
     assert response.text.count('rel="stylesheet"') == 1
-    assert 'href="/studio-assets/home_page.bundle.css?v=2"' in response.text
+    assert 'href="/studio-assets/home_page.bundle.css?v=3"' in response.text
     assert 'href="/studio#contact"' in response.text
     assert 'id="growth-calculator"' in response.text
     asset = client.get("/studio-assets/home_page.bundle.css")

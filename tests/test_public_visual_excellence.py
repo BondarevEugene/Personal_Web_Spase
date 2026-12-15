@@ -20,7 +20,9 @@ def test_homepage_uses_one_primary_action_and_real_case_routes():
     assert 'href="/studio#contact"' in hero
     assert 'href="#cases"' in hero
     assert 'id="cases"' in html
-    assert "ЧЕРТЁЖ РЕШЕНИЯ" in hero and "ПРИМЕР" in hero
+    assert "Сценарий автоматизации" in hero
+    assert 'class="of-orbits"' in hero
+    assert "of-linkline" not in hero
     for path in ("/cases/food-porn", "/cases/client-workspace", "/cases/graph-studio"):
         assert f'href="{path}"' in html
         assert CLIENT.get(path).status_code == 200
