@@ -181,6 +181,25 @@ class BuilderProject(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow, onupdate=utcnow, nullable=False)
 
 
+class BuilderProjectVersion(Base):
+    """Immutable graph and canvas snapshot; no deployment credentials or connection state."""
+
+    __tablename__ = "portal_builder_project_versions"
+    __table_args__ = (
+        UniqueConstraint("project_id", "number", name="uq_builder_version_number"),
+        UniqueConstraint("project_id", "revision", name="uq_builder_version_revision"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid)
+    project_id: Mapped[str] = mapped_column(ForeignKey("portal_builder_projects.id", ondelete="CASCADE"))
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    revision: Mapped[str] = mapped_column(String(64), nullable=False)
+    label: Mapped[str] = mapped_column(String(100), nullable=False)
+    scenario_json: Mapped[str] = mapped_column(Text, nullable=False)
+    layout_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow, nullable=False)
+
+
 class AutomationConnection(Base):
     """Tenant-owned connector registry. Never stores raw provider tokens."""
 

@@ -11,7 +11,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 from api.graph_release_evidence import release_evidence
@@ -26,7 +26,7 @@ from api.simple_builder import (
 )
 from automation.deployment import DeploymentSpec, build_plan
 from portal.db import session_factory
-from portal.models import BuilderProject, CloudDeployment, utcnow
+from portal.models import BuilderProject, BuilderProjectVersion, CloudDeployment, utcnow
 from portal.routes import current_customer
 from portal.security import issue_csrf, secure_request, verify_csrf
 
@@ -205,7 +205,7 @@ def update_project(id: str, request: Request, data: ProjectData):
             row = db.scalar(select(BuilderProject).where(
                 BuilderProject.id == project_id(id),
                 BuilderProject.customer_id == user.id,
-            ))
+            ).with_for_update())
             if row is None:
                 raise HTTPException(404, detail="Project not found")
             ensure_revision(request, row)
@@ -229,10 +229,11 @@ def delete_project(id: str, request: Request):
             row = db.scalar(select(BuilderProject).where(
                 BuilderProject.id == project_id(id),
                 BuilderProject.customer_id == user.id,
-            ))
+            ).with_for_update())
             if row is None:
                 raise HTTPException(404, detail="Project not found")
             ensure_revision(request, row)
+            db.execute(delete(BuilderProjectVersion).where(BuilderProjectVersion.project_id == row.id))
             db.delete(row)
             db.commit()
         except OperationalError:
@@ -530,7 +531,7 @@ def restore_project_backup(id: str, request: Request, body: RestoreRequest):
         row = db.scalar(select(BuilderProject).where(
             BuilderProject.id == project_id(id),
             BuilderProject.customer_id == user.id,
-        ))
+        ).with_for_update())
         if row is None:
             raise HTTPException(404, "Project not found")
         if not request.headers.get("If-Match"):

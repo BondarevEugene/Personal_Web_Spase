@@ -9,6 +9,7 @@
   const summary = $('release-center-summary');
   const instructions = $('release-center-instructions');
   const download = $('release-center-download');
+  const versions = $('release-center-versions');
   if (!project || !button || !status || !steps || !summary || !instructions || !download) return;
   const planForm = $('release-plan-form');
   const planStatus = $('release-plan-status');
@@ -345,6 +346,18 @@
     }
   });
   project.addEventListener('change', reset);
+  const updateVersionLink = () => {
+    if (!versions) return;
+    const id = project.value;
+    const saved = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);
+    versions.hidden = !saved;
+    if (saved) versions.href = '/account/graph-project/' + encodeURIComponent(id) + '/versions';
+    else versions.removeAttribute('href');
+  };
+  project.addEventListener('change', updateVersionLink);
+  new MutationObserver(updateVersionLink).observe(project, {childList: true});
+  updateVersionLink();
+
   button.addEventListener('click', async () => {
     reset();
     const id = project.value;
