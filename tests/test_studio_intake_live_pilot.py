@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, Mock
 
@@ -74,10 +75,7 @@ def test_sheet_wrong_marker_or_nonempty_row_never_overwrites(setup):
     assert google.puts == 0
 
 
-@pytest.mark.asyncio
-async def test_one_telegram_event_then_crm_retry_after_lost_sheet_ack(setup):
-    pilot, google = setup
-    google.lose_first_ack = True
+async def _exercise_telegram_dispatcher(pilot):
     dp = build_dispatcher(pilot, CHAT)
     async with Bot("123456:synthetic") as bot:
         sender = AsyncMock(return_value=True)
@@ -102,6 +100,12 @@ async def test_one_telegram_event_then_crm_retry_after_lost_sheet_ack(setup):
         assert all(isinstance(c.args[1], SendMessage) for c in sender.await_args_list)
         assert sender.await_count == 2
 
+
+def test_one_telegram_event_then_crm_retry_after_lost_sheet_ack(setup):
+    pilot, google = setup
+    google.lose_first_ack = True
+    asyncio.run(_exercise_telegram_dispatcher(pilot))
+
     lead = pilot.lead()
     assert lead is not None and google.puts == 1
     assert pilot.flow.progress(lead.id)["status"] == "retry"
@@ -124,17 +128,16 @@ async def test_one_telegram_event_then_crm_retry_after_lost_sheet_ack(setup):
     assert pilot.flow.progress(lead.id)["attempts"] == 2
 
 
-@pytest.mark.asyncio
-async def test_existing_bot_or_webhook_is_not_claimed():
+def test_existing_bot_or_webhook_is_not_claimed():
     bot = Mock()
     bot.get_me = AsyncMock(return_value=Mock(username="Web_FactoryBot"))
     bot.get_webhook_info = AsyncMock(return_value=Mock(url="https://example.invalid/current"))
     with pytest.raises(RuntimeError, match="dedicated"):
-        await verify_test_bot(bot, "OmniIntakePilotBot")
+        asyncio.run(verify_test_bot(bot, "OmniIntakePilotBot"))
     bot.get_webhook_info.assert_not_awaited()
     bot.get_me.return_value.username = "OmniIntakePilotBot"
     with pytest.raises(RuntimeError, match="webhook"):
-        await verify_test_bot(bot, "OmniIntakePilotBot")
+        asyncio.run(verify_test_bot(bot, "OmniIntakePilotBot"))
 
 
 def test_factory_defaults_to_off_and_rejects_production_db(monkeypatch):
