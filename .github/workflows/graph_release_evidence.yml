@@ -7,6 +7,8 @@ on:
       - "portal/graph_versions.py"
       - "portal/graph_checks.py"
       - "portal/graph_web.py"
+      - "portal/web_channel_runtime.py"
+      - "tests/test_web_channel_export.py"
       - "portal/templates/graph_web*"
       - "tests/test_graph_web.py"
       - "portal/templates/graph_checks.html"
@@ -29,7 +31,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - run: python -m pip install "ruff>=0.9,<1" "pytest>=8,<10" "playwright>=1.50,<2"
       - run: python -m playwright install --with-deps chromium
-      - run: python -m ruff check api/graph_release_evidence.py tests/test_graph_release_evidence.py portal/graph_versions.py tests/test_graph_versions.py portal/graph_checks.py tests/test_graph_checks.py portal/graph_web.py tests/test_graph_web.py
-      - run: python -m pytest -q tests/test_graph_release_evidence.py tests/test_graph_versions.py tests/test_graph_release_revision_lock.py tests/test_graph_checks.py tests/test_graph_web.py
+      - run: python -m ruff check api/graph_release_evidence.py tests/test_graph_release_evidence.py portal/graph_versions.py tests/test_graph_versions.py portal/graph_checks.py tests/test_graph_checks.py portal/graph_web.py portal/web_channel_runtime.py tests/test_graph_web.py tests/test_web_channel_export.py
+      - run: python -m pytest -q tests/test_graph_release_evidence.py tests/test_graph_versions.py tests/test_graph_release_revision_lock.py tests/test_graph_checks.py tests/test_graph_web.py tests/test_web_channel_export.py
         env:
           OMNI_REQUIRE_WEB_BROWSER: "1"
