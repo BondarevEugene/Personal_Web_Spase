@@ -1,0 +1,31 @@
+<section class="lead-project-handoff" aria-label="Проект клиента">
+  {% if linked_project %}
+    <p><a href="/support/projects/{{ linked_project.id }}">Открыть проект клиента ↗</a></p>
+  {% elif project_orgs %}
+    <details class="step-editor">
+      <summary>Создать проект для клиента</summary>
+      <form class="step-form" method="post" action="/support/growth/{{ lead.id }}/create-project">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label>Подтверждённая организация
+          <select name="organization_id" required>
+            <option value="">Выберите организацию</option>
+            {% for org in project_orgs %}<option value="{{ org.id }}">{{ org.name }} ({{ org.id[-8:] }})</option>{% endfor %}
+          </select>
+        </label>
+        <label>Название проекта
+          <input name="title" minlength="5" maxlength="160" placeholder="Например: Кабинет клиента" required>
+        </label>
+        <label>Бриф для клиента
+          <textarea name="brief" minlength="20" maxlength="5000" rows="4" placeholder="Только согласованные сведения для кабинета клиента" required></textarea>
+        </label>
+        <p class="meta">Контакты, текст заявки и внутренние материалы из CRM не переносятся.</p>
+        <label class="handoff-consent"><input type="checkbox" name="confirm_visibility" value="yes" required>
+          Активные пользователи выбранной организации могут видеть название и бриф.
+        </label>
+        <button type="submit">Создать проект</button>
+      </form>
+    </details>
+  {% else %}
+    <p class="meta">Для создания проекта нужна организация с активным пользователем кабинета.</p>
+  {% endif %}
+</section>

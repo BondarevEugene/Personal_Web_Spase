@@ -2,7 +2,7 @@
 {% block section_key %}leads{% endblock %}
 {% block title %}{{ 'Карточка' if focus_lead else 'Заявки' }} · Growth CRM{% endblock %}
 {% block assets %}
-<link rel="stylesheet" href="/studio-assets/growth-board.css?v=3">
+<link rel="stylesheet" href="/studio-assets/growth-board.css?v=4">
 <script src="/studio-assets/growth-board.js?v=2" defer></script>
 {% endblock %}
 {% block content %}
@@ -105,6 +105,7 @@
       <h4>Клиент и задача</h4>
       <p class="contact"><b>Контакт:</b> {{ lead.contact }}</p>
       <p class="message">{{ lead.message }}</p>
+      {% include "_growth_project_handoff.html" %}
       <p class="meta">Поступила <time datetime="{{ lead.created_at.isoformat() }}Z">{{ lead.created_at.strftime('%d.%m.%Y %H:%M') }} UTC</time> · {% if lead.source_path in public_sources %}<a href="{{ lead.source_path }}">Страница: {{ public_sources[lead.source_path] }}</a>{% else %}{{ lead.source_path }}{% endif %} · {{ lead.utm_source or 'Прямой переход' }}{% if lead.utm_campaign %} / {{ lead.utm_campaign }}{% endif %}</p>
       <p class="meta">Telegram: {{ {'sent':'принято Telegram','pending':'ожидает','unconfirmed':'не подтверждено','not_configured':'не подключён'}.get(lead.telegram_status, 'нет данных') }}</p>
     </section>

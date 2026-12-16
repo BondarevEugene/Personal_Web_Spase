@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Управленческий учёт — OMNIFACTORY</title>
+<link rel="stylesheet" href="/studio-assets/site.css?v=3">
+<link rel="stylesheet" href="/studio-assets/account.css?v=2">
+<link rel="stylesheet" href="/studio-assets/unified_shell.css?v=1">
+<link rel="stylesheet" href="/studio-assets/client_projects.css?v=4">
+<style>
+.fin-shell {--line: #353a43; --muted: #bac4ce; padding-top: 7.5rem; padding-bottom: 3rem;}
+.fin-head, .fin-section {margin-bottom: 1rem;}
+.fin-head p, .fin-muted {color: var(--muted); margin: .35rem 0 .7rem;}
+.fin-row {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.6rem;}
+.fin-number, .fin-entry {border:1px solid var(--line); border-radius:.75rem; padding:.7rem .8rem; min-width:0;}
+.fin-number strong {display:block; font-size:1.1rem; overflow-wrap:anywhere;}
+.fin-number:first-child small {display:block;}
+.fin-entry {margin:.5rem 0;}
+.fin-entry-head {display:flex; align-items:baseline; flex-wrap:wrap; justify-content:space-between; gap:.3rem 1rem;}
+.fin-entry p {margin:.35rem 0; overflow-wrap:anywhere;}
+.fin-entry details {margin-top:.5rem;}
+.fin-form {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.6rem;}
+.fin-wide {grid-column:1 / -1;}
+.fin-form .button {justify-self:start;}
+.fin-nav {display:flex; flex-wrap:wrap; gap:.4rem 1rem; margin-top:.7rem;}
+.fin-tag {font-weight:bold; color:#e3aa74;}
+@media (max-width:620px) {
+  .fin-form {grid-template-columns:minmax(0,1fr);}
+  .fin-shell {padding-top:5.5rem;}
+  .fin-row {grid-template-columns:minmax(0,1fr);}
+}
+</style>
+</head>
+<body class="account-app">
+<header class="site-header"><div class="header-inner container">
+<a class="brand" href="/support/projects">◈ OMNIFACTORY</a>
+<nav aria-label="Проекты" class="account-header-links"><a href="/support/projects/{{ project.id }}#project-work">План работ</a></nav>
+</div></header>
+<main class="container fin-shell">
+<div class="fin-head">
+<a href="/support/projects/{{ project.id }}">← К карточке проекта</a>
+<h1>Управленческий учёт</h1>
+<p>{{ project.title }} · Только для операторов</p>
+</div>
+{% if plan %}
+<section class="account-panel fin-section" aria-labelledby="fin-comparison">
+<h2 id="fin-comparison">План и зарегистрированный факт · {{ plan.currency }}</h2>
+<p class="fin-muted">Сводка за всё время. Деньги учитываются по внесённым операциям. Часы из Ганта не переводятся в расходы автоматически. Это внутренняя сводка, не бухгалтерский отчёт.</p>
+<div class="fin-row">
+<div class="fin-number">Доход <strong>{{ display_minor(actual.revenue) }}</strong><small>План {{ display_minor(plan.revenue_minor) }}</small><small>Отклонение {{ display_minor(actual.revenue - plan.revenue_minor) }}</small></div>
+<div class="fin-number">Затраты <strong>{{ display_minor(actual.cost) }}</strong><small>План {{ display_minor(plan.cost_minor) }}</small><br><small>Отклонение {{ display_minor(actual.cost - plan.cost_minor) }}</small></div>
+<div class="fin-number">Результат <strong>{{ display_minor(actual.margin) }}</strong><small>План {{ display_minor(plan.revenue_minor - plan.cost_minor) }}</small><br><small>Отклонение {{ display_minor(actual.margin - plan.revenue_minor + plan.cost_minor) }}</small></div>
+</div>
+<p class="fin-muted">В затратах: прямые расходы {{ display_minor(actual.direct_cost) }} · работа {{ display_minor(actual.labor) }}.</p>
+</section>
+{% endif %}
+{% if editable %}
+<section class="account-panel fin-section" aria-labelledby="fin-plan">
+<h2 id="fin-plan">Финансовый план</h2>
+<form class="fin-form" method="post" action="/support/projects/{{ project.id }}/finance/plan">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+{% if plan %}<input type="hidden" name="currency" value="{{ plan.currency }}"><p class="fin-muted">Валюта: {{ plan.currency }} · зафиксирована</p>
+{% else %}<label>Валюта <select name="currency" required>{% for currency in currencies %}<option value="{{ currency }}">{{ currency }}</option>{% endfor %}</select></label>{% endif %}
+<label>Плановый доход <input name="revenue" inputmode="decimal" maxlength="13" value="{{ display_minor(plan.revenue_minor)|replace(' ','') if plan else '' }}" placeholder="0,00" required></label>
+<label>Плановые затраты <input name="cost" inputmode="decimal" maxlength="13" value="{{ display_minor(plan.cost_minor)|replace(' ','') if plan else '' }}" placeholder="0,00" required></label>
+{% if not plan %}<p class="fin-muted fin-wide">После первого сохранения валюту проекта изменить нельзя.</p>{% endif %}
+<button class="button button-primary fin-wide" type="submit">Сохранить план</button>
+</form>
+</section>
+{% elif not plan %}
+<p class="account-empty">У закрытого проекта финансовый план не был настроен.</p>
+{% endif %}
+{% if plan %}
+<section class="account-panel fin-section" aria-labelledby="fin-actual">
+<h2 id="fin-actual">Зарегистрировать операцию</h2>
+<form class="fin-form" method="post" action="/support/projects/{{ project.id }}/finance/entries">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="request_id" value="{{ request_id }}">
+<label>Вид <select name="kind" required>{% for kind, label in kinds.items() %}<option value="{{ kind }}">{{ label }}</option>{% endfor %}</select></label>
+<label>Сумма, {{ plan.currency }} <input name="amount" inputmode="decimal" maxlength="13" placeholder="0,00" required></label>
+<label>Дата операции <input name="occurred_on" type="date" min="2000-01-01" max="{{ date_today }}" value="{{ date_today }}" required></label>
+<label class="fin-wide">Назначение <input name="note" minlength="3" maxlength="240" required></label>
+<button class="button button-primary fin-wide" type="submit">Добавить операцию</button>
+</form>
+</section>
+<section class="account-panel fin-section" aria-labelledby="fin-journal">
+<h2 id="fin-journal">Журнал операций</h2>
+<p class="fin-muted">Записи не удаляются. Если обнаружена ошибка, сторнируйте исходную запись: журнал сохранит обе операции и обнулит их общий вклад.</p>
+{% for entry in records %}
+<article class="fin-entry">
+<div class="fin-entry-head">
+<strong>{{ entry.occurred_on.strftime("%d.%m.%Y") }} · {{ kinds[entry.kind] }}</strong>
+<strong>{{ display_minor(entry.amount_minor) }} {{ plan.currency }}</strong>
+</div>
+<p>{{ entry.note }}</p>
+<small>{{ actor_names.get(entry.actor_id) or 'Оператор' }} · внесено {{ entry.created_at.strftime("%d.%m.%Y %H:%M") }} UTC</small>
+{% if entry.reversal_of_id %}<span class="fin-tag">Сторно</span>
+{% elif entry.id in reversed_ids %}<span class="fin-tag">Сторнировано</span>
+{% else %}
+<details><summary>Исправить ошибку в записи</summary>
+<form method="post" action="/support/projects/{{ project.id }}/finance/entries/{{ entry.id }}/reverse">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<label>Причина сторно <input name="reason" minlength="3" maxlength="240" required></label>
+<button class="button button-line" type="submit">Сторнировать полную сумму</button>
+</form></details>
+{% endif %}
+</article>
+{% else %}<p class="account-empty">На этой странице нет операций.</p>{% endfor %}
+{% if page > 1 or has_next %}<nav class="fin-nav" aria-label="Страницы журнала">
+{% if page > 1 %}<a href="?page={{ page - 1 }}#fin-journal">← Предыдущая</a>{% endif %}
+<span>Страница {{ page }}</span>
+{% if has_next %}<a href="?page={{ page + 1 }}#fin-journal">Следующая →</a>{% endif %}
+</nav>{% endif %}
+</section>
+{% endif %}
+</main>
+</body>
+</html>

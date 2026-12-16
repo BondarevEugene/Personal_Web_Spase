@@ -17,6 +17,8 @@ from portal.growth_navigation import (
     attention_context,
     attention_return_url,
 )
+from portal.growth_project_handoff import project_handoff_context
+from portal.growth_project_handoff import router as project_handoff_router
 from portal.growth_records import PRIORITIES, add_event, card_records, priority_order
 from portal.growth_records import router as records_router
 from portal.models import GrowthLead, utcnow
@@ -27,6 +29,7 @@ from portal.telegram_diagnostics import check_studio_telegram
 
 router = APIRouter(prefix="/support/growth", tags=["Growth CRM"])
 router.include_router(records_router)
+router.include_router(project_handoff_router)
 STATUSES = ("new", "review", "contacted", "qualified", "won", "lost")
 STATUS_NAMES = dict(zip(STATUSES, (
     "Новые", "На разборе", "Связались", "В работе", "Выиграны", "Закрыты без сделки",
@@ -173,6 +176,7 @@ def growth_inbox(
             focus_lead=lead, materials=materials, history=history, priorities=PRIORITIES, ending=ending,
             attention_back=attention_return_url(return_context),
             attention_query=("?" + urlencode(return_context)) if return_context else "",
+            **(project_handoff_context(db, lead) if lead and rows else {}),
         )
         response.headers["X-Robots-Tag"] = "noindex"
         response.headers["Cache-Control"] = "no-store"
