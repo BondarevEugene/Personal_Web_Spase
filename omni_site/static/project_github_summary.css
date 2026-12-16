@@ -1,0 +1,13 @@
+.pgh-panel {scroll-margin-top:9rem}
+.pgh-counters {display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));gap:.45rem;margin:.7rem 0}
+.pgh-counters div {border:1px solid #49627e;border-radius:12px;padding:.55rem .7rem;min-width:0}
+.pgh-counters strong {display:block;font-size:1.32rem;color:#86c7f5}
+.pgh-counters span,.pgh-note {font-size:.86rem;overflow-wrap:anywhere}
+.pgh-panel details {margin:.7rem 0}
+.pgh-panel summary {cursor:pointer}
+.pgh-form,.pgh-action {display:grid;gap:.45rem;margin:.65rem 0}
+.pgh-form .button,.pgh-action .button {justify-self:start}
+.pgh-panel .pgh-check {display:flex;align-items:flex-start;gap:.55rem}
+.pgh-panel .pgh-check input {width:auto;min-width:1rem;margin:.25rem 0 0}
+.pgh-panel .button {min-height:44px}
+@media(max-width:450px){.pgh-counters{grid-template-columns:repeat(2,minmax(0,1fr))}.pgh-form .button,.pgh-action .button{width:100%}}

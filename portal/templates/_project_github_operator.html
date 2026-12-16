@@ -1,0 +1,51 @@
+<section class="account-panel pgh-panel" id="project-github" aria-labelledby="pgh-operator">
+  <h2 id="pgh-operator">Репозиторий и активность GitHub</h2>
+  {% set results = {
+    "saved": "Привязка сохранена. Нажмите «Обновить сводку», чтобы получить показатели.",
+    "refreshed": "Сводка обновлена.",
+    "removed": "Локальная привязка и сводка удалены. Репозиторий в GitHub не изменён.",
+    "preparing": "GitHub ещё готовит статистику. Последняя успешная сводка не изменилась.",
+    "statistics_unavailable": "Статистика GitHub пока недоступна. Это не означает, что активности не было.",
+    "github_limit": "GitHub временно ограничил запросы. Попробуйте позже.",
+    "cooldown": "Сводку можно обновлять не чаще раза в минуту.",
+    "repository_unavailable": "Репозиторий недоступен. Проверьте имя и доступ для чтения.",
+    "repository_changed": "Репозиторий изменился на стороне GitHub. Проверьте и сохраните новую привязку.",
+    "github_unavailable": "GitHub не ответил. Последняя успешная сводка не изменилась.",
+    "invalid_response": "GitHub не вернул полные данные. Последняя успешная сводка не изменилась.",
+    "conflict": "Привязка была изменена параллельно. Проверьте текущие настройки."
+  } %}
+  {% if github_check in results %}<p role="status" class="pgh-result">{{ results[github_check] }}</p>{% endif %}
+  {% if github_repo %}<p><a href="{{ github_repo.web_url }}" target="_blank" rel="noopener noreferrer">{{ github_repo.owner }}/{{ github_repo.repo }} ↗</a>
+    · {{ "Сводка разрешена клиенту" if github_repo.share_summary else "Сводка закрыта от клиента" }}</p>{% endif %}
+  {% if github_activity %}{% include "_project_github_counts.html" %}
+  {% elif github_repo %}<p>Успешного обновления пока не было.</p>{% endif %}
+  <details{% if not github_repo %} open{% endif %}>
+    <summary>{{ "Изменить привязку и видимость" if github_repo else "Привязать репозиторий" }}</summary>
+    <form method="post" action="/support/projects/{{ project.id }}/github" class="pgh-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="expected_update" value="{{ github_repo.updated_at.isoformat() if github_repo else '' }}">
+      <label>Владелец / организация <input name="owner" maxlength="39" placeholder="Например, acme" required value="{{ github_repo.owner if github_repo else '' }}"></label>
+      <label>Репозиторий <input name="repo" maxlength="100" placeholder="Например, client-portal" required value="{{ github_repo.repo if github_repo else '' }}"></label>
+      <label class="pgh-check"><input type="checkbox" name="share_summary" value="yes"{% if github_repo and github_repo.share_summary %} checked{% endif %}> Показывать клиенту только сводные показатели</label>
+      <label class="pgh-check"><input type="checkbox" name="confirm_share" value="yes"> Подтверждаю, что этой организации можно показать сводку всего репозитория</label>
+      <p class="pgh-note">Не включайте показ, если в одном репозитории есть работа для разных клиентов. Код, названия задач, авторы и адрес репозитория в кабинет не передаются.</p>
+      <button class="button button-primary" type="submit">Сохранить привязку</button>
+    </form>
+  </details>
+  {% if github_repo %}
+    <form method="post" action="/support/projects/{{ project.id }}/github/refresh" class="pgh-action">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="expected_update" value="{{ github_repo.updated_at.isoformat() }}">
+      <button class="button button-primary" type="submit">Обновить сводку</button>
+    </form>
+    <details>
+      <summary>Отвязать репозиторий</summary>
+      <form method="post" action="/support/projects/{{ project.id }}/github/remove" class="pgh-action">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="expected_update" value="{{ github_repo.updated_at.isoformat() }}">
+        <label class="pgh-check"><input type="checkbox" name="confirm_remove" value="yes" required> Удалить только локальную привязку и сводку</label>
+        <button class="button button-line" type="submit">Отвязать</button>
+      </form>
+    </details>
+  {% endif %}
+</section>
