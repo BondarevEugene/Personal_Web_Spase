@@ -69,6 +69,7 @@ from portal.growth_admin import router as growth_admin_router
 from portal.public_content_admin import router as public_content_router
 from portal.creative_studio_admin import router as creative_studio_router
 from portal.client_projects import router as client_projects_router, operator_router as operator_projects_router
+from portal.project_draft_kit import router as project_draft_kit_router
 from portal.project_finance import router as project_finance_router
 from portal.project_attachments import (customer_router as customer_attachments_router,
                                        operator_router as operator_attachments_router)
@@ -154,6 +155,7 @@ app.include_router(creative_studio_router)
 app.include_router(client_projects_router)
 app.include_router(operator_projects_router)
 app.include_router(project_finance_router)
+app.include_router(project_draft_kit_router)
 app.include_router(project_documents_router)
 app.include_router(project_diff_router)
 app.include_router(project_documents_operator_router)

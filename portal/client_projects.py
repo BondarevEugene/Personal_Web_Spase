@@ -28,8 +28,11 @@ from portal.models import (
 )
 from portal.project_budget import snapshot_logged_work
 from portal.project_calendar import WorkingCalendar, parse_exceptions
+from portal.project_client_focus import client_messages, project_focus
 from portal.project_progress import milestone_progress
 from portal.project_schedule import dependency_order, forecast_context, schedule_inputs
+from portal.project_team import client_team_context, operator_team_context
+from portal.project_team import router as team_router
 from portal.project_work import task_context, validate_task_dates
 from portal.routes import current_customer, form_page
 from portal.security import secure_request, verify_csrf
@@ -37,6 +40,7 @@ from portal.support_admin import operator_ids, require_operator
 
 router = APIRouter(prefix="/account/projects", tags=["Customer Projects"])
 operator_router = APIRouter(prefix="/support/projects", tags=["Project Operations"])
+operator_router.include_router(team_router)
 STATES = {
     "requested": "Новый запрос", "planning": "Планирование",
     "in_progress": "В разработке", "review": "Ожидает приёмки",
@@ -154,9 +158,16 @@ def project_detail(request: Request, id: str):
         if not user:
             return RedirectResponse("/account/login", status_code=303)
         project = customer_project(db, user, id)
-        return form_page(request, "client_project_detail.html", user=user,
-                         project=project, workspace_operator=False,
-                         **project_context(db, project))
+        context = project_context(db, project)
+        focus = project_focus(
+            project.status, user.role, context["latest_documents"], context["approved_documents"], context["progress"],
+        )
+        response = form_page(request, "client_project_detail.html", user=user,
+                             project=project, workspace_operator=False, next_step=focus,
+                             conversation=client_messages(db, project.id), **context,
+                             **client_team_context(db, project.id))
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
 
 @router.post("/{id}/request-changes")
@@ -283,6 +294,7 @@ def operator_detail(request: Request, id: str):
         return form_page(request, "client_project_operator.html",
                          user=operator, projects=rows, project=project,
                          workspace_operator=True, schedule_assignees=assignable, **context,
+                         **operator_team_context(db, project.id),
                          **forecast_context(db, project.id, context["work_tasks"], _project_today(), target))
 
 

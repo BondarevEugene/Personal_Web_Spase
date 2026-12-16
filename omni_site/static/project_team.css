@@ -1,0 +1,12 @@
+.project-team {scroll-margin-top: 110px}
+.project-team-list {display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));padding:0;list-style:none}
+.team-member {display:grid;gap:4px;align-content:start;min-width:0;padding:10px;border:1px solid rgba(165,177,198,.25);border-radius:10px;overflow-wrap:anywhere}
+.team-member > span {font-size:.9rem}
+.team-contacts {display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px 9px;margin:6px 0}
+.team-contacts dd {margin:0;overflow-wrap:anywhere}
+.project-team summary {cursor:pointer;min-height:36px;padding:7px 0}
+.team-editor {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:8px;padding:4px 0 8px}
+.team-editor label {margin:0}
+.team-editor label :is(input:not([type=checkbox]),select) {display:block;width:100%;min-width:0}
+.team-editor .team-confirm {display:flex;gap:8px;align-items:flex-start;grid-column:1/-1;min-height:38px}
+.team-editor input[type=checkbox] {appearance:auto;inline-size:1rem;block-size:1rem;min-height:0;padding:0;margin-top:3px;flex:0 0 auto}

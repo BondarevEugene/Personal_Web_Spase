@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Черновики документов — OMNIFACTORY</title>
+<link rel="stylesheet" href="/studio-assets/site.css?v=3">
+<link rel="stylesheet" href="/studio-assets/account.css?v=2">
+<link rel="stylesheet" href="/studio-assets/unified_shell.css?v=1">
+<link rel="stylesheet" href="/studio-assets/client_projects.css?v=4">
+<style>
+.draft-kit {max-width:65rem; padding-top:7rem; padding-bottom:3rem;}
+.draft-intro {margin-bottom:1.2rem; overflow-wrap:anywhere;}
+.draft-intro p {margin:.45rem 0; max-width:48rem;}
+.draft-list {display:grid; gap:.85rem;}
+.draft-card h2 {margin:0 0 .35rem; font-size:1.18rem;}
+.draft-card p {margin:.35rem 0 .65rem;}
+.draft-card summary {cursor:pointer; display:list-item; min-height:2.75rem; padding:.55rem 0;}
+.draft-card pre {white-space:pre-wrap; overflow-wrap:anywhere; margin:.25rem 0 .8rem; padding:.75rem; border:1px solid #3a424d; border-radius:.5rem; background:#171b21; color:#e7edf4; font:inherit; line-height:1.55;}
+.draft-card .button {min-height:2.75rem;}
+@media(max-width:620px) {.draft-kit {padding-top:5.75rem;}}
+</style>
+</head><body class="account-app">
+<header class="site-header"><div class="header-inner container">
+<a class="brand" href="{{ project_url }}">◈ OMNIFACTORY</a>
+<nav aria-label="Проект" class="account-header-links"><a href="{{ project_url }}">К проекту</a></nav>
+</div></header>
+<main class="container draft-kit">
+<div class="draft-intro">
+<h1>Черновики документов</h1>
+<p><strong>Проект:</strong> {{ project_title }}</p>
+<p>{{ draft_notice }}</p>
+<p>Откройте пример на телефоне или скачайте файл для заполнения. Ни один черновик не публикуется автоматически.</p>
+</div>
+<div class="draft-list">
+{% for slug, draft, example in draft_cards %}
+<section class="account-panel draft-card" aria-labelledby="draft-{{ slug }}">
+<h2 id="draft-{{ slug }}">{{ draft.title }}</h2>
+<p>{{ draft.purpose }}</p>
+<details><summary>Посмотреть пример</summary><pre>{{ example }}</pre></details>
+<a class="button button-line" href="{{ project_url }}/drafts/{{ slug }}" aria-label="Скачать черновик: {{ draft.title }}">Скачать .md</a>
+</section>
+{% endfor %}
+</div>
+</main></body></html>
