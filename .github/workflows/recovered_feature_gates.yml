@@ -93,5 +93,5 @@ jobs:
       - name: Isolated constructor intake and recovery
         if: matrix.group == 'growth'
         run: |
-          python -m ruff check scripts/studio_intake_pilot.py scripts/studio_intake_pipeline.py tests/test_studio_intake_pilot.py tests/test_studio_intake_pipeline.py
-          python -m pytest -q tests/test_studio_intake_pilot.py tests/test_studio_intake_pipeline.py
+          python -m ruff check scripts/studio_intake_pilot.py scripts/studio_intake_pipeline.py scripts/studio_intake_live_pilot.py tests/test_studio_intake_pilot.py tests/test_studio_intake_pipeline.py tests/test_studio_intake_live_pilot.py
+          python -m pytest -q tests/test_studio_intake_pilot.py tests/test_studio_intake_pipeline.py tests/test_studio_intake_live_pilot.py
