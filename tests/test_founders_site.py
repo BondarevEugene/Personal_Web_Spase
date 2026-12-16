@@ -31,7 +31,7 @@ def test_approved_caption_is_under_each_portrait():
         cards = html.split('class="omni-founder-card"')[1:]
         expected = (
             ("founder-01.webp", "Евгений Бондарев", "разработчик и системный архитектор"),
-            ("founder-02.webp", "Ольга", "Директор по развитию"),
+            ("founder-02.webp", "Ольга Волощенко", "Директор по развитию"),
         )
         for card, (asset, name, role) in zip(cards, expected, strict=True):
             portrait, caption = card.split("<figcaption>", 1)
