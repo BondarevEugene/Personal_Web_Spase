@@ -149,3 +149,13 @@ body.of-home {
   font-size:clamp(17px,2vw,24px); font-weight:600; line-height:1.5; letter-spacing:0;
 }
 .of-home .skip-link:not(:focus) { clip-path:inset(50%) }
+
+.of-home .omni-team-purpose { display:grid; gap:16px; margin:0; min-width:0 }
+.of-home .omni-team-purpose dt {
+  margin-bottom:4px; color:var(--of-accent); font-size:11px;
+  font-weight:750; letter-spacing:.14em; text-transform:uppercase;
+}
+.of-home .omni-team-purpose dd {
+  margin:0; color:var(--of-sub); font-size:14px; line-height:1.55;
+}
+.of-home .omni-team-purpose dd strong { color:var(--of-paper); font-weight:650 }

@@ -41,3 +41,12 @@ def test_approved_caption_is_under_each_portrait():
             assert role in caption and "<p>" in caption
             assert client.get(f"/studio-assets/founders/{asset}").status_code == 200
         assert html.count("Теперь посмотрим, что можно сделать ещё лучше.") == 1
+
+
+def test_company_mission_and_goal_are_visible_with_the_team():
+    with TestClient(app) as client:
+        html = client.get("/").text
+        section = html.split('id="founders"', 1)[1].split("</section>", 1)[0]
+        assert "<dt>Миссия</dt>" in section and "<dt>Цель</dt>" in section
+        assert "Вернуть людям время на работу, где нужен человек." in section
+        assert "Чтобы ни одна заявка не застревала между чатами и таблицами." in section
