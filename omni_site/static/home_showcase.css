@@ -136,3 +136,26 @@ body.of-home {
   .of-home :is(.of-primary,.of-services a,.of-case) { transition:none; }
   .of-home :is(.of-primary,.of-services a,.of-case):hover { transform:none; }
 }
+
+
+/* Keep the portrait, role and biography together on a narrow screen. */
+.of-home .omni-founder-card figcaption { gap:8px }
+.of-home .omni-founder-card figcaption small { color:var(--of-accent); font-weight:650 }
+.of-home .omni-founder-card figcaption p {
+  margin:4px 0 0; max-width:60ch; color:var(--of-sub); font-size:15px; line-height:1.65;
+}
+.of-home .omni-founders .omni-team-note {
+  display:block; margin-bottom:0; color:var(--of-paper,#f1f4f7); font-family:var(--font);
+  font-size:clamp(17px,2vw,24px); font-weight:600; line-height:1.5; letter-spacing:0;
+}
+.of-home .skip-link:not(:focus) { clip-path:inset(50%) }
+
+.of-home .omni-team-purpose { display:grid; gap:16px; margin:0; min-width:0 }
+.of-home .omni-team-purpose dt {
+  margin-bottom:4px; color:var(--of-accent); font-size:11px;
+  font-weight:750; letter-spacing:.14em; text-transform:uppercase;
+}
+.of-home .omni-team-purpose dd {
+  margin:0; color:var(--of-sub); font-size:14px; line-height:1.55;
+}
+.of-home .omni-team-purpose dd strong { color:var(--of-paper); font-weight:650 }

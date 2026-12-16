@@ -15,7 +15,7 @@ def test_homepage_loads_generated_bundle_in_one_request():
     assert page.status_code == 200
     html = page.text
     assert html.count('rel="stylesheet"') == 1
-    assert 'href="/studio-assets/home_page.bundle.css?v=3"' in html
+    assert 'href="/studio-assets/home_page.bundle.css?v=4"' in html
     for source in SOURCES:
         assert f'href="/studio-assets/{source}' not in html
     bundled = CLIENT.get("/studio-assets/" + OUTPUT)
