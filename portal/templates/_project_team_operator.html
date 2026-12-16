@@ -1,0 +1,57 @@
+{% macro edit_member(member=None) %}
+<form class="team-editor" method="post" action="/support/projects/{{ project.id }}/team">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% if member %}
+  <input type="hidden" name="member_id" value="{{ member.id }}">
+  <input type="hidden" name="expected_update" value="{{ member.updated_at.isoformat() }}">
+  {% endif %}
+  <label>Имя и фамилия<input name="full_name" minlength="2" maxlength="120" value="{{ member.full_name if member else '' }}" required></label>
+  <label>Роль<input name="role" minlength="2" maxlength="120" value="{{ member.role if member else '' }}" required></label>
+  <label>Email<input type="email" name="email" maxlength="254" value="{{ member.email if member else '' }}"></label>
+  <label>Телефон<input type="tel" name="phone" maxlength="40" value="{{ member.phone if member else '' }}"></label>
+  <label>Telegram<input name="telegram" maxlength="33" value="{{ member.telegram if member else '' }}" placeholder="@username"></label>
+  <label>Видимость для клиента
+    <select name="visibility">
+      <option value="private"{% if not member or not member.share_profile %} selected{% endif %}>Только операторам</option>
+      <option value="profile"{% if member and member.share_profile and not member.share_contacts %} selected{% endif %}>Клиенту: имя и роль</option>
+      <option value="contacts"{% if member and member.share_contacts %} selected{% endif %}>Клиенту: имя, роль и контакты</option>
+    </select>
+  </label>
+  <label class="team-confirm"><input type="checkbox" name="confirm_contacts" value="yes"> Подтверждаю право показать указанные контакты пользователям организации клиента.</label>
+  <button class="button button-line" type="submit">{{ "Сохранить" if member else "Добавить участника" }}</button>
+</form>
+{% endmacro %}
+
+<section class="account-panel project-team" id="project-team" aria-labelledby="operator-team-heading">
+  <h2 id="operator-team-heading">Команда проекта</h2>
+  <p>По умолчанию карточка видна только операторам. Контакты не отправляются автоматически.</p>
+  {% if operator_team %}
+  <ul class="project-team-list">
+    {% for member in operator_team %}
+    <li class="team-member">
+      <strong>{{ member.full_name }}</strong>
+      <span>{{ member.role }} · {{ 'Клиент видит контакты' if member.share_contacts else ('Клиент видит имя и роль' if member.share_profile else 'Только операторам') }}</span>
+      {% if member.email or member.phone or member.telegram %}
+      <dl class="team-contacts">
+        {% if member.email %}<dt>Email</dt><dd>{{ member.email }}</dd>{% endif %}
+        {% if member.phone %}<dt>Телефон</dt><dd>{{ member.phone }}</dd>{% endif %}
+        {% if member.telegram %}<dt>Telegram</dt><dd>{{ member.telegram }}</dd>{% endif %}
+      </dl>
+      {% endif %}
+      <details><summary>Изменить карточку</summary>{{ edit_member(member) }}</details>
+      <details><summary>Удалить карточку</summary>
+        <form class="team-editor" method="post" action="/support/projects/{{ project.id }}/team/{{ member.id }}/remove">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="expected_update" value="{{ member.updated_at.isoformat() }}">
+          <label class="team-confirm"><input name="confirm_remove" type="checkbox" value="yes" required> Удалить эту карточку из проекта</label>
+          <button class="button button-line" type="submit">Подтвердить удаление</button>
+        </form>
+      </details>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="account-empty">Участников пока нет.</p>{% endif %}
+  {% if operator_team|length < team_max %}
+  <details class="team-add"><summary>Добавить участника</summary>{{ edit_member() }}</details>
+  {% else %}<p>Достигнут лимит: {{ team_max }} участников.</p>{% endif %}
+</section>

@@ -1,0 +1,46 @@
+.client-focus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid #576781;
+  border-radius: 16px;
+}
+.client-focus small { letter-spacing: .04em; color: #8fb8ef; }
+.client-focus h2, .client-focus p { margin: .25rem 0; }
+.client-focus p { max-width: 52ch; }
+.client-focus .button { flex-shrink: 0; }
+.client-project-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin: .55rem 0 1.2rem;
+}
+.client-project-jump a {
+  display: inline-flex;
+  align-items: center;
+  padding: .42rem .75rem;
+  min-height: 44px;
+  border: 1px solid #46536b;
+  border-radius: 999px;
+  text-decoration: none;
+}
+.client-projects-page [id^="project-"] { scroll-margin-top: 9rem; }
+.project-message-list { list-style: none; margin: .6rem 0 1rem; padding: 0; }
+.project-message-list li {
+  display: grid;
+  gap: .2rem;
+  border: 1px solid #46536b;
+  border-radius: 10px;
+  margin: .4rem 0;
+  padding: .6rem .75rem;
+  overflow-wrap: anywhere;
+}
+.project-message-list li div { white-space: pre-wrap; }
+.project-message-list time { font-size: .8rem; opacity: .8; }
+@media (max-width: 560px) {
+  .client-focus { align-items: stretch; flex-direction: column; }
+  .client-focus .button { justify-content: center; }
+  .client-project-jump a { padding-inline: .65rem; }
+}

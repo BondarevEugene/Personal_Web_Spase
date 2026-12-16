@@ -1,0 +1,18 @@
+<section class="account-panel project-team" id="project-team" aria-labelledby="client-team-heading">
+  <h2 id="client-team-heading">{{ t("Команда проекта") }}</h2>
+  {% if client_team %}<ul class="project-team-list">
+    {% for member in client_team %}
+    <li class="team-member">
+      <strong>{{ member.full_name }}</strong>
+      <span>{{ member.role }}</span>
+      {% if member.email or member.phone or member.telegram %}
+      <dl class="team-contacts">
+        {% if member.email %}<dt>Email</dt><dd>{{ member.email }}</dd>{% endif %}
+        {% if member.phone %}<dt>{{ t("Телефон") }}</dt><dd>{{ member.phone }}</dd>{% endif %}
+        {% if member.telegram %}<dt>Telegram</dt><dd>{{ member.telegram }}</dd>{% endif %}
+      </dl>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>{% else %}<p class="account-empty">{{ t("Команда пока не опубликована.") }}</p>{% endif %}
+</section>

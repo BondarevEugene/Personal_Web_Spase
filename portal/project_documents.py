@@ -10,10 +10,20 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from portal.client_projects import activity, customer_project, notify_org, operator_project, project_key
+from portal.client_projects import (
+    activity,
+    customer_project,
+    notify_org,
+    operator_project,
+    project_key,
+)
 from portal.db import session_factory
-from portal.models import (ClientProjectApproval, ClientProjectDocument,
-                           ClientProjectNotification, utcnow)
+from portal.models import (
+    ClientProjectApproval,
+    ClientProjectDocument,
+    ClientProjectNotification,
+    utcnow,
+)
 from portal.routes import current_customer, form_page
 from portal.security import secure_request, verify_csrf
 from portal.support_admin import require_operator
@@ -30,13 +40,29 @@ def documents_context(db, project):
         ClientProjectDocument.project_id == project.id
     ).order_by(ClientProjectDocument.created_at.desc(), ClientProjectDocument.version.desc())
                       .limit(100)).all()
+    # Keep the newest revision of every kind, even if another kind fills the history page.
+    latest_ids = db.execute(
+        select(ClientProjectDocument.document_kind, func.max(ClientProjectDocument.version))
+        .where(ClientProjectDocument.project_id == project.id)
+        .group_by(ClientProjectDocument.document_kind)
+    ).all()
+    present = {doc.id for doc in docs}
     latest = {}
-    for doc in docs:
-        current = latest.get(doc.document_kind)
-        if current is None or doc.version > current.version:
-            latest[doc.document_kind] = doc
+    for kind, version in latest_ids:
+        doc = next((item for item in docs if item.document_kind == kind and item.version == version), None)
+        if doc is None:
+            doc = db.scalar(select(ClientProjectDocument).where(
+                ClientProjectDocument.project_id == project.id,
+                ClientProjectDocument.document_kind == kind,
+                ClientProjectDocument.version == version,
+            ))
+        if doc is not None:
+            latest[kind] = doc
+            if doc.id not in present:
+                docs.append(doc)
     approvals = db.scalars(select(ClientProjectApproval).where(
-        ClientProjectApproval.document_id.in_([d.id for d in docs])
+        ClientProjectApproval.document_id.in_([d.id for d in docs]),
+        ClientProjectApproval.org_id == project.org_id,
     )).all() if docs else []
     return {"project_documents": docs, "document_kinds": KINDS,
             "latest_documents": latest, "approved_documents": {

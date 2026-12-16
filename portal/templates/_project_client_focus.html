@@ -1,0 +1,17 @@
+<section class="account-panel client-focus" id="project-next" aria-labelledby="project-next-heading">
+  <div>
+    <small>{{ t("Что дальше") }}</small>
+    <h2 id="project-next-heading">{{ t(next_step.title) }}</h2>
+    {% if next_step.document_version is not none %}<p>{{ t(next_step.document_name) }} · {{ t("Версия") }} {{ next_step.document_version }}</p>
+    {% else %}<p>{{ t(next_step.hint) }}</p>{% endif %}
+  </div>
+  {% if next_step.link %}<a class="button button-primary" href="{{ next_step.link }}">{{ t(next_step.label) }}</a>{% endif %}
+</section>
+<nav class="client-project-jump" aria-label="Разделы проекта">
+  <a href="#project-stages">{{ t("Этапы") }}</a>
+  <a href="#project-team">{{ t("Команда") }}</a>
+  <a href="#project-documents">{{ t("Документы") }}</a>
+  <a href="#project-files">{{ t("Файлы") }}</a>
+  <a href="#project-dialogue">{{ t("Обсуждение") }}</a>
+  <a href="#project-history">{{ t("История") }}</a>
+</nav>
