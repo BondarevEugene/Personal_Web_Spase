@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Версии сценария · OMNIFACTORY</title>
+<link rel="stylesheet" href="/studio-assets/site.css?v=3">
+<link rel="stylesheet" href="/studio-assets/account.css?v=2">
+<link rel="stylesheet" href="/studio-assets/graph_versions.css?v=1">
+</head>
+<body class="account-app"><main class="container gv-main">
+{% set root = "/account/graph-project/" ~ project.id %}
+<nav aria-label="Где я"><a href="{{ root }}">← Редактор проекта</a> · <a href="/builder-pro">Graph Studio</a></nav>
+<h1>Версии сценария</h1>
+<p>{{ project.name }} · Текущий черновик <code>{{ expected[:12] }}</code></p>
+<p>Версия хранит сохранённую схему и её раскладку. Экспорт создаёт ZIP. Ни сохранение, ни восстановление не публикуют и не меняют работающего бота.</p>
+{% if result == "saved" %}<p role="status">Версия сохранена.</p>{% elif result == "restored" %}<p role="status">Черновик восстановлен. Откройте редактор заново, чтобы увидеть сохранённую схему.</p>{% endif %}
+<section class="account-panel" aria-labelledby="gv-save">
+<h2 id="gv-save">Зафиксировать черновик</h2>
+<p>Сначала сохраните изменения в редакторе. Несохранённые правки в эту версию не попадут.</p>
+<form method="post" action="{{ root }}/versions">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="expected" value="{{ expected }}">
+<label>Название версии <input name="label" maxlength="100" placeholder="Например: перед изменением формы"></label>
+<button type="submit" class="button button-primary">Сохранить версию</button>
+</form>
+</section>
+<section class="account-panel" aria-labelledby="gv-list">
+<h2 id="gv-list">Сохранённые версии <small>{{ versions|length }} / {{ limit }}</small></h2>
+{% if versions %}<ol class="gv-versions">
+{% for row in versions %}<li><a href="{{ root }}/versions?version={{ row.number }}"{% if selection.id == row.id %} aria-current="true"{% endif %}>v{{ row.number }} · {{ row.label }}</a>
+<small>{{ row.created_at.strftime("%d.%m.%Y, %H:%M") }} UTC · {{ row.revision[:12] }}{% if row.revision == expected %} · совпадает с черновиком{% endif %}</small></li>{% endfor %}
+</ol>{% else %}<p>История пока пуста.</p>{% endif %}
+</section>
+{% if selection %}
+<section class="account-panel" aria-labelledby="gv-compare">
+<h2 id="gv-compare">v{{ selection.number }} → текущий черновик</h2>
+<ul class="gv-compare">
+  <li>Добавлены в черновике: {{ changes.added|join(", ") or "нет" }}</li>
+  <li>Удалены из черновика: {{ changes.removed|join(", ") or "нет" }}</li>
+  <li>Изменённые блоки: {{ changes.modified|join(", ") or "нет" }}</li>
+  <li>Имя или начальный блок: {{ "изменились" if changes.scenario_settings_changed else "без изменений" }}</li>
+  <li>Позиции или группы: {{ "изменились" if changes.layout_changed else "без изменений" }}</li>
+</ul>
+{% if selected_check.ready %}
+<a class="button button-line" href="{{ root }}/versions/{{ selection.number }}/export">Скачать ZIP версии v{{ selection.number }}</a>
+{% else %}
+<p>Эта версия пока не готова к экспорту:</p>
+<ul>{% for issue in selected_check.issues if issue.severity == "error" %}<li>{{ issue.message }}</li>{% endfor %}</ul>
+{% endif %}
+{% if selection.revision != expected %}
+<details>
+<summary>Восстановить v{{ selection.number }} как черновик</summary>
+<p>Текущий сохранённый черновик останется в истории. Вкладки редактора с несохранёнными правками надо закрыть или сохранить вручную перед восстановлением.</p>
+<form method="post" action="{{ root }}/versions/{{ selection.number }}/restore">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="expected" value="{{ expected }}">
+<label class="gv-confirm"><input type="checkbox" name="confirm" value="yes" required> Заменить только сохранённый черновик</label>
+<button class="button button-primary" type="submit">Восстановить версию</button>
+</form>
+</details>
+{% endif %}
+</section>
+{% endif %}
+</main></body></html>

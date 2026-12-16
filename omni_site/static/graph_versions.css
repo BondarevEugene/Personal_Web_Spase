@@ -1,0 +1,16 @@
+.gv-main{padding:2rem 1rem 4rem;max-width:50rem;margin-inline:auto}
+.gv-main .account-panel{margin:.85rem 0}
+.gv-main h1{font-size:clamp(1.9rem,5vw,2.8rem);margin:.7rem 0}
+.gv-main h2{font-size:1.24rem;margin:.1rem 0 .5rem}
+.gv-main p{overflow-wrap:anywhere}
+.gv-main .gv-versions,.gv-main .gv-compare{padding-left:1.5rem}
+.gv-versions li,.gv-compare li{margin:.35rem 0;overflow-wrap:anywhere}
+.gv-versions small{display:block;opacity:.8}
+.gv-versions [aria-current]{font-weight:bold}
+.gv-main details{margin-top:1rem}
+.gv-main details summary{cursor:pointer;padding:.55rem 0}
+.gv-main form{display:grid;gap:.65rem;margin:.65rem 0}
+.gv-main .gv-confirm{display:flex;align-items:flex-start;gap:.55rem}
+.gv-main .gv-confirm input{width:auto;min-width:1rem;margin-top:.28rem}
+.gv-main .button{min-height:44px}
+@media(max-width:500px){.gv-main .button{justify-content:center;width:100%}}
