@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{ policy }}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Веб-демо · {{ contract.name }}</title>
+<style nonce="{{ nonce }}">
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#111317;color:#edf0f7}
+body{margin:0;padding:clamp(.8rem,4vw,2rem)}
+main{max-width:42rem;margin:auto}
+header{padding:.9rem 0} h1{margin:.3rem 0;font-size:clamp(1.35rem,5vw,2rem);overflow-wrap:anywhere}
+p{margin:.35rem 0}.muted{color:#b4bccb}.eyebrow{color:#a7b4ff;font-weight:700}
+.panel{background:#1a1e27;border:1px solid #323947;border-radius:1rem;padding:clamp(.7rem,3vw,1.15rem)}
+#messages{list-style:none;margin:0;padding:0;display:grid;gap:.65rem}
+#messages li{max-width:85%;padding:.6rem .8rem;background:#272e3c;border-radius:.8rem;white-space:pre-wrap;overflow-wrap:anywhere}
+#messages li.reply{justify-self:end;background:#313963}
+#actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.7rem}
+#actions:empty{display:none} #actions .answer{display:flex;flex-wrap:wrap;gap:.5rem;width:100%}
+input,button{font:inherit;border:1px solid #535d75;border-radius:.65rem;padding:.55rem .72rem;min-height:44px;box-sizing:border-box}
+input{min-width:0;flex:1 1 10rem;background:#12151c;color:inherit}
+button{background:#b9c4ff;color:#131a33;font-weight:700;cursor:pointer;max-width:100%;overflow-wrap:anywhere}
+button:focus-visible,input:focus-visible{outline:3px solid #e0b9ff;outline-offset:2px}
+#restart{margin-top:.7rem;background:transparent;color:inherit}
+#status{margin-top:.55rem}
+</style>
+</head>
+<body><main>
+<header><p class="eyebrow">OmniFactory · Веб-демо</p>
+<h1>{{ contract.name }}</h1>
+<p class="muted">{% if version %}Версия {{ version }}{% else %}Сохранённый черновик{% endif %} · <code>{{ revision[:12] }}</code></p>
+<p class="muted">Это демо. Ответы не сохраняются и не отправляются. Используйте только вымышленные данные.</p></header>
+<section class="panel" aria-label="Демо диалога">
+<ol id="messages" role="log" aria-label="Сообщения" aria-live="polite"></ol>
+<div id="actions"></div><p id="status" class="muted" role="status"></p>
+<button id="restart" type="button">Начать заново</button>
+<noscript>Для интерактивного демо нужен JavaScript.</noscript>
+</section>
+</main>
+<script id="scenario" type="application/json" nonce="{{ nonce }}">{{ contract|tojson }}</script>
+<script nonce="{{ nonce }}">{% include "graph_web_runtime.js" %}</script>
+</body></html>
