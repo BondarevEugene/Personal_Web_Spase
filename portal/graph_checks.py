@@ -19,6 +19,7 @@ from api.simple_builder import (
 )
 from portal.db import session_factory
 from portal.graph_versions import _get_version, _owned, _scenario, _versions
+from portal.graph_web import web_preview
 from portal.models import BuilderProjectCheck, utcnow
 from portal.routes import form_page
 from portal.security import verify_csrf
@@ -139,6 +140,19 @@ def open_checks(request: Request, id: str, version: int = Query(0, ge=0)):
         user, project = _owned(db, request, id)
         scenario, revision = _context(db, project, version)
         return _render(request, db, user, project, version, scenario, revision, _cases(db, project))
+
+
+@router.get("/{id}/checks/web", response_class=HTMLResponse)
+def open_web_preview(
+    request: Request, id: str, revision: str = Query(pattern=r"^[0-9a-f]{64}$"),
+    version: int = Query(0, ge=0), download: bool = Query(False),
+):
+    with session_factory()() as db:
+        _, project = _owned(db, request, id)
+        scenario, selected_revision = _context(db, project, version)
+        if revision != selected_revision:
+            raise HTTPException(409, "Черновик изменился. Откройте страницу проверки заново.")
+        return web_preview(request, scenario, selected_revision, version, download)
 
 
 @router.post("/{id}/checks")
