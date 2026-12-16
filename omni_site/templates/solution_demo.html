@@ -60,7 +60,7 @@
 </div>
 <div class="demo-facts"><div><span>ИЗ ИСХОДНОГО ПРОЕКТА</span><ul>{% for fact in journey.facts %}<li>{{ fact }}</li>{% endfor %}</ul></div><div><span>ГРАНИЦЫ РЕШЕНИЯ</span><ul>{% for limitation in journey.constraints %}<li>{{ limitation }}</li>{% endfor %}</ul></div></div>
 <div class="demo-proof-links"><div><strong>Не просто схема — изучите работающие части продукта.</strong><p>Перейдите к архитектурному кейсу, услуге или соответствующему рабочему разделу.</p></div>
-<div><a href="{{ journey.case_url }}">Проверить кейс ↗</a><a href="{{ journey.service_url }}">Услуга ↗</a><a href="{{ journey.product_url }}">Открыть инструмент ↗</a></div></div>
+<div><a href="{{ journey.case_url }}">Проверить кейс ↗</a><a href="{{ journey.service_url }}">Услуга ↗</a><a href="{{ journey.product_url }}">Открыть инструмент ↗</a><a href="{{ lead_urls[journey.slug] }}">Обсудить похожую задачу ↗</a></div></div>
 </section>
 {% endfor %}
 <section class="blueprint-demo-entry" aria-labelledby="blueprint-demo-entry-title"><div><span class="eyebrow">NEXT LEVEL / BLUEPRINT STUDIO</span><h2 id="blueprint-demo-entry-title">НЕ ТОЛЬКО СМОТРЕТЬ.<br><em>СПРОЕКТИРОВАТЬ.</em></h2><p>После знакомства с архитектурой соберите собственный предварительный бриф: команда, текущий процесс, приоритеты и интеграции. Без регистрации, оплаты или хранения введённых данных.</p><a href="/demo/blueprint">Собрать мой архитектурный бриф ↗</a></div><div class="blueprint-demo-entry-sign" aria-hidden="true">◈</div></section>

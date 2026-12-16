@@ -84,17 +84,6 @@
 
   // Telegram lead submission. No client-side token or chat_id: secrets stay on server.
   const leadForm = $('#lead-form');
-  // Allow service-specific calls to action to preselect only existing options.
-  // Never copy untrusted URL text into the form or submit anything automatically.
-  const leadTopic = new URLSearchParams(window.location.search).get('topic');
-  const topicSelect = leadForm?.querySelector('select[name="topic"]');
-  if (topicSelect && leadTopic) {
-    const matchingOption = Array.from(topicSelect.options).find(
-      option => option.value === leadTopic && option.value !== ''
-    );
-    if (matchingOption) topicSelect.value = matchingOption.value;
-  }
-
   const status = $('#lead-status');
   const submit = leadForm?.querySelector('button[type="submit"]');
   const setStatus = (message, kind = '') => {
@@ -114,7 +103,12 @@
       const response = await fetch('/studio/api/lead', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({name: data.name, contact: data.contact, topic: data.topic, message: data.message, website: data.website, consent: data.consent === 'yes', source_path: window.location.pathname, utm_source: new URLSearchParams(window.location.search).get('utm_source') || '', utm_medium: new URLSearchParams(window.location.search).get('utm_medium') || '', utm_campaign: new URLSearchParams(window.location.search).get('utm_campaign') || ''}),
+        body: JSON.stringify({
+          name: data.name, contact: data.contact, topic: data.topic, message: data.message,
+          website: data.website, consent: data.consent === 'yes',
+          source_path: data.source_path || '/studio', utm_source: data.utm_source || '',
+          utm_medium: data.utm_medium || '', utm_campaign: data.utm_campaign || '',
+        }),
       });
       let payload = {};
       try { payload = await response.json(); } catch (_) { /* Generic server/network error below. */ }
