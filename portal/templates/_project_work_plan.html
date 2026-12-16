@@ -57,7 +57,9 @@
 <label>Начало <input type="date" name="start_on"></label>
 <label>Окончание <input type="date" name="due_on"></label>
 <label>План, часы <input type="number" name="estimate_hours" min="0" max="10000" value="0"></label>
-<label>ID исполнителя (оператор платформы) <input name="assignee_id" maxlength="36"></label>
+<label>Исполнитель <select name="assignee_id"><option value="">Не назначен</option>
+{% for person in schedule_assignees %}<option value="{{ person.id }}">{{ person.display_name or person.username }}</option>{% endfor %}
+</select></label>
 <button class="button button-primary" type="submit">Создать задачу</button>
 </form>
 {% endif %}

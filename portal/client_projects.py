@@ -15,6 +15,7 @@ from portal.db import session_factory
 from portal.models import (
     ClientProject,
     ClientProjectBaseline,
+    ClientProjectCalendar,
     ClientProjectEvent,
     ClientProjectMilestone,
     ClientProjectNotification,
@@ -25,6 +26,7 @@ from portal.models import (
     Customer,
     utcnow,
 )
+from portal.project_calendar import WorkingCalendar, parse_exceptions
 from portal.project_progress import milestone_progress
 from portal.project_schedule import dependency_order, forecast_context, schedule_inputs
 from portal.project_work import task_context, validate_task_dates
@@ -274,9 +276,12 @@ def operator_detail(request: Request, id: str):
             ClientProject.updated_at.desc()).limit(150)).all()
         context = project_context(db, project)
         target = project.due_date.date() if project.due_date else None
+        assignable = db.scalars(select(Customer).where(
+            Customer.id.in_(operator_ids()), Customer.is_active.is_(True),
+        ).order_by(Customer.display_name, Customer.id)).all()
         return form_page(request, "client_project_operator.html",
                          user=operator, projects=rows, project=project,
-                         workspace_operator=True, **context,
+                         workspace_operator=True, schedule_assignees=assignable, **context,
                          **forecast_context(db, project.id, context["work_tasks"], _project_today(), target))
 
 
@@ -512,6 +517,40 @@ def _project_today() -> date:
     return datetime.now(ZoneInfo("Europe/Kyiv")).date()
 
 
+@operator_router.post("/{id}/schedule/calendar")
+def save_project_calendar(
+    request: Request, id: str, csrf_token: str = Form(""),
+    closed: str = Form("", max_length=2400), extra: str = Form("", max_length=2400),
+    level: bool = Form(False),
+):
+    secure_request(request)
+    verify_csrf(request, csrf_token)
+    with session_factory()() as db:
+        actor = require_operator(request, db)
+        project = operator_project(db, id)
+        db.refresh(project, with_for_update=True)
+        if project.status in {"accepted", "cancelled"}:
+            raise HTTPException(409, "Проект закрыт")
+        try:
+            calendar = WorkingCalendar(parse_exceptions(closed), parse_exceptions(extra))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        values = tuple(json.dumps([d.isoformat() for d in seq], separators=(",", ":"))
+                       for seq in (calendar.closed, calendar.extra))
+        setting = db.get(ClientProjectCalendar, project.id)
+        if setting is None:
+            setting = ClientProjectCalendar(project_id=project.id)
+            db.add(setting)
+        elif values == (setting.closed_json, setting.extra_json) and level == setting.level_assignees:
+            return RedirectResponse("/support/projects/" + project.id + "#project-schedule", status_code=303)
+        setting.closed_json, setting.extra_json = values
+        setting.level_assignees = level
+        project.updated_at = utcnow()
+        activity(db, project.id, actor.id, "project_calendar", "Обновлён календарь и режим планирования")
+        db.commit()
+    return RedirectResponse("/support/projects/" + project.id + "#project-schedule", status_code=303)
+
+
 @operator_router.post("/{id}/schedule/baseline")
 def save_project_baseline(
     request: Request, id: str, csrf_token: str = Form(""),
@@ -534,6 +573,8 @@ def save_project_baseline(
         forecast = ctx.get("schedule")
         if not forecast or forecast.incomplete or forecast.finish is None:
             raise HTTPException(409, "Сначала заполните данные для полного прогноза")
+        if ctx["schedule_level"] and forecast.unassigned:
+            raise HTTPException(409, "Для базового плана с загрузкой назначьте исполнителей")
         dates = {
             task_id: [row.start.isoformat(), row.finish.isoformat()]
             for task_id, row in forecast.rows.items() if row.start and row.finish
@@ -562,6 +603,7 @@ def update_task_schedule(
     request: Request, id: str, task_id: str, csrf_token: str = Form(""),
     duration_days: str = Form("", max_length=4), remaining_days: str = Form("", max_length=4),
     predecessor: Annotated[list[str] | None, Form()] = None,
+    assignee_id: str | None = Form(None, max_length=36),
 ):
     secure_request(request)
     verify_csrf(request, csrf_token)
@@ -586,6 +628,15 @@ def update_task_schedule(
             raise HTTPException(404, "Задача не найдена")
         if task.status == "completed":
             raise HTTPException(409, "Завершённую задачу нельзя перепланировать")
+        if assignee_id is not None:
+            if assignee_id != "unassigned":
+                assignee = project_key(assignee_id)
+                member = db.get(Customer, assignee)
+                if assignee.lower() not in operator_ids() or member is None or not member.is_active:
+                    raise HTTPException(422, "Выберите действующего оператора проекта")
+                task.assignee_id = assignee
+            else:
+                task.assignee_id = None
         before = set(predecessor or ())
         if before - by_id.keys():
             raise HTTPException(422, "Предшественник должен принадлежать этому проекту")

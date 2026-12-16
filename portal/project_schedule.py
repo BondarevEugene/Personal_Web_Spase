@@ -5,16 +5,20 @@ import json
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from datetime import date, timedelta
+from itertools import pairwise
 
 from sqlalchemy import select
 
 from portal.models import (
     ClientProjectBaseline,
+    ClientProjectCalendar,
     ClientProjectTaskLink,
     ClientProjectTaskTiming,
 )
+from portal.project_calendar import WorkingCalendar
 
 _DAY = timedelta(days=1)
+_DEFAULT_CALENDAR = WorkingCalendar()
 
 
 @dataclass(frozen=True)
@@ -27,6 +31,7 @@ class ForecastTask:
     remaining: int | None = None
     actual_start: date | None = None
     actual_finish: date | None = None
+    assignee: str | None = None
 
 
 @dataclass
@@ -36,6 +41,7 @@ class ForecastRow:
     issue: str = ""
     critical: bool = False
     slack: int | None = None
+    resource_delay: int = 0
 
 
 @dataclass(frozen=True)
@@ -44,23 +50,7 @@ class Forecast:
     finish: date | None
     incomplete: int
     baseline: date | None
-
-
-def _workday(day: date) -> date:
-    return day if day.weekday() < 5 else day + timedelta(days=7 - day.weekday())
-
-
-def _shift(day: date, steps: int) -> date:
-    """Return a working date, offset by complete working days from a working date."""
-    weeks, rest = divmod(day.weekday() + steps, 5)
-    return day + timedelta(days=weeks * 7 + rest - day.weekday())
-
-
-def _days(start: date, finish: date) -> int:
-    if finish < start:
-        return 0
-    weeks, rest = divmod((finish - start).days + 1, 7)
-    return weeks * 5 + sum((start.weekday() + i) % 7 < 5 for i in range(rest))
+    unassigned: int = 0
 
 
 def dependency_order(ids, links: dict[str, set[str]]) -> tuple[list[str], dict[str, set[str]]]:
@@ -87,17 +77,61 @@ def dependency_order(ids, links: dict[str, set[str]]) -> tuple[list[str], dict[s
 
 
 def calculate_forecast(
-    tasks: list[ForecastTask], links: dict[str, set[str]], today: date,
+    tasks: list[ForecastTask], links: dict[str, set[str]], today: date, *,
+    calendar: WorkingCalendar | None = None, level: bool = False,
 ) -> Forecast:
-    """Finish-to-start, Mon–Fri, no resource leveling or inferred completion dates."""
+    """Forecast a precedence DAG with optional exclusive assignee slots in one project."""
+    calendar = calendar or _DEFAULT_CALENDAR
     by_id = {task.id: task for task in tasks}
     if len(by_id) != len(tasks):
         raise ValueError("Дублирование задачи в плане")
     order, successors = dependency_order(by_id, links)
+    position = {task.id: i for i, task in enumerate(tasks)}
     rows = {}
     durations = {}
-    for ident in order:
+    slots = defaultdict(list)
+    if level:
+        # Schedule ready tasks by earliest date; reprioritize after each new reservation.
+        remaining = {ident: len(links.get(ident, ())) for ident in order}
+        ready = {ident for ident in order if remaining[ident] == 0}
+    else:
+        ready = set()
+
+    def free_start(ident: str):
         task = by_id[ident]
+        prior = [rows[p].finish for p in links.get(ident, ()) if rows[p].finish]
+        dates = [today, task.plan_start or today, *(p + _DAY for p in prior)]
+        return calendar.next_open(max(dates))
+
+    def prio(ident: str):
+        task = by_id[ident]
+        if task.state == "completed":
+            return (0, date.min, date.min, position[ident])
+        try:
+            earliest = free_start(ident)
+        except OverflowError:
+            earliest = date.max
+        if task.state == "in_progress":
+            return (1, task.actual_start or date.max, earliest, position[ident])
+        return (2, earliest, date.min, position[ident])
+
+    def execution_order():
+        if not level:
+            yield from order
+            return
+        while ready:
+            task = min(ready, key=prio)
+            ready.remove(task)
+            yield task
+            for successor in successors[task]:
+                remaining[successor] -= 1
+                if remaining[successor] == 0:
+                    ready.add(successor)
+
+    scheduled = []
+    for ident in execution_order():
+        task = by_id[ident]
+        scheduled.append(ident)
         if task.state == "completed":
             rows[ident] = ForecastRow(task.actual_start, task.actual_finish)
             continue
@@ -107,38 +141,54 @@ def calculate_forecast(
             continue
         duration = task.remaining if task.state == "in_progress" else task.duration
         if not duration and task.state != "in_progress" and task.plan_start and task.plan_finish:
-            duration = _days(task.plan_start, task.plan_finish)
+            # Old date pairs encode an original Mon–Fri duration, not a moving estimate.
+            duration = _DEFAULT_CALENDAR.count(task.plan_start, task.plan_finish)
         if not duration:
             label = "Укажите оставшиеся рабочие дни" if task.state == "in_progress" else "Укажите длительность"
             rows[ident] = ForecastRow(issue=label)
             continue
-        start_gate = max(today, task.plan_start or today)
-        prior_finishes = [rows[p].finish for p in before if rows[p].finish]
         try:
-            start = _workday(max([start_gate, *(f + _DAY for f in prior_finishes)]))
-            finish = _shift(start, duration - 1)
+            initial = free_start(ident)
+            start = initial
+            if level and task.assignee:
+                for reserved_start, reserved_end, _reserved_task in sorted(slots[task.assignee]):
+                    if reserved_end < start:
+                        continue
+                    if calendar.shift(start, duration - 1) < reserved_start:
+                        break
+                    start = calendar.next_open(reserved_end + _DAY)
+            finish = calendar.shift(start, duration - 1)
         except OverflowError:
             rows[ident] = ForecastRow(issue="Срок вне поддерживаемого календаря")
             continue
         durations[ident] = duration
-        rows[ident] = ForecastRow(start, finish)
+        rows[ident] = ForecastRow(start, finish, resource_delay=calendar.count(initial, start) - 1)
+        if level and task.assignee:
+            slots[task.assignee].append((start, finish, ident))
 
     incomplete = sum(bool(row.issue) for row in rows.values())
     known_finishes = [row.finish for row in rows.values() if row.finish]
     finish = max(known_finishes, default=None)
     baseline = max((t.plan_finish for t in tasks if t.plan_finish), default=None)
-    if finish and not incomplete and durations:
+    unassigned = sum(task.state != "completed" and not task.assignee for task in tasks)
+    if finish and not incomplete and durations and not (level and unassigned):
+        # Strict chronological order is topological once resource serialisation is included.
+        forecast_successors = {ident: set(successors[ident]) for ident in scheduled}
+        for reservations in slots.values():
+            ids = [ident for _, _, ident in sorted(reservations)]
+            for earlier, later in pairwise(ids):
+                forecast_successors[earlier].add(later)
         latest_start = {}
-        for ident in reversed(order):
-            if ident not in durations:
-                continue
-            bounds = [_shift(latest_start[s], -1) for s in successors[ident] if s in latest_start]
-            latest_finish = min(bounds, default=finish)
-            latest_start[ident] = _shift(latest_finish, 1 - durations[ident])
+        planned_finish = max(rows[ident].finish for ident in durations)
+        for ident in sorted(durations, key=lambda key: rows[key].start, reverse=True):
+            bounds = [calendar.shift(latest_start[s], -1)
+                      for s in forecast_successors[ident] if s in latest_start]
+            latest_finish = min(bounds, default=planned_finish)
+            latest_start[ident] = calendar.shift(latest_finish, 1 - durations[ident])
             row = rows[ident]
-            row.slack = _days(row.start, latest_start[ident]) - 1
+            row.slack = calendar.count(row.start, latest_start[ident]) - 1
             row.critical = row.slack == 0
-    return Forecast(rows, finish, incomplete, baseline)
+    return Forecast(rows, finish, incomplete, baseline, unassigned)
 
 
 def schedule_inputs(db, tasks):
@@ -156,6 +206,12 @@ def schedule_inputs(db, tasks):
 
 def forecast_context(db, project_id: str, tasks, today: date, target: date | None = None):
     timing, links = schedule_inputs(db, tasks)
+    setting = db.get(ClientProjectCalendar, project_id)
+    calendar = WorkingCalendar(
+        tuple(date.fromisoformat(x) for x in json.loads(setting.closed_json)) if setting else (),
+        tuple(date.fromisoformat(x) for x in json.loads(setting.extra_json)) if setting else (),
+    )
+    level = setting is not None and setting.level_assignees
     inputs = []
     for task in tasks:
         item = timing.get(task.id)
@@ -164,9 +220,10 @@ def forecast_context(db, project_id: str, tasks, today: date, target: date | Non
             task.due_on.date() if task.due_on else None,
             item.duration_days if item else None, item.remaining_days if item else None,
             item.actual_start if item else None, item.actual_finish if item else None,
+            task.assignee_id,
         ))
     try:
-        forecast = calculate_forecast(inputs, links, today)
+        forecast = calculate_forecast(inputs, links, today, calendar=calendar, level=level)
     except ValueError:
         return {"schedule_error": "План содержит повреждённые зависимости."}
     baselines = db.scalars(select(ClientProjectBaseline).where(
@@ -194,12 +251,20 @@ def forecast_context(db, project_id: str, tasks, today: date, target: date | Non
     for item in inputs:
         row = forecast.rows[item.id]
         rows[item.id] = (bar(*plan_dates[item.id]), bar(row.start, row.finish))
-    delta = (forecast.finish - target).days if forecast.finish and target and not forecast.incomplete else None
+    complete = not forecast.incomplete and not (level and forecast.unassigned)
+    delta = (forecast.finish - target).days if forecast.finish and target and complete else None
+    capacity_delta = None
+    if level and complete and forecast.finish:
+        concurrent = calculate_forecast(inputs, links, today, calendar=calendar)
+        if concurrent.finish and not concurrent.incomplete:
+            capacity_delta = (forecast.finish - concurrent.finish).days
     return {
         "schedule": forecast, "schedule_timing": timing, "schedule_links": links,
         "schedule_bars": rows, "schedule_origin": origin, "schedule_end": end,
         "schedule_target": target, "schedule_delta": delta, "schedule_baselines": baselines,
-        "schedule_baseline": baseline,
+        "schedule_baseline": baseline, "schedule_level": level, "schedule_capacity_delta": capacity_delta,
+        "schedule_closed": "\n".join(d.isoformat() for d in calendar.closed),
+        "schedule_extra": "\n".join(d.isoformat() for d in calendar.extra),
         "schedule_baseline_delta": (forecast.finish - baseline.finish).days
-        if baseline and forecast.finish and not forecast.incomplete else None,
+        if baseline and forecast.finish and complete else None,
     }

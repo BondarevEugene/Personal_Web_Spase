@@ -1,16 +1,31 @@
 {% macro day(value) %}{{ value.strftime("%d.%m.%Y") if value else "—" }}{% endmacro %}
 <section class="account-panel" id="project-schedule" aria-labelledby="project-schedule-title">
 <h2 id="project-schedule-title">Сроки проекта и диаграмма Ганта</h2>
-<p>Сроки считаются по рабочим дням (пн–пт), без праздников и проверки загрузки исполнителей. Зависимость означает «начать после завершения». Плановые даты при пересчёте не меняются.</p>
+<p>По умолчанию рабочие дни: пн–пт. Учтены исключения данного проекта. Зависимость означает «начать после завершения». Плановые даты при пересчёте не меняются.</p>
+{% if not schedule_error and project.status not in ["accepted", "cancelled"] %}
+<details class="psc-edit">
+<summary>Календарь и загрузка исполнителей</summary>
+<form method="post" action="/support/projects/{{ project.id }}/schedule/calendar">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<label>Нерабочие даты <textarea name="closed" rows="3" maxlength="2400" placeholder="2026-12-25">{{ schedule_closed }}</textarea></label>
+<label>Дополнительные рабочие даты <textarea name="extra" rows="3" maxlength="2400" placeholder="2026-12-26">{{ schedule_extra }}</textarea></label>
+<p>Формат ГГГГ-ММ-ДД, по одной дате на строку. Можно внести праздники, переносы и общие выходные команды.</p>
+<label class="psc-inline"><input type="checkbox" name="level" value="true"{% if schedule_level %} checked{% endif %}> Не накладывать задачи одного исполнителя</label>
+<p>Одна задача занимает исполнителя целиком на срок работы. Другие проекты и частичная занятость в этот расчёт не входят.</p>
+<button type="submit" class="button button-primary">Сохранить и пересчитать</button>
+</form>
+</details>
+{% endif %}
 {% if schedule_error %}<p role="alert">{{ schedule_error }}</p>{% elif work_tasks %}
 <div class="psc-metrics">
 <div><small>{% if schedule_baseline %}Базовый план v{{ schedule_baseline.version }}{% else %}Конец исходного плана{% endif %}</small><strong>{{ day(schedule_baseline.finish if schedule_baseline else schedule.baseline) }}</strong>{% if schedule_baseline_delta is not none %}<small>{{ "%+d"|format(schedule_baseline_delta) }} кал. дн. к базовому плану</small>{% endif %}</div>
-<div><small>Прогноз{% if schedule.incomplete %} по известным задачам{% endif %}</small><strong>{{ day(schedule.finish) }}</strong></div>
+<div><small>Прогноз{% if schedule.incomplete %} по известным задачам{% elif schedule_level and schedule.unassigned %} без полной загрузки{% endif %}</small><strong>{{ day(schedule.finish) }}</strong></div>
 <div><small>Целевая дата</small><strong>{{ day(schedule_target) }}</strong></div>
 <div><small>Отклонение от срока</small><strong>{% if schedule_delta is not none %}{{ "%+d"|format(schedule_delta) }} кал. дн.{% else %}—{% endif %}</strong></div>
 </div>
 {% if schedule.incomplete %}<p role="status">Прогноз неполный: задач без расчёта {{ schedule.incomplete }}. Не используйте указанную дату как срок всего проекта.</p>{% endif %}
-{% if not schedule.incomplete and schedule.finish and project.status not in ["accepted", "cancelled"] %}
+{% if schedule_level %}<p>Задачи одного исполнителя разнесены по датам в пределах этого проекта.{% if schedule_capacity_delta is not none %} Влияние загрузки на общий срок: {{ "%+d"|format(schedule_capacity_delta) }} кал. дн.{% endif %}{% if schedule.unassigned %} Без исполнителя: {{ schedule.unassigned }}. Для фиксации плана назначьте их.{% endif %}</p>{% endif %}
+{% if not schedule.incomplete and not (schedule_level and schedule.unassigned) and schedule.finish and project.status not in ["accepted", "cancelled"] %}
 <form method="post" action="/support/projects/{{ project.id }}/schedule/baseline">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 <input type="hidden" name="expected_version" value="{{ schedule_baseline.version if schedule_baseline else 0 }}">
@@ -38,6 +53,7 @@
 <small>
 {% if task.status == "completed" %}Факт: {{ day(row.start) }} — {{ day(row.finish) }}
 {% elif row.issue %}{{ row.issue }}{% else %}{{ day(row.start) }} — {{ day(row.finish) }}{% if row.critical %} · Нулевой резерв{% elif row.slack is not none %} · Резерв {{ row.slack }} раб. дн.{% endif %}{% endif %}
+{% if row.resource_delay %} · Ожидание исполнителя: {{ row.resource_delay }} раб. дн.{% endif %}
 {% if datum and datum.actual_start and task.status == "in_progress" %} · Факт старта {{ day(datum.actual_start) }}{% endif %}
 {% if schedule_links.get(task.id) %} · После: {% for other in work_tasks if other.id in schedule_links[task.id] %}{{ other.title }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
 </small>
@@ -46,6 +62,10 @@
 <summary>Уточнить длительность и зависимости</summary>
 <form method="post" action="/support/projects/{{ project.id }}/tasks/{{ task.id }}/schedule">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<label>Исполнитель <select name="assignee_id"><option value="unassigned">Не назначен</option>
+{% for person in schedule_assignees %}<option value="{{ person.id }}"{% if person.id == task.assignee_id %} selected{% endif %}>{{ person.display_name or person.username }}</option>{% endfor %}
+{% if task.assignee_id and task.assignee_id not in schedule_assignees|map(attribute="id")|list %}<option value="{{ task.assignee_id }}" selected disabled>Ранее назначенный оператор недоступен</option>{% endif %}
+</select></label>
 <label>Длительность, рабочих дней <input name="duration_days" type="number" min="1" max="3650" value="{{ datum.duration_days if datum and datum.duration_days else '' }}"></label>
 <label>Осталось, рабочих дней (для задач в работе) <input name="remaining_days" type="number" min="1" max="3650" value="{{ datum.remaining_days if datum and datum.remaining_days else '' }}"></label>
 {% if work_tasks|length > 1 %}
@@ -78,5 +98,5 @@
 .psc-projected.psc-critical{background:#ff9295}.psc-projected.psc-actual{background:#58d5ac}
 .psc-edit{margin-top:.25rem}.psc-edit form{margin-top:.6rem}.psc-edit summary{cursor:pointer}
 .psc-predecessors{max-height:12rem;overflow:auto;display:grid;gap:.2rem}
-.psc-predecessors input{width:auto}
+.psc-predecessors input,.psc-inline input{width:auto}
 </style>

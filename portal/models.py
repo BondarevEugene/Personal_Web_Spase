@@ -787,6 +787,16 @@ class ClientProjectBaseline(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
 
 
+class ClientProjectCalendar(Base):
+    """Project-local working-day exceptions and assignee scheduling mode."""
+
+    __tablename__ = "portal_client_project_calendars"
+    project_id: Mapped[str] = mapped_column(ForeignKey("portal_client_projects.id"), primary_key=True)
+    closed_json: Mapped[str] = mapped_column(Text, default="[]")
+    extra_json: Mapped[str] = mapped_column(Text, default="[]")
+    level_assignees: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 class GrowthLead(Base):
     """Opt-in public inquiry, separate from tenant-owned customers."""
 
