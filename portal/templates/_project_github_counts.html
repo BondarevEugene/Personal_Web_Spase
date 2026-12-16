@@ -1,0 +1,16 @@
+{% if github_activity %}
+<div class="pgh-counters">
+  <div><strong>{{ github_activity.commits }}</strong><span>{{ t("Коммиты в основной ветке") }}</span></div>
+  <div><strong>{{ github_activity.prs_opened }}</strong><span>{{ t("Открыто запросов на слияние") }}</span></div>
+  {% if github_activity.prs_merged is defined and github_activity.prs_merged is not none %}
+  <div><strong>{{ github_activity.prs_merged }}</strong><span>{{ t("Слито запросов") }}</span></div>
+  {% endif %}
+  <div><strong>{{ github_activity.issues_opened }}</strong><span>{{ t("Заведено задач") }}</span></div>
+  {% if github_activity.issues_closed is defined and github_activity.issues_closed is not none %}
+  <div><strong>{{ github_activity.issues_closed }}</strong><span>{{ t("Закрыто задач") }}</span></div>
+  {% endif %}
+</div>
+<p class="pgh-note">{{ t("Период") }}: {{ github_activity.window_start.strftime("%d.%m.%Y") }} – {{ github_activity.window_end.strftime("%d.%m.%Y") }} UTC.
+  {{ t("Обновлено") }} {{ github_activity.as_of.strftime("%d.%m.%Y %H:%M") }} UTC.</p>
+<p class="pgh-note">{{ t("Это активность в репозитории, а не процент готовности и не факт выпуска.") }}</p>
+{% endif %}

@@ -1,0 +1,8 @@
+<section class="account-panel pgh-panel" id="project-github" aria-labelledby="pgh-client">
+  <h2 id="pgh-client">{{ t("Активность разработки") }}</h2>
+  {% if github_activity %}
+    {% include "_project_github_counts.html" %}
+  {% else %}
+    <p>{{ t("Сводка разработки пока не опубликована.") }}</p>
+  {% endif %}
+</section>

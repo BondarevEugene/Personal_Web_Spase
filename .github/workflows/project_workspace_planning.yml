@@ -13,6 +13,9 @@ on:
       - "portal/project_documents.py"
       - "portal/project_draft_kit.py"
       - "portal/project_team.py"
+      - "portal/project_github*.py"
+      - "portal/templates/_project_github*.html"
+      - "omni_site/static/project_github_summary.css"
       - "portal/templates/client_project_detail.html"
       - "portal/growth_project_handoff.py"
       - "portal/growth_admin.py"
@@ -27,6 +30,7 @@ on:
       - "tests/test_project_client_focus.py"
       - "tests/test_project_draft_kit.py"
       - "tests/test_project_team.py"
+      - "tests/test_project_github.py"
       - "tests/test_growth_project_handoff.py"
       - "portal/templates/_project_work_plan.html"
       - "portal/migrations/versions/20261120_portal_18.py"
@@ -49,14 +53,15 @@ jobs:
           tests/test_project_work_planning.py tests/test_project_schedule.py
           tests/test_project_finance.py tests/test_project_budget.py tests/test_growth_project_handoff.py tests/test_project_calendar_capacity.py
           portal/project_client_focus.py portal/project_draft_kit.py portal/project_team.py
-          tests/test_project_client_focus.py tests/test_project_draft_kit.py tests/test_project_team.py
+          portal/project_github.py portal/project_github_client.py
+          tests/test_project_client_focus.py tests/test_project_draft_kit.py tests/test_project_team.py tests/test_project_github.py
           portal/migrations/versions/20261120_portal_18.py
           portal/migrations/versions/20261216_portal_*.py
       - run: >-
           python -m pytest -q --tb=short
           tests/test_project_work_planning.py tests/test_project_workspace_progress.py
           tests/test_project_schedule.py tests/test_project_finance.py tests/test_project_budget.py tests/test_growth_project_handoff.py tests/test_project_calendar_capacity.py
-          tests/test_project_client_focus.py tests/test_project_draft_kit.py tests/test_project_team.py
+          tests/test_project_client_focus.py tests/test_project_draft_kit.py tests/test_project_team.py tests/test_project_github.py
           tests/test_project_delivery_approval_gate.py
       - run: python -m alembic -c portal_alembic.ini upgrade head
         env:

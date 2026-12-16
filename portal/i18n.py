@@ -9,6 +9,16 @@ from collections.abc import Callable
 
 LANGUAGES = ("uk", "ru", "en")
 TRANSLATIONS: dict[str, dict[str, str]] = {
+    "Активность разработки": {"uk": "Активність розробки", "en": "Development activity"},
+    "Коммиты в основной ветке": {"uk": "Коміти в основній гілці", "en": "Commits on the default branch"},
+    "Открыто запросов на слияние": {"uk": "Відкрито запитів на злиття", "en": "Pull requests opened"},
+    "Слито запросов": {"uk": "Злито запитів", "en": "Pull requests merged"},
+    "Заведено задач": {"uk": "Створено завдань", "en": "Issues opened"},
+    "Закрыто задач": {"uk": "Закрито завдань", "en": "Issues closed"},
+    "Период": {"uk": "Період", "en": "Period"},
+    "Обновлено": {"uk": "Оновлено", "en": "Updated"},
+    "Это активность в репозитории, а не процент готовности и не факт выпуска.": {"uk": "Це активність у репозиторії, а не відсоток готовності чи підтвердження випуску.", "en": "These counts are repository activity, not progress or deployment status."},
+    "Сводка разработки пока не опубликована.": {"uk": "Зведення розробки ще не опубліковано.", "en": "A development summary hasn't been shared yet."},
     "Открыть шаблоны документов": {"uk": "Відкрити шаблони документів", "en": "Open document templates"},
     "Команда проекта": {"uk": "Команда проєкту", "en": "Project team"},
     "Команда пока не опубликована.": {"uk": "Команду ще не опубліковано.", "en": "The project team is not shared yet."},
