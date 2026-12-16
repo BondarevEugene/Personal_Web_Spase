@@ -1,0 +1,82 @@
+{% macro day(value) %}{{ value.strftime("%d.%m.%Y") if value else "—" }}{% endmacro %}
+<section class="account-panel" id="project-schedule" aria-labelledby="project-schedule-title">
+<h2 id="project-schedule-title">Сроки проекта и диаграмма Ганта</h2>
+<p>Сроки считаются по рабочим дням (пн–пт), без праздников и проверки загрузки исполнителей. Зависимость означает «начать после завершения». Плановые даты при пересчёте не меняются.</p>
+{% if schedule_error %}<p role="alert">{{ schedule_error }}</p>{% elif work_tasks %}
+<div class="psc-metrics">
+<div><small>{% if schedule_baseline %}Базовый план v{{ schedule_baseline.version }}{% else %}Конец исходного плана{% endif %}</small><strong>{{ day(schedule_baseline.finish if schedule_baseline else schedule.baseline) }}</strong>{% if schedule_baseline_delta is not none %}<small>{{ "%+d"|format(schedule_baseline_delta) }} кал. дн. к базовому плану</small>{% endif %}</div>
+<div><small>Прогноз{% if schedule.incomplete %} по известным задачам{% endif %}</small><strong>{{ day(schedule.finish) }}</strong></div>
+<div><small>Целевая дата</small><strong>{{ day(schedule_target) }}</strong></div>
+<div><small>Отклонение от срока</small><strong>{% if schedule_delta is not none %}{{ "%+d"|format(schedule_delta) }} кал. дн.{% else %}—{% endif %}</strong></div>
+</div>
+{% if schedule.incomplete %}<p role="status">Прогноз неполный: задач без расчёта {{ schedule.incomplete }}. Не используйте указанную дату как срок всего проекта.</p>{% endif %}
+{% if not schedule.incomplete and schedule.finish and project.status not in ["accepted", "cancelled"] %}
+<form method="post" action="/support/projects/{{ project.id }}/schedule/baseline">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="expected_version" value="{{ schedule_baseline.version if schedule_baseline else 0 }}">
+<button type="submit" class="button button-line">Зафиксировать прогноз как базовый план{% if schedule_baseline %} v{{ schedule_baseline.version + 1 }}{% endif %}</button>
+</form>
+{% endif %}
+{% if schedule_baseline %}
+<details><summary>История базовых планов</summary><ul>
+{% for version in schedule_baselines %}<li>v{{ version.version }} · срок {{ day(version.finish) }} · снимок {{ day(version.created_at) }}{% if version.estimated_tasks %} · {{ "%.1f"|format(version.estimated_minutes / 60) }} ч ({{ version.estimated_tasks }} оценённых задач){% endif %}</li>{% endfor %}
+</ul></details>
+{% endif %}
+<p class="psc-legend">Серый: исходный план · Синий: прогноз · Красный: нулевой резерв · Зелёный: факт</p>
+<p>{{ day(schedule_origin) }} — {{ day(schedule_end) }}</p>
+<div class="psc-tasks">
+{% for task in work_tasks %}
+{% set row = schedule.rows[task.id] %}
+{% set datum = schedule_timing.get(task.id) %}
+{% set planbar, calcbar = schedule_bars[task.id] %}
+<div class="psc-line">
+<strong>{{ task.title }}</strong>
+<div class="psc-track" aria-hidden="true">
+{% if planbar %}<span class="psc-plan" style="left:{{ planbar[0] }}%;width:{{ planbar[1] }}%"></span>{% endif %}
+{% if calcbar %}<span class="psc-projected{% if task.status == 'completed' %} psc-actual{% elif row.critical %} psc-critical{% endif %}" style="left:{{ calcbar[0] }}%;width:{{ calcbar[1] }}%"></span>{% endif %}
+</div>
+<small>
+{% if task.status == "completed" %}Факт: {{ day(row.start) }} — {{ day(row.finish) }}
+{% elif row.issue %}{{ row.issue }}{% else %}{{ day(row.start) }} — {{ day(row.finish) }}{% if row.critical %} · Нулевой резерв{% elif row.slack is not none %} · Резерв {{ row.slack }} раб. дн.{% endif %}{% endif %}
+{% if datum and datum.actual_start and task.status == "in_progress" %} · Факт старта {{ day(datum.actual_start) }}{% endif %}
+{% if schedule_links.get(task.id) %} · После: {% for other in work_tasks if other.id in schedule_links[task.id] %}{{ other.title }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+</small>
+{% if task.status != "completed" and project.status not in ["accepted", "cancelled"] %}
+<details class="psc-edit">
+<summary>Уточнить длительность и зависимости</summary>
+<form method="post" action="/support/projects/{{ project.id }}/tasks/{{ task.id }}/schedule">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<label>Длительность, рабочих дней <input name="duration_days" type="number" min="1" max="3650" value="{{ datum.duration_days if datum and datum.duration_days else '' }}"></label>
+<label>Осталось, рабочих дней (для задач в работе) <input name="remaining_days" type="number" min="1" max="3650" value="{{ datum.remaining_days if datum and datum.remaining_days else '' }}"></label>
+{% if work_tasks|length > 1 %}
+<fieldset>
+<legend>Предшественники</legend>
+<div class="psc-predecessors">
+{% for other in work_tasks if other.id != task.id %}
+<label><input type="checkbox" name="predecessor" value="{{ other.id }}"{% if other.id in schedule_links.get(task.id, ()) %} checked{% endif %}> {{ other.title }}</label>
+{% endfor %}
+</div></fieldset>
+{% endif %}
+<button type="submit" class="button button-primary">Сохранить и пересчитать</button>
+</form>
+</details>
+{% endif %}
+</div>
+{% endfor %}
+</div>
+{% else %}<p>Добавьте задачи и укажите длительность. Затем свяжите задачи, которые нельзя выполнять параллельно.</p>{% endif %}
+</section>
+<style>
+.psc-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:.6rem;margin:.8rem 0}
+.psc-metrics div,.psc-line{border:1px solid #57647d;border-radius:12px;padding:.65rem .8rem}
+.psc-metrics small,.psc-metrics strong,.psc-line small{display:block}
+.psc-tasks{display:grid;gap:.5rem}
+.psc-line{display:grid;gap:.3rem;min-width:0;overflow-wrap:anywhere}
+.psc-track{position:relative;height:20px;border-radius:5px;background:#34415a}
+.psc-track span{position:absolute;height:5px;border-radius:3px;min-width:1px}
+.psc-plan{top:3px;background:#c1c9d5}.psc-projected{bottom:3px;background:#76a8ff}
+.psc-projected.psc-critical{background:#ff9295}.psc-projected.psc-actual{background:#58d5ac}
+.psc-edit{margin-top:.25rem}.psc-edit form{margin-top:.6rem}.psc-edit summary{cursor:pointer}
+.psc-predecessors{max-height:12rem;overflow:auto;display:grid;gap:.2rem}
+.psc-predecessors input{width:auto}
+</style>

@@ -1,10 +1,9 @@
 """Shared, tenant-neutral task summary; routes enforce authorization."""
 from __future__ import annotations
 
-from collections import defaultdict
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from portal.models import ClientProjectTask, ClientProjectTimeEntry
 
@@ -14,12 +13,11 @@ def task_context(db, project_id):
         ClientProjectTask.project_id == project_id,
     ).order_by(ClientProjectTask.created_at, ClientProjectTask.id).limit(200)).all()
     ids = [task.id for task in tasks]
-    entries = db.scalars(select(ClientProjectTimeEntry).where(
-        ClientProjectTimeEntry.task_id.in_(ids),
-    ).limit(5000)).all() if ids else []
-    logged = defaultdict(int)
-    for entry in entries:
-        logged[entry.task_id] += entry.minutes
+    logged = dict(db.execute(
+        select(ClientProjectTimeEntry.task_id, func.sum(ClientProjectTimeEntry.minutes))
+        .where(ClientProjectTimeEntry.task_id.in_(ids))
+        .group_by(ClientProjectTimeEntry.task_id)
+    ).all()) if ids else {}
     dates = [d for task in tasks for d in (task.start_on, task.due_on) if d]
     origin = min(dates).date() if dates else None
     finish = max(dates).date() if dates else None
@@ -35,6 +33,7 @@ def task_context(db, project_id):
         "work_tasks": tasks,
         "work_logged": dict(logged),
         "work_estimate_minutes": sum(task.estimate_minutes for task in tasks),
+        "work_estimated_tasks": sum(task.estimate_minutes > 0 for task in tasks),
         "work_actual_minutes": sum(logged.values()),
         "gantt_bars": bars,
         "gantt_origin": origin,

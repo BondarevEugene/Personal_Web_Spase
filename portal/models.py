@@ -739,6 +739,54 @@ class ClientProjectTimeEntry(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utcnow)
 
 
+class ClientProjectTaskTiming(Base):
+    """Explicit calendar inputs, distinct from effort estimates and time logs."""
+
+    __tablename__ = "portal_client_project_task_timing"
+    __table_args__ = (
+        CheckConstraint("duration_days BETWEEN 1 AND 3650", name="ck_task_duration_days"),
+        CheckConstraint("remaining_days BETWEEN 1 AND 3650", name="ck_task_remaining_days"),
+    )
+    task_id: Mapped[str] = mapped_column(
+        ForeignKey("portal_client_project_tasks.id", ondelete="CASCADE"), primary_key=True,
+    )
+    duration_days: Mapped[int | None] = mapped_column(Integer)
+    remaining_days: Mapped[int | None] = mapped_column(Integer)
+    actual_start: Mapped[date | None] = mapped_column(Date)
+    actual_finish: Mapped[date | None] = mapped_column(Date)
+
+
+class ClientProjectTaskLink(Base):
+    """A task starts on the first working day after every predecessor finishes."""
+
+    __tablename__ = "portal_client_project_task_links"
+    __table_args__ = (
+        CheckConstraint("task_id <> predecessor_id", name="ck_task_distinct_dependency"),
+    )
+    task_id: Mapped[str] = mapped_column(
+        ForeignKey("portal_client_project_tasks.id", ondelete="CASCADE"), primary_key=True,
+    )
+    predecessor_id: Mapped[str] = mapped_column(
+        ForeignKey("portal_client_project_tasks.id", ondelete="CASCADE"), primary_key=True,
+    )
+
+
+class ClientProjectBaseline(Base):
+    """Append-only snapshot of a reliably calculated project plan."""
+
+    __tablename__ = "portal_client_project_baselines"
+    __table_args__ = (UniqueConstraint("project_id", "version", name="uq_project_baseline_version"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid)
+    project_id: Mapped[str] = mapped_column(ForeignKey("portal_client_projects.id"), index=True)
+    actor_id: Mapped[str] = mapped_column(ForeignKey("portal_customers.id"))
+    version: Mapped[int] = mapped_column(Integer)
+    finish: Mapped[date] = mapped_column(Date)
+    task_dates_json: Mapped[str] = mapped_column(Text)
+    estimated_minutes: Mapped[int] = mapped_column(Integer)
+    estimated_tasks: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+
+
 class GrowthLead(Base):
     """Opt-in public inquiry, separate from tenant-owned customers."""
 
@@ -760,6 +808,18 @@ class GrowthLead(Base):
     deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utcnow)
+
+
+class GrowthLeadProject(Base):
+    """Private, operator-confirmed one-to-one conversion audit."""
+
+    __tablename__ = "portal_growth_lead_projects"
+    lead_id: Mapped[str] = mapped_column(
+        ForeignKey("portal_growth_leads.id", ondelete="CASCADE"), primary_key=True,
+    )
+    project_id: Mapped[str] = mapped_column(ForeignKey("portal_client_projects.id"), nullable=False, unique=True)
+    actor_id: Mapped[str] = mapped_column(ForeignKey("portal_customers.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utcnow)
 
 
 class GrowthLeadRecord(Base):

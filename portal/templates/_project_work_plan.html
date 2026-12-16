@@ -1,6 +1,9 @@
 <section class="account-panel" id="project-work">
 <h2>Задачи и трудозатраты</h2>
-<p>План: {{ "%.1f"|format(work_estimate_minutes / 60) }} ч · Учтено: {{ "%.1f"|format(work_actual_minutes / 60) }} ч</p>
+<p>План: {% if work_estimated_tasks %}{{ "%.1f"|format(work_estimate_minutes / 60) }} ч{% else %}не задан{% endif %} · Учтено: {{ "%.1f"|format(work_actual_minutes / 60) }} ч</p>
+{% if workspace_operator and work_tasks %}
+<p>Оценки есть у {{ work_estimated_tasks }} из {{ work_tasks|length }} задач.{% if work_estimated_tasks == work_tasks|length %} Разница с планом на текущий момент: {{ "%+.1f"|format((work_actual_minutes - work_estimate_minutes) / 60) }} ч. Это не прогноз итоговых часов.{% endif %}</p>
+{% endif %}
 {% if work_tasks %}
 <div class="cp-list">
 {% for task in work_tasks %}

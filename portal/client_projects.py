@@ -1,19 +1,33 @@
 """Client projects: customer requests, milestones, audited operator delivery and acceptance."""
 from __future__ import annotations
 
-from datetime import datetime
+import json
+from datetime import date, datetime
+from typing import Annotated
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from portal.db import session_factory
-from portal.project_work import task_context, validate_task_dates
-from portal.models import (ClientProject, ClientProjectEvent, ClientProjectMilestone,
-                           ClientProjectNotification, ClientProjectTask,
-                           ClientProjectTimeEntry, Customer, utcnow)
+from portal.models import (
+    ClientProject,
+    ClientProjectBaseline,
+    ClientProjectEvent,
+    ClientProjectMilestone,
+    ClientProjectNotification,
+    ClientProjectTask,
+    ClientProjectTaskLink,
+    ClientProjectTaskTiming,
+    ClientProjectTimeEntry,
+    Customer,
+    utcnow,
+)
 from portal.project_progress import milestone_progress
+from portal.project_schedule import dependency_order, forecast_context, schedule_inputs
+from portal.project_work import task_context, validate_task_dates
 from portal.routes import current_customer, form_page
 from portal.security import secure_request, verify_csrf
 from portal.support_admin import operator_ids, require_operator
@@ -258,9 +272,12 @@ def operator_detail(request: Request, id: str):
         project = operator_project(db, id)
         rows = db.scalars(select(ClientProject).order_by(
             ClientProject.updated_at.desc()).limit(150)).all()
+        context = project_context(db, project)
+        target = project.due_date.date() if project.due_date else None
         return form_page(request, "client_project_operator.html",
                          user=operator, projects=rows, project=project,
-                         workspace_operator=True, **project_context(db, project))
+                         workspace_operator=True, **context,
+                         **forecast_context(db, project.id, context["work_tasks"], _project_today(), target))
 
 
 @operator_router.post("/{id}/assignment")
@@ -491,6 +508,108 @@ def create_work_task(
     return RedirectResponse("/support/projects/" + project.id + "#project-work", status_code=303)
 
 
+def _project_today() -> date:
+    return datetime.now(ZoneInfo("Europe/Kyiv")).date()
+
+
+@operator_router.post("/{id}/schedule/baseline")
+def save_project_baseline(
+    request: Request, id: str, csrf_token: str = Form(""),
+    expected_version: int = Form(0, ge=0),
+):
+    secure_request(request)
+    verify_csrf(request, csrf_token)
+    with session_factory()() as db:
+        actor = require_operator(request, db)
+        project = operator_project(db, id)
+        db.refresh(project, with_for_update=True)
+        if project.status in {"accepted", "cancelled"}:
+            raise HTTPException(409, "Проект закрыт")
+        tasks = task_context(db, project.id)
+        ctx = forecast_context(db, project.id, tasks["work_tasks"], _project_today())
+        current = ctx.get("schedule_baseline")
+        version = current.version if current else 0
+        if expected_version != version:
+            return RedirectResponse("/support/projects/" + project.id + "#project-schedule", status_code=303)
+        forecast = ctx.get("schedule")
+        if not forecast or forecast.incomplete or forecast.finish is None:
+            raise HTTPException(409, "Сначала заполните данные для полного прогноза")
+        dates = {
+            task_id: [row.start.isoformat(), row.finish.isoformat()]
+            for task_id, row in forecast.rows.items() if row.start and row.finish
+        }
+        if not dates:
+            raise HTTPException(409, "Нет задач с известным интервалом")
+        dates_json = json.dumps(dates, sort_keys=True, separators=(",", ":"))
+        if current and current.task_dates_json == dates_json and current.finish == forecast.finish and (
+            current.estimated_minutes == tasks["work_estimate_minutes"]
+            and current.estimated_tasks == tasks["work_estimated_tasks"]
+        ):
+            return RedirectResponse("/support/projects/" + project.id + "#project-schedule", status_code=303)
+        db.add(ClientProjectBaseline(
+            project_id=project.id, actor_id=actor.id, version=version + 1, finish=forecast.finish,
+            task_dates_json=dates_json, estimated_minutes=tasks["work_estimate_minutes"],
+            estimated_tasks=tasks["work_estimated_tasks"],
+        ))
+        project.updated_at = utcnow()
+        activity(db, project.id, actor.id, "project_baseline", f"Зафиксирован базовый план v{version + 1}")
+        db.commit()
+    return RedirectResponse("/support/projects/" + project.id + "#project-schedule", status_code=303)
+
+
+@operator_router.post("/{id}/tasks/{task_id}/schedule")
+def update_task_schedule(
+    request: Request, id: str, task_id: str, csrf_token: str = Form(""),
+    duration_days: str = Form("", max_length=4), remaining_days: str = Form("", max_length=4),
+    predecessor: Annotated[list[str] | None, Form()] = None,
+):
+    secure_request(request)
+    verify_csrf(request, csrf_token)
+    try:
+        duration, remaining = (int(x) if x.strip() else None for x in (duration_days, remaining_days))
+    except ValueError:
+        raise HTTPException(422, "Укажите целое количество рабочих дней") from None
+    if any(x is not None and not 1 <= x <= 3650 for x in (duration, remaining)):
+        raise HTTPException(422, "Допустимо от 1 до 3650 рабочих дней")
+    if len(predecessor or ()) > 199:
+        raise HTTPException(422, "Слишком много предшественников")
+    with session_factory()() as db:
+        actor = require_operator(request, db)
+        project = operator_project(db, id)
+        db.refresh(project, with_for_update=True)
+        if project.status in {"accepted", "cancelled"}:
+            raise HTTPException(409, "Проект закрыт")
+        tasks = db.scalars(select(ClientProjectTask).where(ClientProjectTask.project_id == project.id)).all()
+        by_id = {task.id: task for task in tasks}
+        task = by_id.get(project_key(task_id))
+        if task is None:
+            raise HTTPException(404, "Задача не найдена")
+        if task.status == "completed":
+            raise HTTPException(409, "Завершённую задачу нельзя перепланировать")
+        before = set(predecessor or ())
+        if before - by_id.keys():
+            raise HTTPException(422, "Предшественник должен принадлежать этому проекту")
+        if task.status == "in_progress" and any(by_id[x].status != "completed" for x in before):
+            raise HTTPException(409, "У задачи в работе новый предшественник должен быть завершён")
+        timing, links = schedule_inputs(db, tasks)
+        links[task.id] = before
+        try:
+            dependency_order(by_id, links)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        record = timing.get(task.id)
+        if record is None:
+            record = ClientProjectTaskTiming(task_id=task.id)
+            db.add(record)
+        record.duration_days, record.remaining_days = duration, remaining
+        db.execute(delete(ClientProjectTaskLink).where(ClientProjectTaskLink.task_id == task.id))
+        db.add_all(ClientProjectTaskLink(task_id=task.id, predecessor_id=x) for x in sorted(before))
+        project.updated_at = utcnow()
+        activity(db, project.id, actor.id, "task_schedule", "Уточнён план задачи: " + task.title)
+        db.commit()
+    return RedirectResponse("/support/projects/" + project.id + "#project-schedule", status_code=303)
+
+
 @operator_router.post("/{id}/tasks/{task_id}/status")
 def change_work_task_status(request: Request, id: str, task_id: str,
                             csrf_token: str = Form(""), status: str = Form("")):
@@ -514,6 +633,33 @@ def change_work_task_status(request: Request, id: str, task_id: str,
             ClientProjectTask.status != "completed",
         ).limit(1)):
             raise HTTPException(409, "Сначала завершите подзадачи")
+        if status == "in_progress" and db.scalar(
+            select(ClientProjectTaskLink.predecessor_id)
+            .join(ClientProjectTask, ClientProjectTask.id == ClientProjectTaskLink.predecessor_id)
+            .where(ClientProjectTaskLink.task_id == task.id, ClientProjectTask.status != "completed")
+            .limit(1)
+        ):
+            raise HTTPException(409, "Сначала завершите предшественников")
+        if task.status == "completed" and db.scalar(
+            select(ClientProjectTaskLink.task_id)
+            .join(ClientProjectTask, ClientProjectTask.id == ClientProjectTaskLink.task_id)
+            .where(ClientProjectTaskLink.predecessor_id == task.id, ClientProjectTask.status != "planned")
+            .limit(1)
+        ):
+            raise HTTPException(409, "Сначала верните зависимые задачи в план")
+        timing = db.get(ClientProjectTaskTiming, task.id)
+        if timing is None:
+            timing = ClientProjectTaskTiming(task_id=task.id)
+            db.add(timing)
+        today = _project_today()
+        if status == "in_progress":
+            timing.actual_start = timing.actual_start or today
+            if task.status == "completed":
+                timing.remaining_days = None
+            timing.actual_finish = None
+        if status == "completed":
+            timing.actual_finish = today
+            timing.remaining_days = None
         task.status = status
         project.updated_at = utcnow()
         activity(db, project.id, actor.id, "task", task.title + ": " + status)
