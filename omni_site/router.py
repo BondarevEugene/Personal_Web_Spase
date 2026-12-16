@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from omni_site.editorial import ARTICLES, ARTICLE_BY_SLUG
+from omni_site.inquiry_context import TOPICS, campaign, inquiry_url, known_source, topic_for
 from omni_site.search_discovery import canonical_origin
 from omni_site.content_store import public_articles, published_article
 from portal.db import lead_intake_configured, session_factory
@@ -32,9 +33,28 @@ templates = Jinja2Templates(directory=str(BASE / "templates"))
 @router.get('/studio', response_class=HTMLResponse, name='studio_home')
 def studio_home(request: Request):
     """Render the public portfolio without touching internal portal pages."""
+    params = request.query_params
+    source = known_source(params.get("from_page", ""))
+    origin = None
+    if source.startswith(("/cases/", "/services/")):
+        _, category, slug = source.split("/")
+        with session_factory()() as db:
+            item = public_item(db, category, slug)
+        origin = item.title if item else None
+    elif source == "/demo/blueprint":
+        origin = "Архитектурный бриф"
+    elif source.startswith("/demo/"):
+        origin = BY_SLUG[source.removeprefix("/demo/")].title
     response = templates.TemplateResponse(
-        request=request, name='studio.html',
-        context={'lead_intake_configured': lead_intake_configured()},
+        request=request, name="studio.html",
+        context={
+            "lead_intake_configured": lead_intake_configured(),
+            "lead_source_path": source,
+            "lead_origin": origin,
+            "lead_topics": TOPICS,
+            "lead_topic": topic_for(source, params.get("topic", "")),
+            "lead_campaign": campaign(params),
+        },
     )
     response.headers['Cache-Control'] = 'no-store'
     return response
@@ -87,6 +107,7 @@ def public_case_detail(request: Request, slug: str):
     return templates.TemplateResponse(
         request=request, name="case_detail.html",
         context={"item": item, "cases": cases,
+                 "lead_url": inquiry_url("/cases/" + item.slug, request.query_params),
                  "seo_origin": canonical_origin(os.getenv("OMNI_PUBLIC_ORIGIN", ""))},
     )
 
@@ -112,6 +133,7 @@ def service_detail(request: Request, slug: str):
     return templates.TemplateResponse(
         request=request, name="service_detail.html",
         context={"service": service, "services": services,
+                 "lead_url": inquiry_url("/services/" + service.slug, request.query_params),
                  "seo_origin": canonical_origin(os.getenv("OMNI_PUBLIC_ORIGIN", ""))},
     )
 
@@ -141,7 +163,11 @@ def interactive_solution_demo(request: Request):
     """Educational product visualization, not a live service execution."""
     return templates.TemplateResponse(
         request=request, name="solution_demo.html",
-        context={"journeys": JOURNEYS},
+        context={
+            "journeys": JOURNEYS,
+            "lead_urls": {item.slug: inquiry_url("/demo/" + item.slug, request.query_params)
+                          for item in JOURNEYS},
+        },
     )
 
 
@@ -398,5 +424,9 @@ def interactive_solution_detail(request: Request, slug: str):
         raise HTTPException(status_code=404, detail="Unknown scenario")
     return templates.TemplateResponse(
         request=request, name="solution_demo.html",
-        context={"journeys": JOURNEYS, "selected": journey},
+        context={
+            "journeys": JOURNEYS, "selected": journey,
+            "lead_urls": {item.slug: inquiry_url("/demo/" + item.slug, request.query_params)
+                          for item in JOURNEYS},
+        },
     )

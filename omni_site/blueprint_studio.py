@@ -6,8 +6,8 @@ price quotation, confirmed implementation or deployable architecture.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from urllib.parse import quote
 
+from omni_site.inquiry_context import inquiry_url
 from omni_site.solution_journeys import BY_SLUG
 
 
@@ -195,7 +195,7 @@ def make_blueprint(
         "Где сейчас хранятся данные и кто отвечает за поддержку?",
         "Какие действия нужно обязательно оставить на ручное подтверждение?",
     )
-    lead_url = "/studio?topic=" + quote(LEAD_TOPIC[sector], safe="") + "#contact"
+    lead_url = inquiry_url("/demo/blueprint", topic=LEAD_TOPIC[sector])
     lines = [
         "OMNIFACTORY / ПРЕДВАРИТЕЛЬНЫЙ ПРОЕКТНЫЙ БРИФ",
         f"Направление: {choice.title}",

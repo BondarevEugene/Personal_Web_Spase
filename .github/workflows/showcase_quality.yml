@@ -10,6 +10,8 @@ on:
       - "tests/test_home_page_bundle.py"
       - "tests/test_public_visual_excellence.py"
       - "tests/test_fleet_gateway.py"
+      - "tests/test_public_inquiry_context.py"
+      - "tests/test_public_services_conversion.py"
       - ".github/workflows/showcase_quality.yml"
   workflow_dispatch:
 permissions:
@@ -31,3 +33,4 @@ jobs:
           tests/test_home_page_bundle.py tests/test_public_visual_excellence.py
           tests/test_public_growth_experience.py tests/test_creative_content_studio.py
           tests/test_growth_crm_pipeline.py tests/test_fleet_gateway.py
+          tests/test_public_inquiry_context.py tests/test_public_services_conversion.py

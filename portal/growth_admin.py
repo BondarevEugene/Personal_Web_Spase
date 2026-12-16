@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.orm import defer
 
+from omni_site.inquiry_context import PUBLIC_SOURCES
 from portal.db import session_factory
 from portal.growth_navigation import (
     ATTENTION_FILTERS,
@@ -164,6 +165,7 @@ def growth_inbox(
         materials, history = card_records(db, lead) if lead and rows else ([], [])
         response = form_page(
             request, "growth_inbox.html", user=operator, leads=rows, groups=groups, group_totals=group_totals,
+            public_sources=PUBLIC_SOURCES,
             statuses=STATUSES, status_names=STATUS_NAMES, view=view, sources=sources,
             filter_status=status, q=q, waiting=waiting, waiting_ids=waiting_ids, overdue=overdue,
             page=page, total=total, has_next=page * PAGE_SIZE < total, inbox_url=inbox_url, result=result,

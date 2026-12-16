@@ -4,7 +4,7 @@ from urllib.parse import quote
 
 from fastapi.testclient import TestClient
 
-from omni_site.services_catalog import SERVICES, SERVICE_BY_SLUG
+from omni_site.services_catalog import SERVICE_BY_SLUG, SERVICES
 from server import app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,11 +51,9 @@ def test_directory_and_four_pages_serve_unique_seo_copy():
         assert detail.text.count("<h1>") == 1
         assert 'href="' + service.case_url + '"' in detail.text
         assert 'href="' + service.journal_url + '"' in detail.text
-        assert 'href="/studio?topic=' + quote(
-            service.lead_topic, safe=""
-        ) + '#contact"' in detail.text or (
-            '/studio?topic=' in detail.text and service.lead_topic.split()[0] in detail.text
-        )
+        assert 'href="/studio?from_page=' + quote(
+            "/services/" + service.slug, safe=""
+        ) + '#contact"' in detail.text
     assert CLIENT.get("/services/unknown").status_code == 404
 
 
@@ -84,10 +82,9 @@ def test_homepage_cases_and_studio_are_connected():
     for service in SERVICES:
         assert service.lead_topic in studio.text
     script = (ROOT / "omni_site/static/site.js").read_text(encoding="utf-8")
-    assert "URLSearchParams(window.location.search)" in script
-    assert "option.value === leadTopic" in script
-    assert "if (matchingOption)" in script
-    assert "topicSelect.value = matchingOption.value" in script
+    assert "source_path: data.source_path" in script
+    response = CLIENT.get("/studio", params={"topic": SERVICES[0].lead_topic})
+    assert f"<option selected>{SERVICES[0].lead_topic}</option>" in response.text
 
 
 def test_services_assets_have_mobile_and_keyboard_support():

@@ -35,6 +35,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.exc import SQLAlchemyError
 
+from omni_site.inquiry_context import campaign, known_source
 from portal.db import lead_intake_configured, session_factory
 from portal.models import GrowthLead
 
@@ -149,9 +150,8 @@ async def create_lead(lead: StudioLead, request: Request) -> dict[str, bool]:
     try:
         with session_factory()() as db:
             saved = GrowthLead(name=lead.name, contact=lead.contact, topic=lead.topic,
-                               message=lead.message, source_path=lead.source_path,
-                               utm_source=lead.utm_source, utm_medium=lead.utm_medium,
-                               utm_campaign=lead.utm_campaign,
+                               message=lead.message, source_path=known_source(lead.source_path),
+                               **campaign(lead.model_dump(include={'utm_source', 'utm_medium', 'utm_campaign'})),
                                telegram_status="pending" if configured else "not_configured")
             db.add(saved)
             db.flush()
