@@ -200,6 +200,18 @@ class BuilderProjectVersion(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow, nullable=False)
 
 
+class BuilderProjectCheck(Base):
+    """Owner-defined synthetic fixtures; no runtime events or connection credentials."""
+
+    __tablename__ = "portal_builder_project_checks"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid)
+    project_id: Mapped[str] = mapped_column(ForeignKey("portal_builder_projects.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    spec_json: Mapped[str] = mapped_column(Text, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow, nullable=False)
+
+
 class AutomationConnection(Base):
     """Tenant-owned connector registry. Never stores raw provider tokens."""
 

@@ -1,0 +1,8 @@
+.gc-results,.gc-case-list{display:grid;gap:.45rem;margin:.55rem 0}
+.gc-result,.gc-case-list details{border:1px solid #465878;border-radius:10px;padding:.55rem .75rem;overflow-wrap:anywhere}
+.gc-result{border-left:4px solid #55be90}.gc-result.gc-failed{border-left-color:#ff8a9c}
+.gc-result p{margin:.28rem 0}
+.gc-ids{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.3rem;overflow-wrap:anywhere}
+.gc-main .gc-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+.gc-main textarea{resize:vertical;min-width:0;max-width:100%}
+@media(max-width:510px){.gc-main .gc-actions{grid-template-columns:minmax(0,1fr)}}
