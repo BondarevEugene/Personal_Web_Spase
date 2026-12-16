@@ -42,6 +42,7 @@
 <a href="/support/projects/{{ project.id }}">← К карточке проекта</a>
 <h1>Управленческий учёт</h1>
 <p>{{ project.title }} · Только для операторов</p>
+<div class="fin-nav"><a class="button button-line" href="#labor-budget">Расчёт бюджета по задачам</a> <a class="button button-line" href="/support/projects/{{ project.id }}#project-schedule">Гант и сроки</a></div>
 </div>
 {% if plan %}
 <section class="account-panel fin-section" aria-labelledby="fin-comparison">
@@ -114,6 +115,7 @@
 </nav>{% endif %}
 </section>
 {% endif %}
+{% include "_project_budget_estimate.html" %}
 </main>
 </body>
 </html>
