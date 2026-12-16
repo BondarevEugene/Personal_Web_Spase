@@ -107,9 +107,16 @@ def test_web_dialog_in_chromium(preview, tmp_path, portable):
             page.route("https://assets.example.test/**", lambda route: route.abort())
         page.goto(target)
         page.get_by_role("button", name="Да", exact=True).click()
-        page.get_by_role("textbox", name="Ваш ответ").fill("Демо")
-        page.get_by_role("button", name="Ответить").click()
-        assert page.get_by_role("status").inner_text() == "Диалог завершён."
+        field = page.get_by_role("textbox", name="Ваш ответ")
+        send = page.get_by_role("button", name="Ответить")
+        field.fill("   ")
+        send.click()
+        playwright.expect(page.get_by_role("status")).to_have_text(
+            "Введите от 1 до 300 символов, не только пробелы."
+        )
+        field.fill("Демо")
+        send.click()
+        playwright.expect(page.get_by_role("status")).to_have_text("Диалог завершён.")
         assert page.get_by_text(expected["trace"][-1]["text"], exact=True).count() == 1
         assert page.get_by_text("Фото не загружается в офлайн-демо.").count() == 1
         assert page.evaluate("document.documentElement.scrollWidth") <= 320
@@ -117,6 +124,11 @@ def test_web_dialog_in_chromium(preview, tmp_path, portable):
         page.get_by_role("button", name="Нет", exact=True).click()
         assert page.get_by_text("Без заявки", exact=True).count() == 1
         assert page.get_by_text(expected["trace"][-1]["text"], exact=True).count() == 0
+        page.get_by_role("button", name="Начать заново").click()
+        page.get_by_role("button", name="Да", exact=True).click()
+        field.fill("Демо")
+        field.press("Enter")
+        playwright.expect(page.get_by_role("status")).to_have_text("Диалог завершён.")
         assert requests == [target]
         assert not errors
         browser.close()

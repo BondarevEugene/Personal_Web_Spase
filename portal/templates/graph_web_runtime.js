@@ -66,15 +66,15 @@
                 return;
             }
             if (node.kind === "input") {
-                const form = document.createElement("form");
+                const answer = document.createElement("div");
+                answer.className = "answer";
                 const field = document.createElement("input");
                 field.type = "text";
                 field.setAttribute("aria-label", "Ваш ответ");
                 field.autocomplete = "off";
-                field.required = true;
-                form.append(field, button("Ответить", "submit"));
-                form.addEventListener("submit", event => {
-                    event.preventDefault();
+                field.enterKeyHint = "send";
+                const send = button("Ответить");
+                const accept = () => {
                     const value = field.value;
                     if (!nonblank(value) || Array.from(value).length > 300) {
                         status.textContent = "Введите от 1 до 300 символов, не только пробелы.";
@@ -84,8 +84,16 @@
                     values.set(node.variable, value);
                     say(value, true);
                     advance(node.next, true);
+                };
+                send.addEventListener("click", accept);
+                field.addEventListener("keydown", event => {
+                    if (event.key === "Enter" && !event.isComposing) {
+                        event.preventDefault();
+                        accept();
+                    }
                 });
-                actions.append(form);
+                answer.append(field, send);
+                actions.append(answer);
                 status.textContent = "Введите ответ.";
                 if (focus) field.focus();
                 return;
