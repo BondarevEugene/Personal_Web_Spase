@@ -30,7 +30,12 @@
 <a class="button button-line" href="{{ root }}/checks/web?version={{ selection or 0 }}&amp;revision={{ revision }}" target="_blank" rel="noopener noreferrer">Открыть веб-демо</a>
 <a class="button button-line" href="{{ root }}/checks/web?version={{ selection or 0 }}&amp;revision={{ revision }}&amp;download=1">Скачать HTML</a>
 </div>
-<p>Веб-демо работает без Telegram, интернета и ключей. Фото и документы показаны заглушками. Проверьте содержимое сценария перед тем, как делиться HTML.</p>
+<p>Веб-демо работает без Telegram, интернета и ключей. Фото и документы показаны заглушками. Перед передачей HTML проверьте содержимое сценария.</p>
+<details>
+<summary>Запустить локальный веб-чат на компьютере</summary>
+<p>Отдельный ZIP с Python-приложением. Диалог сохраняется между перезапусками в локальной базе. Только для вымышленных данных, без отправки в CRM или Telegram.</p>
+<a class="button button-line" href="{{ root }}/checks/web-server?version={{ selection or 0 }}&amp;revision={{ revision }}">Скачать ZIP веб-чата</a>
+</details>
 {% if blocked %}<p role="alert">{{ blocked }}</p>{% endif %}
 {% if results is not none %}
 <h3>Результаты прогона</h3>
