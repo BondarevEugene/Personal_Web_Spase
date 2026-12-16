@@ -5,6 +5,10 @@ on:
       - "api/graph_release_evidence.py"
       - "api/builder_projects.py"
       - "portal/graph_versions.py"
+      - "portal/graph_checks.py"
+      - "portal/templates/graph_checks.html"
+      - "tests/test_graph_checks.py"
+      - "portal/migrations/versions/20261216_portal_35_checks.py"
       - "portal/migrations/versions/20261216_portal_33_graph.py"
       - "portal/templates/graph_versions.html"
       - "tests/test_graph_versions.py"
@@ -21,5 +25,5 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -r requirements.txt
       - run: python -m pip install "ruff>=0.9,<1" "pytest>=8,<10"
-      - run: python -m ruff check api/graph_release_evidence.py tests/test_graph_release_evidence.py portal/graph_versions.py tests/test_graph_versions.py
-      - run: python -m pytest -q tests/test_graph_release_evidence.py tests/test_graph_versions.py tests/test_graph_release_revision_lock.py
+      - run: python -m ruff check api/graph_release_evidence.py tests/test_graph_release_evidence.py portal/graph_versions.py tests/test_graph_versions.py portal/graph_checks.py tests/test_graph_checks.py
+      - run: python -m pytest -q tests/test_graph_release_evidence.py tests/test_graph_versions.py tests/test_graph_release_revision_lock.py tests/test_graph_checks.py

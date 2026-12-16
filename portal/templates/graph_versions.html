@@ -7,7 +7,7 @@
 </head>
 <body class="account-app"><main class="container gv-main">
 {% set root = "/account/graph-project/" ~ project.id %}
-<nav aria-label="Где я"><a href="{{ root }}">← Редактор проекта</a> · <a href="/builder-pro">Graph Studio</a></nav>
+<nav aria-label="Где я"><a href="{{ root }}">← Редактор проекта</a> · <a href="/builder-pro">Graph Studio</a> · <a href="{{ root }}/checks">Проверки сценария</a></nav>
 <h1>Версии сценария</h1>
 <p>{{ project.name }} · Текущий черновик <code>{{ expected[:12] }}</code></p>
 <p>Версия хранит сохранённую схему и её раскладку. Экспорт создаёт ZIP. Ни сохранение, ни восстановление не публикуют и не меняют работающего бота.</p>
@@ -32,6 +32,7 @@
 {% if selection %}
 <section class="account-panel" aria-labelledby="gv-compare">
 <h2 id="gv-compare">v{{ selection.number }} → текущий черновик</h2>
+<p><a href="{{ root }}/checks?version={{ selection.number }}">Запустить проверки этой версии</a></p>
 <ul class="gv-compare">
   <li>Добавлены в черновике: {{ changes.added|join(", ") or "нет" }}</li>
   <li>Удалены из черновика: {{ changes.removed|join(", ") or "нет" }}</li>

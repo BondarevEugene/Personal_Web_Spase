@@ -1,0 +1,89 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Проверки сценария · OMNIFACTORY</title>
+<link rel="stylesheet" href="/studio-assets/site.css?v=3"><link rel="stylesheet" href="/studio-assets/account.css?v=2">
+<link rel="stylesheet" href="/studio-assets/graph_versions.css?v=1">
+<link rel="stylesheet" href="/studio-assets/graph_checks.css?v=1">
+</head><body class="account-app"><main class="container gv-main gc-main">
+{% set root = "/account/graph-project/" ~ project.id %}
+<nav aria-label="Разделы проекта"><a href="{{ root }}">← Редактор проекта</a> · <a href="{{ root }}/versions">Версии сценария</a></nav>
+<h1>Проверки сценария</h1>
+<p>Сравните ожидаемый и фактический путь бота. Это симуляция: она не отправляет сообщения и не запускает интеграции. Используйте только вымышленные данные, без паролей, токенов и контактов клиентов.</p>
+
+<section class="account-panel" aria-labelledby="gc-run">
+<h2 id="gc-run">Что проверяем</h2>
+<form method="get" action="{{ root }}/checks" class="gc-target">
+<label>Версия сценария <select name="version">
+<option value="0"{% if not selection %} selected{% endif %}>Текущий сохранённый черновик</option>
+{% for version in versions %}<option value="{{ version.number }}"{% if version.number == selection %} selected{% endif %}>v{{ version.number }} · {{ version.label }}</option>{% endfor %}
+</select></label>
+<button class="button button-line" type="submit">Выбрать версию</button>
+</form>
+<p>{% if selection %}Выбрана v{{ selection }}{% else %}Выбран черновик{% endif %} · <code>{{ revision[:12] }}</code>. Для любой версии используется текущий набор проверок.</p>
+<form method="post" action="{{ root }}/checks/run" class="gc-actions">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="revision" value="{{ revision }}">
+<input type="hidden" name="version" value="{{ selection or 0 }}">
+<button type="submit" name="action" value="run" class="button button-primary"{% if not cases %} disabled{% endif %}>Запустить проверки</button>
+<button type="submit" name="action" value="export" class="button button-line"{% if not cases %} disabled{% endif %}>Скачать ZIP после проверок</button>
+</form>
+{% if blocked %}<p role="alert">{{ blocked }}</p>{% endif %}
+{% if results is not none %}
+<h3>Результаты прогона</h3>
+<div class="gc-results">
+{% for row, spec, result in results %}
+<article class="gc-result{% if not result.passed %} gc-failed{% endif %}">
+<strong>{{ "Пройдено" if result.passed else "Не пройдено" }} · {{ row.name }}</strong>
+<p>Итог: {{ states[result.status] }}. Ожидалось: {{ states[spec.expected] }}.</p>
+{% if result.step %}<p>Шаг {{ result.step[0] }}: ожидался <code>{{ result.step[1] }}</code>, получен <code>{{ result.step[2] }}</code>.</p>{% endif %}
+{% if result.unused %}<p>Не использовались ответы: {{ result.unused|join(", ") }}.</p>{% endif %}
+{% if not result.text_ok %}<p>Последний блок не содержит ожидаемый текст.</p>{% endif %}
+<p>Маршрут: {{ result.actual|join(" → ") }}</p>
+</article>
+{% endfor %}
+</div>
+{% endif %}
+</section>
+
+{% macro fields(spec, name="") %}
+<label>Название <input name="name" minlength="2" maxlength="100" required value="{{ name }}" placeholder="Например: заявка с согласием"></label>
+<label>Ожидаемый итог <select name="expected">
+{% for option in ["completed", "awaiting_input", "awaiting_choice"] %}<option value="{{ option }}"{% if spec and option == spec.expected %} selected{% endif %}>{{ states[option] }}</option>{% endfor %}
+</select></label>
+<label>Ожидаемый маршрут, ID блоков <input name="path" maxlength="2050" value="{{ spec.path|join(', ') if spec else '' }}" placeholder="hello, ask_name, done" required></label>
+<label>Выбор кнопок <textarea rows="2" name="choices" maxlength="900" placeholder="consent=1">{% if spec %}{% for id, value in spec.choices.items() %}{{ id }}={{ value+1 }}{{ "\n" if not loop.last else "" }}{% endfor %}{% endif %}</textarea></label>
+<label>Текстовые ответы <textarea rows="2" name="inputs" maxlength="6900" placeholder="ask_name=Тестовый клиент">{% if spec %}{% for id, value in spec.inputs.items() %}{{ id }}={{ value }}{{ "\n" if not loop.last else "" }}{% endfor %}{% endif %}</textarea></label>
+<label>Текст, который должен быть в последнем блоке <input name="last_text" maxlength="300" value="{{ spec.last_text if spec else '' }}" placeholder="Необязательно"></label>
+{% endmacro %}
+
+<section class="account-panel" aria-labelledby="gc-cases">
+<h2 id="gc-cases">Набор проверок <small>{{ cases|length }} / {{ limit }}</small></h2>
+<details><summary>Подсказка: ID блоков выбранной версии</summary>
+<ul class="gc-ids">{% for node in scenario.nodes %}<li><code>{{ node.id }}</code> · {{ node.kind }}{% if node.options %} · {{ node.options|length }} кнопок{% endif %}</li>{% endfor %}</ul></details>
+{% if cases %}<div class="gc-case-list">
+{% for row, spec in cases %}
+<details><summary>{{ row.name }}</summary>
+<form method="post" action="{{ root }}/checks">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="check_id" value="{{ row.id }}">
+<input type="hidden" name="expected_update" value="{{ row.updated_at.isoformat() }}">
+{{ fields(spec, row.name) }}<button class="button button-primary" type="submit">Сохранить</button>
+</form>
+<form method="post" action="{{ root }}/checks/{{ row.id }}/remove">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="expected_update" value="{{ row.updated_at.isoformat() }}">
+<label class="gv-confirm"><input type="checkbox" name="confirm" value="yes" required> Удалить только эту проверку</label>
+<button class="button button-line" type="submit">Удалить проверку</button>
+</form>
+</details>
+{% endfor %}
+</div>{% endif %}
+{% if cases|length < limit %}
+<details{% if not cases %} open{% endif %}><summary>Добавить проверку</summary>
+<p>Ответы вводятся по одному на строку: <code>ID_блока=ответ</code>. Кнопки считаются с единицы. Маршрут содержит все блоки, включая последний.</p>
+<form method="post" action="{{ root }}/checks">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+{{ fields(none) }}<button class="button button-primary" type="submit">Сохранить проверку</button>
+</form>
+</details>
+{% endif %}
+</section>
+</main></body></html>

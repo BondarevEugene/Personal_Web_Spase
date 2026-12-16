@@ -26,7 +26,13 @@ from api.simple_builder import (
 )
 from automation.deployment import DeploymentSpec, build_plan
 from portal.db import session_factory
-from portal.models import BuilderProject, BuilderProjectVersion, CloudDeployment, utcnow
+from portal.models import (
+    BuilderProject,
+    BuilderProjectCheck,
+    BuilderProjectVersion,
+    CloudDeployment,
+    utcnow,
+)
 from portal.routes import current_customer
 from portal.security import issue_csrf, secure_request, verify_csrf
 
@@ -234,6 +240,7 @@ def delete_project(id: str, request: Request):
                 raise HTTPException(404, detail="Project not found")
             ensure_revision(request, row)
             db.execute(delete(BuilderProjectVersion).where(BuilderProjectVersion.project_id == row.id))
+            db.execute(delete(BuilderProjectCheck).where(BuilderProjectCheck.project_id == row.id))
             db.delete(row)
             db.commit()
         except OperationalError:
