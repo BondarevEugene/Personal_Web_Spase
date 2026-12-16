@@ -1,0 +1,37 @@
+<section class="account-panel fin-section" id="labor-budget" aria-labelledby="labor-budget-title">
+<h2 id="labor-budget-title">Расчёт бюджета по задачам</h2>
+{% if not budget %}<p>Сначала зафиксируйте валюту и денежный план проекта.</p>{% else %}
+<p class="fin-muted">Оценка задачи × ставка исполнителя. Для полного бюджета добавляются плановые прямые расходы. Это расчёт, а не операции денежного журнала.</p>
+<div class="fin-row">
+<div class="fin-number"><small>Работа по оценённым задачам</small><strong>{{ display_minor(budget.known_labor) }} {{ plan.currency }}</strong></div>
+<div class="fin-number"><small>Прямые расходы по оценке</small><strong>{% if budget.direct is not none %}{{ display_minor(budget.direct) }} {{ plan.currency }}{% else %}Не заданы{% endif %}</strong></div>
+<div class="fin-number"><small>Расчётная себестоимость</small><strong>{% if budget.cost is not none %}{{ display_minor(budget.cost) }} {{ plan.currency }}{% else %}Расчёт неполный{% endif %}</strong></div>
+</div>
+{% if budget.cost is not none %}<p>Лимит затрат {{ display_minor(budget.limit) }}. Отклонение расчёта от лимита: {{ display_minor(budget.variance) }}; расчётный результат при плановых доходах: {{ display_minor(budget.margin) }} {{ plan.currency }}.</p>{% endif %}
+{% if budget.missing %}<p>Без полноценной оценки {{ budget.missing }} задач. Сумма по известным задачам не считается бюджетом всего проекта.</p>{% endif %}
+<p>Оценка записанного времени: {{ display_minor(budget.time_value) }} {{ plan.currency }}. Оценены {{ budget.valued_minutes }} из {{ budget.time_minutes }} мин. Новые записи фиксируют ставку на момент учёта. В денежный журнал эта сумма не добавляется автоматически.</p>
+{% if editable %}
+<details class="fin-entry">
+<summary>Ставки исполнителей и прямые расходы</summary>
+<form class="fin-form" method="post" action="/support/projects/{{ project.id }}/finance/budget/direct">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<label>Оценка прямых расходов, {{ plan.currency }}<input name="amount" inputmode="decimal" maxlength="12" placeholder="0,00" required></label>
+<button type="submit" class="button button-line">Сохранить оценку</button>
+</form>
+{% if rate_people %}
+<form class="fin-form" method="post" action="/support/projects/{{ project.id }}/finance/budget/rate">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<label>Исполнитель<select name="person_id" required><option value="">Выбрать</option>
+{% for person in rate_people %}<option value="{{ person.id }}">{{ person.display_name or person.username }}{% if person.id in budget.rates %} · {{ display_minor(budget.rates[person.id]) }}/ч{% endif %}</option>{% endfor %}
+</select></label>
+<label>Внутренняя ставка за час, {{ plan.currency }}<input name="amount" inputmode="decimal" maxlength="12" placeholder="0,00" required></label>
+<button type="submit" class="button button-line">Обновить ставку</button>
+</form>
+{% endif %}
+</details>
+{% endif %}
+{% if budget.rows %}<details class="fin-entry"><summary>Расшифровка по задачам</summary><ul>
+{% for task, value, issue in budget.rows %}<li>{{ task.title }} · {{ (task.estimate_minutes / 60)|round(1) }} ч · {{ issue if issue else display_minor(value) ~ " " ~ plan.currency }}</li>{% endfor %}
+</ul></details>{% endif %}
+{% endif %}
+</section>

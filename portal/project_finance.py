@@ -23,10 +23,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from portal.client_projects import operator_project, project_key
 from portal.db import Base, session_factory
-from portal.models import utcnow, uuid
+from portal.models import Customer, utcnow, uuid
+from portal.project_budget import ProjectDirectBudget, ProjectLaborRate, budget_context
 from portal.routes import form_page
 from portal.security import secure_request, verify_csrf
-from portal.support_admin import require_operator
+from portal.support_admin import operator_ids, require_operator
 
 router = APIRouter(prefix="/support/projects", tags=["Private project management accounting"])
 CURRENCIES = ("UAH", "USD", "EUR")
@@ -176,16 +177,18 @@ def project_accounting(request: Request, id: str, page: int = 1):
             .where(ProjectFinanceEntry.project_id == project.id, ProjectFinanceEntry.reversal_of_id.in_(row_ids))
         )) if row_ids else set()
         actor_ids = {row.actor_id for row in rows[:50]}
-        from portal.models import Customer
-
         actor_names = dict(db.execute(select(Customer.id, Customer.display_name)
                                       .where(Customer.id.in_(actor_ids))).all()) if actor_ids else {}
+        budget = budget_context(db, project.id, plan.cost_minor, plan.revenue_minor) if plan else None
+        rate_people = db.scalars(select(Customer).where(
+            Customer.id.in_(operator_ids()), Customer.is_active.is_(True),
+        ).order_by(Customer.display_name, Customer.id)).all() if budget else []
         response = form_page(
             request, "project_finance_operator.html", user=actor, project=project,
             plan=plan, actual=actual, records=rows[:50], reversed_ids=reversed_ids, actor_names=actor_names,
             kinds=KINDS, currencies=CURRENCIES, editable=project.status not in CLOSED,
             display_minor=display_minor, date_today=_today().isoformat(), request_id=uuid(),
-            page=page, has_next=len(rows) > 50,
+            page=page, has_next=len(rows) > 50, budget=budget, rate_people=rate_people,
         )
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Robots-Tag"] = "noindex"
@@ -220,6 +223,57 @@ def save_project_plan(
         plan.updated_at = utcnow()
         db.commit()
         return _redirect(project.id)
+
+
+@router.post("/{id}/finance/budget/direct")
+def update_direct_budget(request: Request, id: str, csrf_token: str = Form(""), amount: str = Form("")):
+    secure_request(request)
+    verify_csrf(request, csrf_token)
+    with session_factory()() as db:
+        actor = require_operator(request, db)
+        project = _lock_project(db, id)
+        _require_plan(db, project.id)
+        if project.status in CLOSED:
+            raise HTTPException(409, "Проект закрыт")
+        value = _amount(amount, allow_zero=True)
+        item = db.get(ProjectDirectBudget, project.id)
+        if item is None:
+            item = ProjectDirectBudget(project_id=project.id)
+            db.add(item)
+        item.direct_minor = value
+        item.updated_by_id = actor.id
+        item.updated_at = utcnow()
+        db.commit()
+        return RedirectResponse(f"/support/projects/{project.id}/finance#labor-budget", status_code=303)
+
+
+@router.post("/{id}/finance/budget/rate")
+def update_budget_rate(
+    request: Request, id: str, csrf_token: str = Form(""),
+    person_id: str = Form("", max_length=36), amount: str = Form(""),
+):
+    secure_request(request)
+    verify_csrf(request, csrf_token)
+    with session_factory()() as db:
+        actor = require_operator(request, db)
+        project = _lock_project(db, id)
+        _require_plan(db, project.id)
+        if project.status in CLOSED:
+            raise HTTPException(409, "Проект закрыт")
+        person = project_key(person_id)
+        member = db.get(Customer, person)
+        if person.lower() not in operator_ids() or member is None or not member.is_active:
+            raise HTTPException(422, "Выберите действующего оператора")
+        value = _amount(amount, allow_zero=True)
+        item = db.get(ProjectLaborRate, (project.id, person))
+        if item is None:
+            item = ProjectLaborRate(project_id=project.id, actor_id=person)
+            db.add(item)
+        item.hourly_minor = value
+        item.updated_by_id = actor.id
+        item.updated_at = utcnow()
+        db.commit()
+        return RedirectResponse(f"/support/projects/{project.id}/finance#labor-budget", status_code=303)
 
 
 @router.post("/{id}/finance/entries")

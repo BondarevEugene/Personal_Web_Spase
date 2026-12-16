@@ -26,6 +26,7 @@ from portal.models import (
     Customer,
     utcnow,
 )
+from portal.project_budget import snapshot_logged_work
 from portal.project_calendar import WorkingCalendar, parse_exceptions
 from portal.project_progress import milestone_progress
 from portal.project_schedule import dependency_order, forecast_context, schedule_inputs
@@ -604,6 +605,7 @@ def update_task_schedule(
     duration_days: str = Form("", max_length=4), remaining_days: str = Form("", max_length=4),
     predecessor: Annotated[list[str] | None, Form()] = None,
     assignee_id: str | None = Form(None, max_length=36),
+    estimate_minutes: int | None = Form(None, ge=0, le=600000),
 ):
     secure_request(request)
     verify_csrf(request, csrf_token)
@@ -637,6 +639,8 @@ def update_task_schedule(
                 task.assignee_id = assignee
             else:
                 task.assignee_id = None
+        if estimate_minutes is not None:
+            task.estimate_minutes = estimate_minutes
         before = set(predecessor or ())
         if before - by_id.keys():
             raise HTTPException(422, "Предшественник должен принадлежать этому проекту")
@@ -736,8 +740,9 @@ def log_work_time(request: Request, id: str, task_id: str,
         task = db.get(ClientProjectTask, project_key(task_id))
         if task is None or task.project_id != project.id:
             raise HTTPException(404, "Задача не найдена")
-        db.add(ClientProjectTimeEntry(task_id=task.id, actor_id=actor.id,
-                                      minutes=minutes, note=note))
+        entry = ClientProjectTimeEntry(task_id=task.id, actor_id=actor.id, minutes=minutes, note=note)
+        db.add(entry)
+        snapshot_logged_work(db, project.id, entry)
         project.updated_at = utcnow()
         activity(db, project.id, actor.id, "worklog",
                  f"Учтено {minutes} мин: {task.title}")

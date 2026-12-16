@@ -66,6 +66,8 @@
 {% for person in schedule_assignees %}<option value="{{ person.id }}"{% if person.id == task.assignee_id %} selected{% endif %}>{{ person.display_name or person.username }}</option>{% endfor %}
 {% if task.assignee_id and task.assignee_id not in schedule_assignees|map(attribute="id")|list %}<option value="{{ task.assignee_id }}" selected disabled>Ранее назначенный оператор недоступен</option>{% endif %}
 </select></label>
+<label>Трудоёмкость этой задачи, минут <input name="estimate_minutes" type="number" min="0" max="600000" value="{{ task.estimate_minutes }}"></label>
+<p>Не включайте трудоёмкость подзадач повторно. Ноль означает, что оценка ещё не задана.</p>
 <label>Длительность, рабочих дней <input name="duration_days" type="number" min="1" max="3650" value="{{ datum.duration_days if datum and datum.duration_days else '' }}"></label>
 <label>Осталось, рабочих дней (для задач в работе) <input name="remaining_days" type="number" min="1" max="3650" value="{{ datum.remaining_days if datum and datum.remaining_days else '' }}"></label>
 {% if work_tasks|length > 1 %}
