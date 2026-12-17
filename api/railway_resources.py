@@ -8,16 +8,23 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 
 from automation.deployment import DeploymentSpec, build_plan
 from automation.railway_inspection import RailwayInspectError, inspect_binding
 from automation.railway_oauth import OAuthConfigurationError, decrypt
+from portal.bot_lab_diagnostics import HISTORY_LIMIT, check_info, classify
 from portal.db import session_factory
-from portal.models import CloudDeployment, CloudOAuthConnection, CloudRailwayBinding, utcnow
+from portal.models import (
+    CloudDeployment,
+    CloudOAuthConnection,
+    CloudRailwayBinding,
+    CloudRailwayCheck,
+    utcnow,
+)
 from portal.routes import current_customer
 from portal.security import secure_request, verify_csrf
 
@@ -159,17 +166,85 @@ def inspect_saved(plan_id: UUID, request: Request):
                 "reason": "A Railway deployment status is not an application healthcheck"}
 
 
+def _owned_binding_query(customer_id: str, plan_id: UUID):
+    return select(CloudRailwayBinding).where(
+        CloudRailwayBinding.deployment_id == str(plan_id),
+        CloudRailwayBinding.customer_id == customer_id,
+    )
+
+
+def _journal_query(binding_id: str):
+    return (
+        select(CloudRailwayCheck)
+        .where(CloudRailwayCheck.binding_id == binding_id)
+        .order_by(CloudRailwayCheck.checked_at.desc(), CloudRailwayCheck.id.desc())
+    )
+
+
+@router.get("/bindings/{plan_id}/diagnostics")
+def read_diagnostics(plan_id: UUID, request: Request, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    with session_factory()() as db:
+        user = owner(request, db)
+        plan_for(db, user.id, str(plan_id))
+        binding = db.scalar(_owned_binding_query(user.id, plan_id))
+        if binding is None:
+            raise HTTPException(404, "Railway service binding not found")
+        return {
+            "binding_id": binding.id,
+            "checks": [check_info(row) for row in db.scalars(_journal_query(binding.id).limit(HISTORY_LIMIT))],
+        }
+
+
+@router.post("/bindings/{plan_id}/diagnostics")
+def run_diagnostics(plan_id: UUID, request: Request, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    with session_factory()() as db:
+        user = owner(request, db)
+        csrf(request)
+        plan_for(db, user.id, str(plan_id))
+        binding = db.scalar(_owned_binding_query(user.id, plan_id))
+        if binding is None:
+            raise HTTPException(404, "Railway service binding not found")
+        customer_id, binding_id = user.id, binding.id
+        target = binding.project_id, binding.service_id, binding.environment_id
+        token = authorized_connection(db, customer_id)
+    # Never hold a DB connection or row lock during a provider request.
+    checked_at = utcnow()
+    try:
+        provider = inspect_binding(token, *target)
+    except RailwayInspectError:
+        provider = None
+    code = classify(provider) if provider is not None else "provider_unavailable"
+    with session_factory()() as db:
+        query = _owned_binding_query(customer_id, plan_id).with_for_update()
+        binding = db.scalar(query)
+        if binding is None or binding.id != binding_id:
+            raise HTTPException(409, "Railway binding changed; check again")
+        entry = CloudRailwayCheck(binding_id=binding.id, checked_at=checked_at, code=code)
+        db.add(entry)
+        if provider is not None and (binding.last_checked_at is None or checked_at >= binding.last_checked_at):
+            deployment = provider.get("deployment")
+            binding.last_provider_status = deployment["status"] if deployment else "NO_DEPLOYMENT"
+            binding.last_checked_at = checked_at
+            binding.updated_at = checked_at
+        db.flush()
+        stale_ids = _journal_query(binding.id).with_only_columns(CloudRailwayCheck.id).offset(HISTORY_LIMIT)
+        db.execute(delete(CloudRailwayCheck).where(CloudRailwayCheck.id.in_(stale_ids)))
+        result = {"binding": binding_info(binding), "provider": provider, "check": check_info(entry)}
+        db.commit()
+    return result
+
+
 @router.delete("/bindings/{plan_id}", status_code=204)
 def disconnect_binding(plan_id: UUID, request: Request):
     with session_factory()() as db:
         user = owner(request, db)
         csrf(request)
         plan_for(db, user.id, str(plan_id))
-        row = db.scalar(select(CloudRailwayBinding).where(
-            CloudRailwayBinding.deployment_id == str(plan_id),
-            CloudRailwayBinding.customer_id == user.id))
+        row = db.scalar(_owned_binding_query(user.id, plan_id).with_for_update())
         if row:
+            db.execute(delete(CloudRailwayCheck).where(CloudRailwayCheck.binding_id == row.id))
             db.delete(row)
             db.commit()
-    from fastapi import Response
     return Response(status_code=204)

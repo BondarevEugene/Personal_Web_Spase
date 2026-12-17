@@ -51,7 +51,10 @@ def test_phone_operator_checks_bound_service_without_mutating_railway(db_ready, 
             req = route.request
             # Serve real app HTML, JS, CSS and API responses over an isolated fake host.
             path = req.url.removeprefix("http://testserver")
-            res = c.request(req.method, path, follow_redirects=False)
+            res = c.request(
+                req.method, path, follow_redirects=False,
+                headers={k: v for k, v in req.headers.items() if k == "x-omni-csrf"},
+            )
             headers = {k: v for k, v in res.headers.items() if k not in {
                 "content-length", "content-encoding", "set-cookie",
             }}
@@ -70,6 +73,11 @@ def test_phone_operator_checks_bound_service_without_mutating_railway(db_ready, 
         playwright.expect(report).to_contain_text("Ответ самого бота не проверялся")
         check.click()
         playwright.expect(report).to_contain_text("Показан сохранённый статус")
+        journal = page.locator("#lab-diagnostic-journal")
+        playwright.expect(journal).to_contain_text("Railway не ответил")
+        playwright.expect(journal).to_contain_text("Деплой успешен")
+        journal.get_by_role("button", name="Только сбои").click()
+        playwright.expect(journal).not_to_contain_text("Деплой успешен")
         assert len(inspections) == 3
         assert not errors
         for width in (320, 390, 1440):

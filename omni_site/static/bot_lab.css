@@ -175,3 +175,19 @@
  .lab-ops-dock a{padding:9px 10px;min-height:54px}
  .lab-resource-workbench .lab-actions .lab-button{min-height:44px}
 }
+
+.lab-diagnostic-journal{margin-top:16px;border-top:1px solid #3e4e62;padding-top:13px}
+.lab-diagnostic-journal[hidden]{display:none}
+.lab-diagnostic-journal h4{margin:0 0 4px;color:#f5f4ff;font-size:15px}
+.lab-diagnostic-journal>p{margin:0 0 9px}
+.lab-diagnostic-filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.lab-diagnostic-filters button{min-height:44px}
+.lab-diagnostic-filters [aria-pressed="true"]{background:#38285f;border-color:#b287ff;color:#fff}
+.lab-journal-list{max-height:450px;overflow:auto;overscroll-behavior:contain}
+.lab-journal-entries{margin:0;padding:0;list-style:none;display:grid;gap:7px}
+.lab-journal-entry{padding:9px 11px;border-radius:9px;background:#182735;border-inline-start:3px solid #69ddc5}
+.lab-journal-entry[data-incident="true"]{border-color:#ff83a4;background:#332339}
+.lab-journal-line{display:flex;flex-wrap:wrap;gap:2px 12px;justify-content:space-between}
+.lab-journal-line strong{font-size:13px;color:#f5f5ff}
+.lab-journal-line time{font-size:11px;color:#bfcede;font-variant-numeric:tabular-nums}
+.lab-journal-entry p{margin:3px 0 0}

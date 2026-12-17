@@ -3,8 +3,8 @@
 <title>Bot Lab · OmniFactory Managed Cloud</title><meta name="theme-color" content="#081828">
 <link rel="stylesheet" href="/studio-assets/site.css?v=3">
 <link rel="stylesheet" href="/studio-assets/legacy_refresh.css?v=1">
-<link rel="stylesheet" href="/studio-assets/bot_lab.css?v=8">
-<script defer src="/studio-assets/bot_lab.js?v=7"></script>
+<link rel="stylesheet" href="/studio-assets/bot_lab.css?v=9">
+<script defer src="/studio-assets/bot_lab.js?v=8"></script>
 <script defer src="/studio-assets/bot_lab_release.js?v=1"></script>
 <script defer src="/studio-assets/bot_lab_runtime.js?v=1"></script><link rel="stylesheet" href="/studio-assets/unified_shell.css?v=1">
 </head>
@@ -110,6 +110,15 @@
     <h3>Инфраструктура проекта · Railway BYOC</h3>
     <div id="lab-resource-report" class="lab-resource-report" aria-live="polite"></div>
     <div class="lab-actions"><button id="lab-resources-inspect" type="button" class="lab-button primary" disabled>Проверить статус в Railway</button></div>
+    <section id="lab-diagnostic-journal" class="lab-diagnostic-journal" hidden aria-labelledby="lab-diagnostic-heading">
+      <h4 id="lab-diagnostic-heading">Журнал проверок</h4>
+      <p class="lab-muted">Последние 30 ручных проверок этого сервиса. Это не журнал сообщений бота и не круглосуточный мониторинг.</p>
+      <div class="lab-diagnostic-filters" role="group" aria-label="Фильтр журнала">
+        <button id="lab-journal-all" type="button" class="lab-small" aria-pressed="true">Все</button>
+        <button id="lab-journal-errors" type="button" class="lab-small" aria-pressed="false">Только сбои</button>
+      </div>
+      <div id="lab-journal-list" class="lab-journal-list" aria-live="polite"></div>
+    </section>
     <details class="lab-binding-settings"><summary>Привязка сервиса</summary>
     <p class="lab-muted">Выбери существующий сервис из своего аккаунта Railway. Привязка не меняет сам сервис.</p>
     <div class="lab-resource-fields">
