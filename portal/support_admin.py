@@ -25,6 +25,7 @@ from portal.models import (
 from portal.routes import _SUPPORT_STATUS, current_customer, form_page
 from portal.security import secure_request, verify_csrf
 from portal.support_attention import support_reply_queue
+from portal.telegram_service_models import TelegramCase
 
 router = APIRouter(prefix="/support/desk", tags=["OmniFactory Operator Desk"])
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
@@ -99,6 +100,7 @@ def operator_detail(request: Request, ticket_id: str):
         if ticket is None:
             raise HTTPException(404, detail="Ticket not found")
         org = db.get(Organization, ticket.org_id)
+        telegram_case_id = db.scalar(select(TelegramCase.id).where(TelegramCase.ticket_id == ticket.id))
         messages = db.scalars(select(SupportMessage)
                               .where(SupportMessage.ticket_id == ticket.id)
                               .order_by(SupportMessage.created_at.asc()).limit(200)).all()
@@ -107,7 +109,7 @@ def operator_detail(request: Request, ticket_id: str):
                             .order_by(SupportEvent.created_at.asc()).limit(200)).all()
         operators = db.scalars(select(Customer).where(Customer.id.in_(operator_ids()))).all()
         return form_page(request, "support_operator_detail.html",
-                         operator=operator, ticket=ticket, org=org,
+                         operator=operator, ticket=ticket, org=org, telegram_case_id=telegram_case_id,
                          statuses=_SUPPORT_STATUS,
                          allowed=sorted(ALLOWED_TRANSITIONS.get(ticket.status, set())),
                          messages=messages, events=events, operators=operators)

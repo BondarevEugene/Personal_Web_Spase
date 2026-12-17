@@ -1,0 +1,39 @@
+{% extends "operator_console.html" %}
+{% block section_key %}support{% endblock %}
+{% block title %}Обращение Telegram · OmniFactory{% endblock %}
+{% block content %}
+<div class="ops-service">
+<header class="operator-head"><h1>Заявка №{{ case.id[:8]|upper }}</h1><a href="/ops/telegram-support">← Обращения Telegram</a></header>
+<div class="ops-service-grid">
+<section class="ops-module"><h2>{{ titles[case.kind] }}</h2>
+<p>{{ org.name if org else 'Новый контакт' }}</p>
+<dl><dt>Телефон</dt><dd>{{ case.phone }}</dd><dt>Email</dt><dd>{{ case.email }}</dd></dl>
+<p class="account-message-body">{{ ticket.description if ticket else (lead.message if lead else '') }}</p>
+<p>Цель ответа: {{ deadline.strftime('%d.%m.%Y %H:%M') }} UTC ·
+{% if case.first_reply_at %}Ответ отправлен{% elif now > deadline %}Срок вышел{% else %}Ожидает ответа{% endif %}</p>
+{% if ticket %}<a href="/support/desk/{{ticket.id}}">Открыть карточку поддержки ↗</a>
+{% elif lead %}<a href="/support/growth?view=table&amp;lead={{lead.id}}#lead-{{lead.id}}">Открыть очередь заявок ↗</a>{% endif %}
+</section>
+<section class="ops-module" aria-label="Схема процесса">
+<h2>Маршрут заявки</h2>
+<ol class="tg-flow">
+<li>Telegram → {{ 'ID подтверждён · организация' if ticket else 'ID не привязан · новый контакт' }}</li>
+<li>{{ 'Поддержка' if ticket else 'Growth CRM' }} → <strong aria-current="step">{{ statuses.get(ticket.status,ticket.status) if ticket else (lead_statuses.get(lead.status,lead.status) if lead else 'Нет карточки') }}</strong></li>
+{% if ticket and edges.get(ticket.status) %}<li>Следующие ветки: {% for step in edges[ticket.status]|sort %}<span>{{ statuses[step] }}</span>{% if not loop.last %} / {% endif %}{% endfor %}</li>{% elif lead_actions %}<li>Ветки обработки: {% for step in lead_actions if step != lead.status %}{{ lead_statuses[step] }}{% if not loop.last %} / {% endif %}{% endfor %}</li>{% endif %}
+<li>Ответ оператора → Telegram → Дополнение к той же заявке</li>
+</ol></section>
+</div>
+<section class="ops-module ops-history"><h2>Переписка в Telegram</h2>
+{% set delivery = {'sent':'Отправлено в Telegram','received':'Клиент','failed':'Telegram отклонил сообщение','unknown':'Доставка не подтверждена','sending':'Доставка не подтверждена'} %}
+<div class="account-thread">{% for item in messages %}<article class="ops-thread-message">
+<small>{{ delivery[item.status] }} · {{ item.created_at.strftime('%d.%m.%Y %H:%M') }} UTC</small><p class="account-message-body">{{ item.body }}</p>
+</article>{% else %}<p>Ответов пока нет.</p>{% endfor %}</div>
+{% if can_send %}
+<form method="post" action="/ops/telegram-support/{{ case.id }}/reply">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="nonce" value="{{ nonce }}">
+<label>Сообщение клиенту<textarea name="body" rows="4" maxlength="3000" required></textarea></label>
+<button class="button button-primary account-submit">Отправить в Telegram ↗</button>
+</form>
+{% else %}<p>Отправка из этой карточки сейчас недоступна.</p>{% endif %}
+</section></div>
+{% endblock %}

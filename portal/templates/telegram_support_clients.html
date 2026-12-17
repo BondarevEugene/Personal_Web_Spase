@@ -1,0 +1,24 @@
+{% extends "operator_console.html" %}
+{% block section_key %}support{% endblock %}
+{% block title %}Клиенты Telegram · OmniFactory{% endblock %}
+{% block content %}
+<div class="ops-service">
+<header class="operator-head"><h1>Клиенты Telegram</h1><a href="/ops/telegram-support">← Обращения</a></header>
+<section class="ops-module">
+<form method="get"><label>Точный логин клиента на сайте<input name="username" maxlength="32" value="{{ username }}" required></label><button class="button button-line">Найти</button></form>
+{% if match %}
+{% set client, org = match %}
+<h2>{{ client.display_name }} · {{ org.name }}</h2>
+{% if client.is_active %}
+<p>Проверьте Telegram ID через известный контакт клиента. Не привязывайте ID по одному совпадению имени.</p>
+<form method="post">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="customer_id" value="{{ client.id }}">
+<label>Telegram ID <input name="telegram_id" inputmode="numeric" maxlength="16" value="{{ client.telegram_id or '' }}"></label>
+<p>Пустое поле отключает привязку.</p>
+<button class="button button-primary">Сохранить привязку</button>
+</form>
+{% else %}<p>Аккаунт отключён.</p>{% endif %}
+{% elif username %}<p>Клиент с таким логином не найден.</p>{% endif %}
+</section></div>
+{% endblock %}

@@ -157,3 +157,9 @@ body.ops {
   .ops .ops-nav a { flex-direction: column; gap: 2px; padding: 3px 1px; font-size: 10.5px; line-height: 1.14; text-align: center }
   .ops .ops-nav .ops-icon { width: 16px; height: 16px }
 }
+
+/* Telegram cases: responsive process lane without horizontal scroll. */
+.ops .tg-flow{display:grid;gap:.6rem;list-style:none;padding:0;margin:0}
+.ops .tg-flow>li{position:relative;padding:.65rem .85rem;background:rgba(125,143,168,.09);border-radius:.7rem;border-inline-start:2px solid #77859a;overflow-wrap:anywhere}
+.ops .tg-flow>li:has([aria-current=step]){border-inline-start-color:#bfccff;background:rgba(138,159,232,.16)}
+.ops .tg-flow>li+li:before{content:"↓";position:absolute;inset-inline-start:.25rem;top:-.8rem;font-size:.8rem;line-height:1;color:#a8b7cc}

@@ -1,0 +1,19 @@
+{% extends "operator_console.html" %}
+{% block section_key %}support{% endblock %}
+{% block title %}Обращения Telegram · OmniFactory{% endblock %}
+{% block content %}
+<div class="ops-service">
+<header class="operator-head"><h1>Обращения Telegram</h1><a href="/support/desk">← Поддержка</a></header>
+<section class="ops-module"><a class="button button-line" href="/ops/telegram-support/clients">Привязать Telegram к клиенту</a></section>
+<section class="ops-module"><h2>Входящие</h2>
+{% if rows %}<div class="ops-service-list">
+{% for case,ticket,lead,org in rows %}
+<a class="ops-service-item" href="/ops/telegram-support/{{ case.id }}">
+<span class="ops-service-title">{{ titles[case.kind] }} · №{{ case.id[:8]|upper }}</span>
+<span class="ops-service-meta">{{ org.name if org else 'Новый контакт' }} · {{ statuses.get(ticket.status,ticket.status) if ticket else (lead_statuses.get(lead.status,lead.status) if lead else 'Без карточки') }} · {{ 'Есть ответ' if case.first_reply_at else 'Нет ответа' }}</span>
+<span class="ops-service-arrow" aria-hidden="true">↗</span>
+</a>
+{% endfor %}</div>{% else %}<p>Заявок Telegram пока нет.</p>{% endif %}
+<nav aria-label="Страницы">{% if page > 1 %}<a href="?page={{page-1}}">← Назад</a>{% endif %}{% if more %} <a href="?page={{page+1}}">Дальше →</a>{% endif %}</nav>
+</section></div>
+{% endblock %}
