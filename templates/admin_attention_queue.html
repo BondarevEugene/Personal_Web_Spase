@@ -1,0 +1,40 @@
+{% extends "operator_console.html" %}
+{% block section_key %}overview{% endblock %}
+{% block title %}Требует внимания · OmniFactory{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/attention-queue.css?v=1">{% endblock %}
+{% block content %}
+<div class="ops-service">
+  <header class="operator-head"><h1>Требует внимания</h1><a href="/admin">← Обзор</a></header>
+  <section class="ops-module">
+    <nav class="attention-filters" aria-label="Фильтр по типу">
+      {% for key, label in areas.items() %}
+      <a class="button button-line" href="/admin/attention?area={{ key }}"{% if key == area %} aria-current="page"{% endif %}>{{ label }}{% if key in totals %} · {{ totals[key] }}{% endif %}</a>
+      {% endfor %}
+    </nav>
+  </section>
+  {% if rows %}
+  <section class="ops-module" aria-label="Задачи оператора">
+    <div class="ops-service-list">
+      {% for row in rows %}
+      <a class="ops-service-item attention-entry" data-severity="{{ row.severity }}" href="{{ row.href }}" rel="noreferrer">
+        <span class="ops-service-title">{{ row.title }}{% if row.count is not none %} · {{ row.count }}{% endif %}</span>
+        <span class="ops-service-meta attention-summary"><span class="attention-warn attention-tag">{{ "Срочно" if row.severity != "warning" else "Проверить" }}</span> · {{ areas[row.area] }} · {{ row.reason }}</span>
+        <span class="ops-service-meta attention-action">{{ row.action }} ↗</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% if area == "all" and (totals.leads > 25 or totals.support > 25) %}<p>Здесь показаны первые 25 задач каждого типа. Выбери раздел для полного списка.</p>{% endif %}
+    {% if page_number > 1 or more %}
+    <nav aria-label="Страницы">
+      {% if page_number > 1 %}<a href="?area={{ area }}&amp;page={{ page_number - 1 }}">← Назад</a>{% endif %}
+      {% if more %}<a href="?area={{ area }}&amp;page={{ page_number + 1 }}">Дальше →</a>{% endif %}
+    </nav>
+    {% endif %}
+  </section>
+  {% else %}
+  <section class="ops-module"><p>Нет задач по выбранному фильтру.</p></section>
+  {% endif %}
+  {% if area in ("all", "delivery") and delivery_state == "not_checked" %}<p>Сводка Food_Porn не подключена. Это не означает, что сбоев нет.</p>{% endif %}
+  {% if area in ("all", "bots") and not bots_known %}<p>Нет подтверждённых подключений для проверки сигналов.</p>{% endif %}
+</div>
+{% endblock %}
