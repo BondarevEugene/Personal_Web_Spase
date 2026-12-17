@@ -1,9 +1,13 @@
 """Hosted pilot lifecycle through phone-friendly forms and a durable portal DB."""
 import json
 import os
+import socket
+import time
 from pathlib import Path
+from threading import Thread
 
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from test_builder_projects import BASE, csrf, db_ready, register  # noqa: F401
@@ -139,39 +143,39 @@ def test_mobile_pilot_controls(db_ready):  # noqa: F811
     owner = register("pilot_phone", "pilot-phone@builder.test")
     _, root = setup(owner)
     pilot = root + "/pilot"
-    with playwright.sync_playwright() as browser_api:
+    with socket.socket() as listener, playwright.sync_playwright() as browser_api:
         executable = os.getenv("OMNI_TEST_CHROMIUM") or browser_api.chromium.executable_path
         if not Path(executable).exists():
             if os.getenv("OMNI_REQUIRE_WEB_BROWSER"):
                 pytest.fail("Chromium missing")
             pytest.skip("Chromium missing")
-        browser = browser_api.chromium.launch(executable_path=executable)
-        page = browser.new_page(viewport={"width": 320, "height": 720}, is_mobile=True)
-        origin = "https://pilot.example.test"
-
-        def forward(route):
-            target = route.request
-            if not target.url.startswith(origin + "/"):
-                route.abort()
-                return
-            response = owner.request(
-                target.method, target.url.removeprefix(origin), content=target.post_data_buffer,
-                headers={k: v for k, v in target.headers.items() if k == "content-type"},
-                follow_redirects=False,
-            )
-            route.fulfill(status=response.status_code, headers=dict(response.headers), body=response.content)
-
-        page.route("**/*", forward)
-        page.goto(origin + pilot)
-        page.get_by_label("На каком завершении можно сохранить заявку?").select_option("done")
-        page.get_by_role("button", name="Опубликовать v1").click()
-        page.get_by_role("button", name="Начать тестовый диалог").click()
-        page.get_by_role("button", name="Оставить заявку").click()
-        page.get_by_role("textbox", name="Ваш ответ").fill("Демо " + "д" * 140)
-        page.get_by_role("button", name="Ответить").click()
-        playwright.expect(page.get_by_role("button", name="Сохранить тестовую заявку")).to_be_visible()
-        assert page.evaluate("document.documentElement.scrollWidth") <= 320
-        page.get_by_role("button", name="Сохранить тестовую заявку").click()
-        playwright.expect(page.get_by_role("status")).to_contain_text("Тестовая заявка сохранена")
-        assert page.evaluate("document.documentElement.scrollWidth") <= 320
-        browser.close()
+        listener.bind(("127.0.0.1", 0))
+        origin = f"http://127.0.0.1:{listener.getsockname()[1]}"
+        server = uvicorn.Server(uvicorn.Config(app, lifespan="off", log_level="warning"))
+        thread = Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + 5
+            while not server.started and thread.is_alive() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert server.started
+            browser = browser_api.chromium.launch(executable_path=executable)
+            page = browser.new_page(viewport={"width": 320, "height": 720}, is_mobile=True)
+            page.context.add_cookies([{"name": name, "value": value, "url": origin}
+                                      for name, value in owner.cookies.items()])
+            page.goto(origin + pilot)
+            page.get_by_label("На каком завершении можно сохранить заявку?").select_option("done")
+            page.get_by_role("button", name="Опубликовать v1").click()
+            page.get_by_role("button", name="Начать тестовый диалог").click()
+            page.get_by_role("button", name="Оставить заявку").click()
+            page.get_by_role("textbox", name="Ваш ответ").fill("Демо " + "д" * 140)
+            page.get_by_role("button", name="Ответить").click()
+            playwright.expect(page.get_by_role("button", name="Сохранить тестовую заявку")).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth") <= 320
+            page.get_by_role("button", name="Сохранить тестовую заявку").click()
+            playwright.expect(page.get_by_role("status")).to_contain_text("Тестовая заявка сохранена")
+            assert page.evaluate("document.documentElement.scrollWidth") <= 320
+            browser.close()
+        finally:
+            server.should_exit = True
+            thread.join(timeout=5)
