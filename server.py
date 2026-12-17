@@ -66,6 +66,7 @@ from portal.billing_routes import router as customer_billing_router
 from portal.finance_center import router as customer_finance_router
 from portal.accounting_admin import router as accounting_router
 from portal.support_admin import router as support_admin_router
+from portal.fleet_direct import router as direct_fleet_router
 from portal.telegram_service import router as studio_support_router
 from portal.growth_admin import router as growth_admin_router
 from portal.public_content_admin import router as public_content_router
@@ -146,6 +147,7 @@ app.include_router(cloud_releases_router)
 app.include_router(telegram_runtime_router)
 app.include_router(graph_operations_router)
 app.include_router(railway_fleet_router)
+app.include_router(direct_fleet_router)
 app.include_router(customer_portal_router)
 app.include_router(workspace_center_router)
 app.include_router(project_archive_router)
