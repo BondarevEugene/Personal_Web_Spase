@@ -19,6 +19,7 @@
 {% else %}<div class="account-empty">Для этого состояния нет доступных переходов.</div>{% endif %}
 </section>
 <section class="ops-module"><h2>Обсуждение</h2>
+{% if telegram_case_id %}<p><a href="/ops/telegram-support/{{ telegram_case_id }}">Переписка и ответ в Telegram ↗</a></p>{% endif %}
 {% if messages %}<div class="account-thread">{% for m in messages %}<article class="ops-thread-message"><small>{{ m.created_at.strftime("%d.%m.%Y %H:%M") }}</small><p class="account-message-body">{{ m.body }}</p></article>{% endfor %}</div>
 {% else %}<div class="account-empty">Сообщений пока нет.</div>{% endif %}
 <form action="/support/desk/{{ ticket.id }}/reply" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">

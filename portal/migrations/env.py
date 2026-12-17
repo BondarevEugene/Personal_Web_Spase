@@ -7,6 +7,7 @@ import portal.models  # noqa: F401
 import portal.project_finance  # noqa: F401
 import portal.project_github  # noqa: F401
 import portal.project_team  # noqa: F401
+import portal.telegram_service_models  # noqa: F401
 
 target_metadata = Base.metadata
 
