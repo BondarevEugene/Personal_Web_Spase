@@ -122,3 +122,38 @@
 .attention-card.is-empty .attention-link { min-height: 34px; align-self: center }
 .attention-card.is-empty .ops-empty { align-self: center }
 .attention-link .ops-icon, .operator-link .ops-icon, .operator-primary .ops-icon { width: 14px; height: 14px }
+
+/* Graphite operator shell, aligned with the public OmniFactory palette. */
+body.ops {
+  --canvas: #0a0b0d;
+  --surface: #141619;
+  --raised: #1a1e24;
+  --stroke: #3e444c;
+  --ink: #edf0f3;
+  --muted: #b6bdc5;
+  --accent: #cbd3db;
+  --action: #cfdae9;
+  --action-ink: #12161c;
+  background: radial-gradient(ellipse at 78% 0, #191c21 0, transparent 42rem), var(--canvas);
+}
+.ops .ops-chrome, .ops .ops-footer { background: var(--canvas) }
+.ops .ops-brand strong { letter-spacing: .13em; text-transform: uppercase }
+.ops .ops-mark { border: 1px solid #526275; border-radius: 50%; background: #aab9cb1a; color: var(--accent) }
+.ops .ops-nav a { border-radius: 999px }
+.ops .ops-nav [aria-current] { background: #20252c; color: var(--ink); border-color: #586473 }
+.ops .ops-module { border-radius: 20px; padding: clamp(12px, 1.6vw, 20px) }
+.ops .operator-head { gap: 10px; margin-bottom: 12px }
+.ops .operator-head h1 { font-size: clamp(24px, 3.3vw, 34px); font-weight: 620; letter-spacing: -.045em }
+.ops .operator-primary { border-radius: 999px; background: var(--action); color: var(--action-ink); padding-inline: 14px }
+.ops .operator-primary:hover { background: #e5edf8 }
+.ops .attention-card, .ops .operator-metrics .tile, .ops .operator-link { border-color: var(--stroke); border-radius: 12px }
+.ops .attention-count { background: #303641 }
+.ops .ops-service :is(.tile, .ops-service-item, .ops-thread-message) { border-radius: 12px }
+.ops :is(a,button,summary,input,select,textarea):focus-visible { outline-offset: 3px }
+@media (max-width: 959px) {
+  .ops .ops-nav { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr) }
+}
+@media (max-width: 520px) {
+  .ops .ops-nav a { flex-direction: column; gap: 2px; padding: 3px 1px; font-size: 10.5px; line-height: 1.14; text-align: center }
+  .ops .ops-nav .ops-icon { width: 16px; height: 16px }
+}

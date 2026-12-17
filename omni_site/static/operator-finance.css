@@ -1,0 +1,27 @@
+/* Private bot-finance tables in the operator console's graphite palette. */
+.ops .finance-kicker { color:var(--accent); font-size:.7rem; letter-spacing:.14em; text-transform:uppercase; margin:0 0 5px }
+.ops .finance-intro { color:var(--muted); margin:0 0 1rem }
+.ops .finance-filters { display:grid; grid-template-columns:2fr minmax(5.5rem,.7fr) 1.4fr auto; gap:10px; align-items:end }
+.ops .finance-filters label { display:grid; gap:5px; min-width:0; color:var(--muted); font-size:.82rem }
+.ops .finance-filters input,.ops .finance-filters select {
+  width:100%; min-width:0; min-height:44px; box-sizing:border-box; border:1px solid var(--stroke);
+  border-radius:.6rem; color:var(--ink); background:var(--canvas); font:inherit; padding:0 8px;
+}
+.ops .finance-filters button { min-height:44px; border:0; cursor:pointer; justify-content:center }
+.ops .finance-source-head { display:flex; align-items:baseline; flex-wrap:wrap; justify-content:space-between; gap:6px 14px }
+.ops .finance-source-head span,.ops .finance-note { color:var(--muted); font-size:.8rem; overflow-wrap:anywhere }
+.ops .finance-jumps { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 14px }
+.ops .finance-jumps a { border:1px solid var(--stroke); border-radius:999px; padding:5px 9px; font-size:.75rem; line-height:1.4 }
+.ops .finance-table-card { border:1px solid var(--stroke); border-radius:14px; padding:10px; margin:0 0 10px; scroll-margin-top:130px }
+.ops .finance-table-card h3 { margin:0 0 6px; overflow-wrap:anywhere; font-size:1rem }
+.ops .finance-table-scroll { max-width:100%; overflow-x:auto; border-radius:8px }
+.ops .finance-table-scroll:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+.ops .finance-table-scroll table { width:100%; border-collapse:collapse; font-size:.82rem; font-variant-numeric:tabular-nums }
+.ops .finance-table-scroll :is(th,td) { padding:7px 9px; text-align:left; border-bottom:1px solid var(--stroke); overflow-wrap:anywhere; min-width:6.5rem }
+.ops .finance-table-scroll thead { background:var(--raised) }
+.ops .finance-table-scroll tbody th { font-weight:570 }
+.ops .finance-source { min-width:0 }
+@media(max-width:660px) {
+  .ops .finance-filters { grid-template-columns:minmax(5.2rem, .8fr) minmax(0,1.2fr) }
+  .ops .finance-filters label:first-child,.ops .finance-filters button { grid-column:1/-1 }
+}

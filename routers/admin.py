@@ -1,10 +1,17 @@
 """Operator-only administration entry point and legacy aliases."""
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from core.templates import render
+from portal.bot_finance import (
+    PERIOD_OPTIONS,
+    finance_operator_ids,
+    period_from_form,
+    read_reports,
+    source_configuration,
+)
 from portal.db import session_factory
 from portal.fleet_gateway import configuration as fleet_configuration
 from portal.fleet_gateway import fleet_observations
@@ -41,7 +48,8 @@ BOT_SIGNALS = {
 def admin_center(request: Request, check_bots: bool = False):
     today = _queue_today()
     with session_factory()() as db:
-        require_operator(request, db)
+        operator = require_operator(request, db)
+        finance_enabled = operator.id.lower() in finance_operator_ids()
         metrics = {
             "Organizations": db.scalar(select(func.count()).select_from(Organization)),
             "Growth leads": db.scalar(select(func.count()).select_from(GrowthLead)),
@@ -77,10 +85,41 @@ def admin_center(request: Request, check_bots: bool = False):
         request, "admin_center.html", metrics=metrics, due_rows=due_rows, due_count=due_count,
         support_rows=support_rows, waiting_count=waiting_count, fleet_count=fleet_count, fleet_error=fleet_error,
         ending_count=ending_count, ending_rows=ending_rows, priorities=PRIORITIES, today=today,
-        signals=signals, signal_error=bool(signal_error), signals_checked=check_bots, signal_labels=BOT_SIGNALS,
+        finance_enabled=finance_enabled, signals=signals, signal_error=bool(signal_error), signals_checked=check_bots, signal_labels=BOT_SIGNALS,
     )
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Robots-Tag"] = "noindex"
+    return response
+
+
+@router.get("/finance", response_class=HTMLResponse)
+def bot_finance(
+    request: Request, bucket: str = Query("", max_length=18),
+    year: int | None = Query(None, ge=2000, le=2100), bot: str = Query("", max_length=64),
+):
+    with session_factory()() as db:
+        operator = require_operator(request, db)
+        if operator.id.lower() not in finance_operator_ids():
+            raise HTTPException(403, "Finance access required")
+    try:
+        period = period_from_form(bucket, year)
+    except ValueError:
+        raise HTTPException(422, "Выберите допустимый период") from None
+    configuration_error = False
+    try:
+        sources = source_configuration()
+    except ValueError:
+        configuration_error, sources = True, ()
+    selected = tuple(source for source in sources if not bot or source.bot_key == bot)
+    if bot and not selected and not configuration_error:
+        raise HTTPException(404, "Бот не подключён")
+    results = read_reports(selected, period)
+    response = render(
+        request, "admin_finance.html", finance_enabled=True, period=period, period_options=PERIOD_OPTIONS,
+        selected_period=f"{period.kind}-{period.index}", sources=sources, selected_bot=bot,
+        results=results, configuration_error=configuration_error,
+    )
+    response.headers.update({"Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Vary": "Cookie"})
     return response
 
 
@@ -89,7 +128,8 @@ def bot_fleet(request: Request, page: int = 1, q: str = ""):
     page = max(1, min(page, 100000))
     q = q.strip()[:100]
     with session_factory()() as db:
-        require_operator(request, db)
+        operator = require_operator(request, db)
+        finance_enabled = operator.id.lower() in finance_operator_ids()
         projects = db.execute(
             select(BuilderProject.id, BuilderProject.name, BuilderProject.customer_id, FleetSwarm.name.label("swarm_name"))
             .outerjoin(FleetMembership, FleetMembership.project_id == BuilderProject.id)
@@ -118,6 +158,7 @@ def bot_fleet(request: Request, page: int = 1, q: str = ""):
     response = render(
         request, "admin_fleet.html", projects=projects[:50], services=services, metrics=metrics,
         page_number=page, q=q, has_next=len(projects) > 50, bots=bots, fleet_message=fleet_message,
+        finance_enabled=finance_enabled,
     )
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Robots-Tag"] = "noindex"
