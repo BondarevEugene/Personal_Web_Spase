@@ -1,0 +1,15 @@
+.gp-main{max-width:50rem;overflow-wrap:anywhere}
+.gp-main .gp-panel{padding:clamp(.85rem,3vw,1.5rem);margin-block:1rem;background:#161b28}
+.gp-panel form{display:grid;gap:.55rem;margin:.75rem 0}
+.gp-panel label{display:grid;gap:.4rem;min-width:0}
+.gp-panel :is(button,input,select){font:inherit;min-height:44px;max-width:100%;min-width:0}
+.gp-panel :is(input,select){width:100%;padding:.6rem;border:1px solid #515a72;border-radius:.6rem;background:#0d111c;color:#e9edf7}
+.gp-panel button{justify-self:start;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.gp-panel .gp-live{color:#8ee6da;font-weight:700}
+.gp-panel :is(.gp-transcript,.gp-history){list-style:none;margin:0;padding:0}
+.gp-transcript li,.gp-history li{background:#202638;padding:.65rem .8rem;border-radius:.65rem;margin-block:.55rem}
+.gp-transcript li{white-space:pre-wrap;margin-inline-end:8%}
+.gp-transcript .gp-reply{background:#2e2750;margin-inline:8% 0}
+.gp-transcript span,.gp-history small{display:block;color:#bec9e4}
+.gp-transcript span{font-size:.8rem;font-weight:700}
+.gp-panel code{overflow-wrap:anywhere}

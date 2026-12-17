@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Закрытый пилот · OmniFactory</title>
+<link rel="stylesheet" href="/studio-assets/site.css?v=3">
+<link rel="stylesheet" href="/studio-assets/account.css?v=2">
+<link rel="stylesheet" href="/studio-assets/graph_versions.css?v=1">
+<link rel="stylesheet" href="/studio-assets/graph-pilot.css?v=1">
+</head>
+<body class="account-app"><main class="container gv-main gp-main">
+<nav aria-label="Разделы проекта"><a href="/account/graph-project/{{ project.id }}/versions">Версии сценария</a> · <a href="{{ root }}">Закрытый пилот</a></nav>
+<h1>{% if run %}Тестовый диалог{% else %}Закрытый пилот{% endif %}</h1>
+<p>{{ project.name }} · Виден только владельцу проекта. Используйте вымышленные данные.</p>
+{% if run %}
+<section class="account-panel gp-panel" aria-labelledby="gp-run">
+<h2 id="gp-run">{{ graph.name }} <small>v{{ release.version_number }}</small></h2>
+{% if run.received_at %}
+<p role="status">Тестовая заявка сохранена: <strong>{{ run.receipt_topic }}</strong></p>
+<p>Номер: <code>{{ run.id }}</code>. В рабочую CRM ничего не отправлено.</p>
+{% else %}
+<ol class="gp-transcript" aria-label="Сообщения">
+{% for role, message in state.messages %}
+<li class="{{ 'gp-reply' if role == 'you' else 'gp-message' }}"><span>{{ 'Вы' if role == 'you' else 'Бот' }}</span>{{ message }}</li>
+{% endfor %}
+</ol>
+<p role="status">{{ state.status }}</p>
+{% if pending or can_submit %}
+<form method="post" action="{{ root }}/runs/{{ run.id }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="turn" value="{{ run.turn }}">
+{% if can_submit %}
+<button name="choice" value="submit" class="button button-primary">Сохранить тестовую заявку</button>
+{% elif pending.kind == "input" %}
+<label>Ваш ответ <input name="answer" maxlength="300" required autocomplete="off"></label>
+<button name="choice" value="answer" class="button button-primary">Ответить</button>
+{% else %}
+{% for option in pending.options %}<button name="choice" value="{{ loop.index0 }}" class="button button-line">{{ option.label }}</button>{% endfor %}
+{% endif %}
+</form>
+{% else %}<p>Заявка не сохранена.</p>{% endif %}
+{% endif %}
+<p><a href="{{ root }}">К пилоту и истории заявок</a></p>
+</section>
+{% else %}
+<section class="account-panel gp-panel" aria-labelledby="gp-current">
+<h2 id="gp-current">Активная публикация</h2>
+{% if active %}
+<p class="gp-live">Версия v{{ active.version_number }} · публикация №{{ active.sequence }}</p>
+<form method="post" action="{{ root }}/runs">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="expected" value="{{ active.sequence }}">
+<button class="button button-primary">Начать тестовый диалог</button>
+</form>
+<p>Новые диалоги берут активную версию. Открытые продолжаются на своей версии.</p>
+{% else %}<p>Пока ничего не опубликовано.</p>{% endif %}
+</section>
+<section class="account-panel gp-panel" aria-labelledby="gp-publish">
+<h2 id="gp-publish">Опубликовать версию в пилоте</h2>
+{% if selection %}
+<form method="get" action="{{ root }}">
+<label>Сохранённая версия <select name="version">
+{% for row in versions %}<option value="{{ row.number }}" {% if row.number == selection.number %}selected{% endif %}>v{{ row.number }} · {{ row.label }}</option>{% endfor %}
+</select></label>
+<button class="button button-line">Выбрать версию</button>
+</form>
+{% if ready %}
+<form method="post" action="{{ root }}/release">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="expected" value="{{ active.sequence if active else 0 }}">
+<input type="hidden" name="version_number" value="{{ selection.number }}">
+<label>На каком завершении можно сохранить заявку?
+<select name="outcome_node" required>
+<option value="">Выберите блок</option>
+{% for node in terminals %}<option value="{{ node.id }}">{{ node.id }} · {{ node.text[:90] }}</option>{% endfor %}
+</select></label>
+<button class="button button-primary">Опубликовать v{{ selection.number }}</button>
+</form>
+{% else %}<p>Версия не прошла проверки или содержит медиа. Для пилота нужен готовый текстовый сценарий.</p>{% endif %}
+{% else %}<p>Сначала <a href="/account/graph-project/{{ project.id }}/versions">сохраните версию</a> в Graph Studio.</p>{% endif %}
+</section>
+{% if releases %}
+<section class="account-panel gp-panel">
+<h2>История публикаций</h2>
+<ol class="gp-history">
+{% for row in releases %}<li>
+<strong>№{{ row.sequence }} · v{{ row.version_number }}</strong>
+<small>{{ 'Откат' if row.operation == 'rollback' else 'Публикация' }} · {{ row.created_at.strftime('%d.%m.%Y %H:%M') }} UTC</small>
+{% if loop.first %}<span class="gp-live">Активна</span>
+{% elif row.revision != active.revision or row.outcome_node != active.outcome_node %}
+<form method="post" action="{{ root }}/release">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="expected" value="{{ active.sequence }}">
+<button name="rollback_to" value="{{ row.sequence }}" class="button button-line">Вернуть v{{ row.version_number }}</button>
+</form>{% endif %}
+</li>{% endfor %}
+</ol></section>
+{% endif %}
+<section class="account-panel gp-panel">
+<h2>Тестовые заявки и диалоги</h2>
+<p>Пилот не отправляет сообщения в Telegram и не пишет в рабочую CRM. Незавершённые диалоги доступны сутки.</p>
+{% if runs %}
+<ul class="gp-history">
+{% for item, source in runs %}
+<li><a href="{{ root }}/runs/{{ item.id }}">{{ item.receipt_topic if item.received_at else 'Открыть тестовый диалог' }}</a>
+<small>v{{ source.version_number }} · №{{ source.sequence }} · {{ item.updated_at.strftime('%d.%m.%Y %H:%M') }} UTC</small>
+{% if item.received_at %}<span class="gp-live">Сохранена</span>{% endif %}</li>
+{% endfor %}
+</ul>
+{% else %}<p>Заявок пока нет.</p>{% endif %}
+</section>
+{% endif %}
+</main></body></html>

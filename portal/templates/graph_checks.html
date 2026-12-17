@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="/studio-assets/graph_checks.css?v=1">
 </head><body class="account-app"><main class="container gv-main gc-main">
 {% set root = "/account/graph-project/" ~ project.id %}
-<nav aria-label="Разделы проекта"><a href="{{ root }}">← Редактор проекта</a> · <a href="{{ root }}/versions">Версии сценария</a></nav>
+<nav aria-label="Разделы проекта"><a href="{{ root }}">← Редактор проекта</a> · <a href="{{ root }}/versions">Версии сценария</a> · <a href="/account/graph-project/{{ project.id }}/pilot">Закрытый пилот</a></nav>
 <h1>Проверки сценария</h1>
 <p>Сравните ожидаемый и фактический путь бота. Это симуляция: она не отправляет сообщения и не запускает интеграции. Используйте только вымышленные данные, без паролей, токенов и контактов клиентов.</p>
 

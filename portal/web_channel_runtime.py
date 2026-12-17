@@ -47,6 +47,7 @@ def render(value, variables, limit):
 def advance(nodes, state, current):
     values, messages = state["values"], state["messages"]
     state["pending"] = None
+    state["terminal"] = None
     while current:
         if state["steps"] >= STEPS:
             state["status"] = "Достигнут лимит в 50 блоков."
@@ -75,6 +76,8 @@ def advance(nodes, state, current):
                 state["pending"] = current
                 state["status"] = "Введите ответ." if kind == "input" else "Выберите ответ."
                 return
+        if kind == "end":
+            state["terminal"] = current
         current = node["next"]
     state["status"] = "Диалог завершён."
 
