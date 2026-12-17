@@ -2,6 +2,7 @@
 (()=>{
 'use strict';
 const $=id=>document.getElementById(id),BASE='/api/v1/bot-lab';
+let appSignal=null,signalTimer=null;
 let diagnosticChecks=[],onlyIncidents=false,journalError='';
 let store=null,selected=null,filter='',railwayResources=[],binding=null,resourceEpoch=0,resourceBusy=false;
 const say=(msg,bad=false)=>{$('lab-notice').textContent=msg;$('lab-notice').classList.toggle('error',bad);};
@@ -240,6 +241,10 @@ function syncResourceControls(){
  const enabled=Boolean(currentByocPlan());
  $('lab-resource-workbench').hidden=!enabled;
  $('lab-diagnostic-journal').hidden=!enabled||!binding;
+ $('lab-app-signal').hidden=!enabled||!binding;
+ $('lab-signal-refresh').disabled=!binding||resourceBusy;
+ $('lab-signal-issue').disabled=!binding||resourceBusy||!appSignal;
+ $('lab-signal-revoke').disabled=!binding||resourceBusy||!appSignal||appSignal.state==='disabled';
  const editable=enabled&&!resourceBusy&&Boolean(store?.railway.connected)&&!binding;
  ['lab-resources-load','lab-resource-project','lab-resource-service','lab-resource-environment']
  .forEach(id=>$(id).disabled=!editable);
@@ -249,7 +254,7 @@ function syncResourceControls(){
  $('lab-resources-unlink').disabled=!enabled||resourceBusy||!binding;
 }
 function resetResourceControls(){
- resourceEpoch+=1;binding=null;diagnosticChecks=[];onlyIncidents=false;journalError='';renderJournal();
+ resourceEpoch+=1;binding=null;resetSignal();diagnosticChecks=[];onlyIncidents=false;journalError='';renderJournal();
  const plan=currentByocPlan();
  resourceBusy=Boolean(plan);
  $('lab-resource-workbench').querySelector('details').open=false;
@@ -318,6 +323,66 @@ async function loadJournal(planId,active){
   if(active()){journalError='Не удалось загрузить журнал. Обнови данные Bot Lab.';renderJournal();}
  }
 }
+const signalStates={
+ disabled:['Сигнал не подключён','','Деплой всё равно можно проверять отдельно.'],
+ waiting:['Ожидаем первый сигнал','warn','Приложение ещё не сообщало о состоянии.'],
+ ready:['Свежий сигнал · приложение готово','ok','По данным самого приложения; ответ Telegram не проверялся.'],
+ degraded:['Приложение сообщает о проблеме','error','Открой сервис в Railway и проверь причину.'],
+ stale:['Сигнал устарел','warn','Больше 5 минут без сигнала. Это не доказывает, что бот упал.']
+};
+function clearSignalKey(){
+ $('lab-signal-key').value='';$('lab-signal-url').value='';$('lab-signal-once').hidden=true;
+}
+function resetSignal(){
+ clearSignalKey();clearTimeout(signalTimer);appSignal=null;
+ $('lab-signal-settings').open=false;
+ $('lab-signal-status').textContent='Проверяем сигнал…';
+}
+function showSignal(data){
+ clearTimeout(signalTimer);
+ appSignal={state:data.state};
+ const root=$('lab-signal-status');root.replaceChildren();
+ const [title,tone,detail]=Object.hasOwn(signalStates,data.state)?signalStates[data.state]:signalStates.disabled;
+ const badge=el('span','lab-ops-tag',title);badge.dataset.tone=tone;
+ root.append(badge,el('p','lab-muted',detail));
+ if(data.last_seen_at)root.append(el('p','lab-muted','Последний сигнал: '+prettyDate(data.last_seen_at)));
+ $('lab-signal-issue').textContent=data.state==='disabled'?'Выдать ключ':'Заменить ключ';
+ if(data.state==='ready'||data.state==='degraded'){
+  signalTimer=setTimeout(()=>showSignal({...data,state:'stale'}),1000*data.expires_in_seconds);
+ }
+ syncResourceControls();
+}
+const signalPath=planId=>'/bindings/'+encodeURIComponent(planId)+'/runtime-signal';
+async function loadSignal(planId,active){
+ if(!binding||!active())return;
+ try{
+  const result=await resourceApi(signalPath(planId));
+  if(active()&&result.binding_id===binding?.id)showSignal(result);
+ }catch{
+  if(active())$('lab-signal-status').textContent='Не удалось прочитать сигнал. Нажми «Обновить сигнал».';
+ }
+}
+async function refreshSignal(){
+ await runResource(async(plan,active)=>loadSignal(plan.id,active),()=>{});
+}
+async function issueSignal(){
+ if(!binding||!appSignal||resourceBusy)return;
+ if(appSignal.state!=='disabled'&&!window.confirm('Заменить ключ? Старый перестанет принимать сигналы.'))return;
+ await runResource(async(plan,active)=>{
+  const result=await resourceApi(signalPath(plan.id),{method:'POST',headers:{'X-Omni-CSRF':await csrf()}});
+  if(!active()||binding?.id!==result.binding_id)return;
+  showSignal(result);
+  $('lab-signal-url').value=location.origin+result.path;
+  $('lab-signal-key').value=result.key;$('lab-signal-once').hidden=false;
+ },()=>$('lab-signal-status').textContent='Не удалось выдать ключ. Обнови состояние и попробуй снова.');
+}
+async function revokeSignal(){
+ if(!binding||resourceBusy||!window.confirm('Отключить приём сигналов? Сам сервис продолжит работу.'))return;
+ await runResource(async(plan,active)=>{
+  await resourceApi(signalPath(plan.id),{method:'DELETE',headers:{'X-Omni-CSRF':await csrf()}});
+  if(active()){clearSignalKey();showSignal({state:'disabled'});}
+ },()=>$('lab-signal-status').textContent='Не удалось отключить сигнал. Попробуй снова.');
+}
 function bindingReport(data,problem=''){
  const root=$('lab-resource-report');root.replaceChildren();
  if(!data?.binding){
@@ -381,7 +446,8 @@ async function loadBinding(planId,epoch){
   if(epoch!==resourceEpoch)return;
   binding=result.binding;
   bindingReport(result);
-  await loadJournal(planId,()=>epoch===resourceEpoch);
+  const active=()=>epoch===resourceEpoch;
+  await Promise.all([loadJournal(planId,active),loadSignal(planId,active)]);
  }catch(err){
   if(epoch===resourceEpoch){
    bindingReport(null,'Не удалось прочитать привязку. Обнови данные Bot Lab и попробуй снова.');
@@ -406,7 +472,7 @@ async function bindResource(){
    body:JSON.stringify({plan_id:plan.id,project_id,service_id,environment_id})});
   if(!active())return;
   binding=report.binding;bindingReport(report);
-  await loadJournal(plan.id,active);
+  await Promise.all([loadJournal(plan.id,active),loadSignal(plan.id,active)]);
   if(!active())return;
   $('lab-resource-workbench').querySelector('details').open=false;
  },err=>bindingReport(null,'Не удалось привязать сервис: '+err.message));
@@ -430,7 +496,7 @@ async function unlinkResource(){
   await resourceApi('/bindings/'+encodeURIComponent(plan.id),{
    method:'DELETE',headers:{'X-Omni-CSRF':await csrf()}});
   if(!active())return;
-  binding=null;diagnosticChecks=[];onlyIncidents=false;journalError='';renderJournal();bindingReport(null);
+  binding=null;resetSignal();diagnosticChecks=[];onlyIncidents=false;journalError='';renderJournal();bindingReport(null);
  },err=>bindingReport({binding},'Не удалось отвязать сервис: '+err.message));
 }
 
@@ -605,6 +671,10 @@ $('lab-resource-environment').addEventListener('change',syncResourceControls);
 $('lab-resources-bind').addEventListener('click',bindResource);
 $('lab-resources-inspect').addEventListener('click',inspectResource);
 $('lab-resources-unlink').addEventListener('click',unlinkResource);
+$('lab-signal-refresh').addEventListener('click',refreshSignal);
+$('lab-signal-issue').addEventListener('click',issueSignal);
+$('lab-signal-revoke').addEventListener('click',revokeSignal);
+$('lab-signal-settings').addEventListener('toggle',event=>{if(!event.target.open)clearSignalKey();});
 $('lab-journal-all').addEventListener('click',()=>{onlyIncidents=false;renderJournal();});
 $('lab-journal-errors').addEventListener('click',()=>{onlyIncidents=true;renderJournal();});
 void refresh();void refreshJobs();

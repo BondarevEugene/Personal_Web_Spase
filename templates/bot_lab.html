@@ -3,8 +3,8 @@
 <title>Bot Lab · OmniFactory Managed Cloud</title><meta name="theme-color" content="#081828">
 <link rel="stylesheet" href="/studio-assets/site.css?v=3">
 <link rel="stylesheet" href="/studio-assets/legacy_refresh.css?v=1">
-<link rel="stylesheet" href="/studio-assets/bot_lab.css?v=9">
-<script defer src="/studio-assets/bot_lab.js?v=8"></script>
+<link rel="stylesheet" href="/studio-assets/bot_lab.css?v=10">
+<script defer src="/studio-assets/bot_lab.js?v=9"></script>
 <script defer src="/studio-assets/bot_lab_release.js?v=1"></script>
 <script defer src="/studio-assets/bot_lab_runtime.js?v=1"></script><link rel="stylesheet" href="/studio-assets/unified_shell.css?v=1">
 </head>
@@ -110,6 +110,22 @@
     <h3>Инфраструктура проекта · Railway BYOC</h3>
     <div id="lab-resource-report" class="lab-resource-report" aria-live="polite"></div>
     <div class="lab-actions"><button id="lab-resources-inspect" type="button" class="lab-button primary" disabled>Проверить статус в Railway</button></div>
+    <section id="lab-app-signal" class="lab-diagnostic-journal" hidden aria-labelledby="lab-app-heading">
+      <div class="lab-signal-title"><h4 id="lab-app-heading">Сигнал приложения</h4>
+        <button id="lab-signal-refresh" type="button" class="lab-small">Обновить сигнал</button></div>
+      <div id="lab-signal-status" class="lab-resource-report" aria-live="polite">Проверяем сигнал…</div>
+      <details id="lab-signal-settings" class="lab-binding-settings">
+        <summary>Настроить сигнал приложения</summary>
+        <p class="lab-muted">Приложение само сообщает о состоянии. Это не проверка переписки в Telegram. Ключ нужен отдельный; не используй токен бота.</p>
+        <div class="lab-actions"><button id="lab-signal-issue" type="button" class="lab-button">Выдать ключ</button>
+          <button id="lab-signal-revoke" type="button" class="lab-button" disabled>Отключить сигнал</button></div>
+        <div id="lab-signal-once" hidden>
+          <p class="lab-muted">Ключ показан один раз. Скопируй его в секреты самого сервиса, не в чат или GitHub.</p>
+          <label>OMNI_RUNTIME_SIGNAL_URL<input id="lab-signal-url" readonly autocomplete="off"></label>
+          <label>OMNI_RUNTIME_SIGNAL_KEY<input id="lab-signal-key" readonly autocomplete="off" spellcheck="false"></label>
+        </div>
+      </details>
+    </section>
     <section id="lab-diagnostic-journal" class="lab-diagnostic-journal" hidden aria-labelledby="lab-diagnostic-heading">
       <h4 id="lab-diagnostic-heading">Журнал проверок</h4>
       <p class="lab-muted">Последние 30 ручных проверок этого сервиса. Это не журнал сообщений бота и не круглосуточный мониторинг.</p>

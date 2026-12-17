@@ -191,3 +191,8 @@
 .lab-journal-line strong{font-size:13px;color:#f5f5ff}
 .lab-journal-line time{font-size:11px;color:#bfcede;font-variant-numeric:tabular-nums}
 .lab-journal-entry p{margin:3px 0 0}
+
+.lab-signal-title{display:flex;align-items:center;flex-wrap:wrap;gap:8px;justify-content:space-between}
+.lab-signal-title button{min-height:44px}
+#lab-signal-once label{display:grid;gap:5px;margin-top:10px;color:#c4dbed;font-size:12px;overflow-wrap:anywhere}
+#lab-signal-once input{width:100%;min-width:0;padding:9px;border-radius:8px;border:1px solid #546b88;background:#101b29;color:#f3f8ff}
