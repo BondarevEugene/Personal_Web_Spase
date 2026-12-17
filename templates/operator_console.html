@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>{% block title %}OmniFactory · Рабочая панель{% endblock %}</title>
-  <link rel="stylesheet" href="/studio-assets/operator-console.css?v=1">
+  <link rel="stylesheet" href="/studio-assets/operator-console.css?v=2">
   {% block assets %}{% endblock %}
 </head>
 <body class="ops">
@@ -15,12 +15,13 @@
   {% elif name == 'leads' %}<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m6-16v16"/>
   {% elif name == 'support' %}<path d="M20 11a8 8 0 0 1-8 8H4l1.5-4A8 8 0 1 1 20 11Z"/><path d="M9 11h6"/>
   {% elif name == 'fleet' %}<rect x="4" y="6" width="16" height="13" rx="3"/><path d="M12 3v3m-4 6h1m6 0h1m-7 4h6"/>
+  {% elif name == 'finance' %}<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18m-13 5h3m4 0h2"/>
   {% elif name == 'arrow' %}<path d="M6 18 18 6m-8 0h8v8"/>
   {% else %}<path d="m5 12 7-9 7 9-7 9-7-9Z"/><path d="M9 12h6"/>{% endif %}
 </svg>
 {% endmacro %}
 {% set section = self.section_key()|trim %}
-{% set label = {'overview':'Обзор','leads':'Заявки','support':'Поддержка','fleet':'Боты'}[section] %}
+{% set label = {'overview':'Обзор','leads':'Заявки','support':'Поддержка','fleet':'Боты','finance':'Финансы'}[section] %}
 <a class="ops-skip" href="#ops-main">К содержанию</a>
 <div class="ops-frame">
   <div class="ops-chrome">
@@ -35,7 +36,7 @@
       </nav>
     </header>
     <nav class="ops-nav" aria-label="Рабочие разделы">
-      {% for id, href, title in [('overview','/admin','Обзор'),('leads','/support/growth','Заявки'),('support','/support/desk','Поддержка'),('fleet','/admin/fleet','Боты')] %}
+      {% for id, href, title in [('overview','/admin','Обзор'),('leads','/support/growth','Заявки'),('support','/support/desk','Поддержка'),('fleet','/admin/fleet','Боты'),('finance','/admin/finance','Финансы')] if id != 'finance' or finance_enabled %}
       <a href="{{ href }}"{% if section == id %} aria-current="{{ 'location' if focus_lead or attention_view or (section == 'support' and ticket) else 'page' }}"{% endif %}>{{ icon(id) }}<span>{{ title }}</span></a>
       {% endfor %}
     </nav>

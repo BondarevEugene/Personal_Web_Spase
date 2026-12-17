@@ -1,0 +1,62 @@
+{% extends "operator_console.html" %}
+{% block section_key %}finance{% endblock %}
+{% block title %}Финансы ботов · OmniFactory{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/operator-finance.css?v=1">{% endblock %}
+{% block content %}
+<header class="operator-head bot-finance-head">
+  <div><p class="finance-kicker">OmniFactory / Mini CRM</p><h1>Финансы ботов</h1></div>
+</header>
+<p class="finance-intro">Показатели из Mini CRM каждого бота. Суммы в разных валютах и Stars не складываются.</p>
+<section class="ops-module" aria-labelledby="finance-filter-title">
+  <h2 id="finance-filter-title">Отчётный период</h2>
+  <form class="finance-filters" method="get" action="/admin/finance">
+    <label>Бот<select name="bot"><option value="">Все подключённые боты</option>
+    {% for source in sources %}<option value="{{ source.bot_key }}"{% if source.bot_key == selected_bot %} selected{% endif %}>{{ source.title }}</option>{% endfor %}
+    </select></label>
+    <label>Год<input type="number" name="year" min="2000" max="2100" value="{{ period.year }}" required></label>
+    <label>Период<select name="bucket">
+    {% for group, periods in period_options %}<optgroup label="{{ group }}">
+      {% for value, text in periods %}<option value="{{ value }}"{% if selected_period == value %} selected{% endif %}>{{ text }}</option>{% endfor %}
+    </optgroup>{% endfor %}
+    </select></label>
+    <button class="operator-primary" type="submit">Показать отчёт</button>
+  </form>
+</section>
+{% if configuration_error %}
+<section class="ops-module finance-empty" role="status"><h2>Ошибка подключения</h2><p>Не удалось прочитать настройки источников финансов. Показатели не загружены.</p></section>
+{% elif not sources %}
+<section class="ops-module finance-empty" role="status"><h2>Mini CRM ещё не подключена</h2><p>Финансовые данные не загружены.</p></section>
+{% endif %}
+{% for result in results %}
+<section class="ops-module finance-source" aria-labelledby="bot-finance-{{ loop.index }}">
+  <div class="finance-source-head">
+    <h2 id="bot-finance-{{ loop.index }}">{{ result.source.title }}</h2>
+    {% if result.report %}<span>Обновлено: {{ result.generated_label }}</span>{% endif %}
+  </div>
+  {% if not result.report %}
+  <p role="status">Mini CRM не вернула отчёт. Данные этого бота сейчас недоступны.</p>
+  {% else %}
+  {% set bot_index = loop.index %}
+  <nav class="finance-jumps" aria-label="Разделы отчёта">
+  {% for table in result.report.tables %}<a href="#finance-{{ bot_index }}-{{ loop.index }}">{{ table.title }}</a>{% endfor %}
+  </nav>
+  {% for table in result.report.tables %}
+  <section class="finance-table-card" id="finance-{{ bot_index }}-{{ loop.index }}">
+    <h3 id="finance-label-{{ bot_index }}-{{ loop.index }}">{{ table.title }}</h3>
+    {% if table.note %}<p class="finance-note">{{ table.note }}</p>{% endif %}
+    {% if table.rows %}
+    <div class="finance-table-scroll" tabindex="0" role="region" aria-labelledby="finance-label-{{ bot_index }}-{{ loop.index }}">
+      <table aria-labelledby="finance-label-{{ bot_index }}-{{ loop.index }}">
+        <thead><tr>{% for column in table.columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for row in table.rows %}<tr>
+        {% for value in row %}{% if loop.first %}<th scope="row">{{ value }}</th>{% else %}<td>{{ value }}</td>{% endif %}{% endfor %}
+        </tr>{% endfor %}</tbody>
+      </table>
+    </div>
+    {% elif not table.note %}<p class="finance-note">Нет данных за этот период.</p>{% endif %}
+  </section>
+  {% endfor %}
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}
