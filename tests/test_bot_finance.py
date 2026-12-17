@@ -115,9 +115,55 @@ def test_per_bot_tables_and_graceful_partial_failure(db_ready, monkeypatch):  # 
         assert result.headers["x-robots-tag"] == "noindex"
         assert 'href="/admin/finance" aria-current="page"' in result.text
         assert "Food_Porn" in result.text and "Другой бот" in result.text
-        assert "324.54" in result.text and "Little Legend" in result.text
+        assert "324,54" in result.text and "Little Legend" in result.text
         assert "Данные этого бота сейчас недоступны" in result.text
         assert KEY not in result.text
         isolated = staff.get(REPORT_PATH + "&bot=food_porn")
         assert "id=\"bot-finance-2\"" not in isolated.text
         assert staff.get(REPORT_PATH + "&bot=absent").status_code == 404
+
+
+def test_statement_puts_source_totals_first_and_keeps_other_periods_separate(db_ready, monkeypatch):  # noqa: F811
+    staff = operator(monkeypatch)
+    monkeypatch.setenv("OMNI_FINANCE_OPERATOR_IDS", os.environ["OMNI_SUPPORT_OPERATOR_IDS"])
+    configure(monkeypatch)
+    tables = [
+        {"title": "Сводка и AI-расходы за 30 дней", "columns": ["Показатель", "Значение", "Единица"],
+         "rows": [["Расходы всего", "99999.99", "UAH"], ["AI-операции", "161", "шт."]]},
+        {"title": "Календарная сводка", "columns": ["Показатель", "Значение", "Единица"],
+         "rows": [["Выручка", "1234.50", "UAH"], ["Расходы всего", "1500.00", "UAH"],
+                  ["AI-расходы", "1400.00", "UAH"], ["Ручные расходы", "100.00", "UAH"],
+                  ["Ручные расходы", "7.50", "USD"], ["Поступления Stars", "28", "Stars"],
+                  ["Финансовый результат", "-265.50", "UAH"]]},
+        {"title": "Журнал расходов за выбранный период", "columns": ["Продукт", "Категория", "Сумма"],
+         "rows": [["Меню", "Хостинг", "100.00"]]},
+        {"title": "Налоговая сводка по месяцам", "columns": ["Месяц", "Уплачено, грн"], "rows": [["2026-07", "0.00"]]},
+    ]
+    with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, json=payload(tables=tables)))) as client:
+        monkeypatch.setattr("routers.admin.read_reports", lambda sources, period: [
+            read_report(client, source, period) for source in sources
+        ])
+        result = staff.get(REPORT_PATH + "&bot=food_porn")
+    assert result.status_code == 200
+    statement, detail = result.text.split('id="finance-1-expenses"', 1)
+    assert "Отчёт о финансовом результате" in statement
+    assert "2-е полугодие 2026" in statement and "Сумма, грн" in statement
+    assert "1\u202f234,50" in statement and "(265,50)" in statement
+    assert "7,50 USD" in statement and "28 Stars" in statement
+    assert "AI-операции" not in statement
+    assert "Журнал расходов за выбранный период" in detail
+    assert "Налоговая сводка по месяцам" in detail and "AI-операции" in detail
+    assert "99\u202f999,99 грн" in detail
+
+
+def test_statement_does_not_infer_missing_totals():
+    from portal.bot_finance import Report
+    from portal.bot_finance_view import presentation
+
+    report = Report.model_validate(payload(tables=[
+        {"title": "Календарная сводка", "columns": ["Показатель", "Значение", "Единица"],
+         "rows": [["Выручка", "1234.50", "UAH"], ["Расходы всего", "0.00", "UAH"]]},
+    ]))
+    view = presentation(report)
+    assert view.statement is None
+    assert view.sections[0][2] == tuple(report.tables)
