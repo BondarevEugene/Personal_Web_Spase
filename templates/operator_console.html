@@ -32,13 +32,14 @@
         <a href="/admin">Панель управления</a><span aria-hidden="true">/</span>
         {% if section == 'leads' and focus_lead %}<a href="/support/growth">Заявки</a><span aria-hidden="true">/</span><span aria-current="page">Карточка</span>
         {% elif section == 'leads' and attention_view %}<a href="/support/growth">Заявки</a><span aria-hidden="true">/</span><span aria-current="page">Внимание</span>
+        {% elif section == 'overview' and operator_attention_view %}<a href="/admin">Обзор</a><span aria-hidden="true">/</span><span aria-current="page">Требует внимания</span>
         {% elif section == 'support' and ticket %}<a href="/support/desk">Поддержка</a><span aria-hidden="true">/</span><span aria-current="page">Обращение</span>
         {% else %}<span aria-current="page">{{ label }}</span>{% endif %}
       </nav>
     </header>
     <nav class="ops-nav" aria-label="Рабочие разделы">
       {% for id, href, title in [('overview','/admin','Обзор'),('leads','/support/growth','Заявки'),('support','/support/desk','Поддержка'),('fleet','/admin/fleet','Боты'),('finance','/admin/finance','Финансы'),('analytics','/admin/analytics','Отчёты')] if id not in ('finance','analytics') or finance_enabled %}
-      <a href="{{ href }}"{% if section == id %} aria-current="{{ 'location' if focus_lead or attention_view or (section == 'support' and ticket) else 'page' }}"{% endif %}>{{ icon(id) }}<span>{{ title }}</span></a>
+      <a href="{{ href }}"{% if section == id %} aria-current="{{ 'location' if focus_lead or attention_view or operator_attention_view or (section == 'support' and ticket) else 'page' }}"{% endif %}>{{ icon(id) }}<span>{{ title }}</span></a>
       {% endfor %}
     </nav>
   </div>

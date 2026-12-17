@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from core.templates import render
+from portal import operator_attention as attention
 from portal.bot_finance import (
     PERIOD_OPTIONS,
     finance_operator_ids,
@@ -96,6 +97,31 @@ def admin_center(request: Request, check_bots: bool = False):
     )
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Robots-Tag"] = "noindex"
+    return response
+
+
+
+@router.get("/attention", response_class=HTMLResponse)
+def attention_queue(request: Request, area: str = "", page: int = Query(1, ge=1, le=100000)):
+    area = area or "all"
+    if area not in attention.AREAS:
+        raise HTTPException(422, "Неизвестный раздел очереди")
+    with session_factory()() as db:
+        user = require_operator(request, db)
+        finance_enabled = user.id.lower() in finance_operator_ids()
+        work, totals = attention.work_rows(db, today=_queue_today(), ids=operator_ids(), area=area, page=page)
+        direct = attention.direct_observation(db)
+    bot, bots_known = attention.bot_rows(direct) if area in {"all", "bots"} else ([], False)
+    delivery, delivery_state = attention.delivery_rows(direct, show=area in {"all", "delivery"})
+    order = {"critical": 0, "urgent": 1, "warning": 2}
+    rows = sorted(work + bot + delivery, key=lambda row: order[row.severity])
+    response = render(
+        request, "admin_attention_queue.html", rows=rows, areas=attention.AREAS, area=area, totals=totals,
+        page_number=page, more=area in totals and totals[area] > page * attention.PAGE_SIZE,
+        bots_known=bots_known, delivery_state=delivery_state, finance_enabled=finance_enabled,
+        operator_attention_view=True,
+    )
+    response.headers.update({"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
     return response
 
 
