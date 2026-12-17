@@ -1,0 +1,140 @@
+"""Read and receive the Food_Porn operational heartbeat without a separate registry."""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import re
+import time
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, HTTPException, Request
+from sqlalchemy import BigInteger, Column, String, Table, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import SQLAlchemyError
+from starlette.concurrency import run_in_threadpool
+from starlette.requests import ClientDisconnect
+
+from portal.db import Base, lead_intake_configured, session_factory
+from portal.fleet_gateway import STALE_AFTER, Observation
+
+BOT_KEY = "food_porn"
+USERNAME = "MenuDishesForLove_bot"
+SECRET_ENV = "OMNI_FLEET_DIRECT_FOOD_PORN_SECRET"
+MAX_BODY = 1024
+MAX_AGE = 90
+router = APIRouter()
+
+signals = Table(
+    "fleet_direct_signals", Base.metadata,
+    Column("bot_key", String(64), primary_key=True),
+    Column("telegram_bot_id", BigInteger, nullable=False),
+    Column("observed_epoch", BigInteger, nullable=False),
+)
+
+
+def configured_secret() -> str:
+    value = os.getenv(SECRET_ENV, "").strip()
+    return value if re.fullmatch(r"[a-f0-9]{64}", value) else ""
+
+
+def parse_identity(raw: bytes) -> int:
+    try:
+        event = json.loads(raw)
+        if not isinstance(event, dict) or set(event) != {"type", "event_id", "data"}:
+            raise ValueError
+        event_id, data = event["event_id"], event["data"]
+        if (
+            event["type"] != "bot.fleet_heartbeat"
+            or not isinstance(event_id, str) or not re.fullmatch(r"[a-f0-9]{32}", event_id)
+            or not isinstance(data, dict) or set(data) != {"telegram_bot_id", "telegram_username"}
+        ):
+            raise ValueError
+        ident, username = data["telegram_bot_id"], data["telegram_username"]
+        if (
+            type(ident) is not int or not 0 < ident < 2**52
+            or not isinstance(username, str) or username.casefold() != USERNAME.casefold()
+        ):
+            raise ValueError
+        return ident
+    except (ValueError, UnicodeError, RecursionError):
+        raise HTTPException(422, "Invalid heartbeat") from None
+
+
+def record_signal(ident: int, stamp: int, now: int) -> None:
+    # Freshness is capped at receipt time, never calculated from a future client clock.
+    seen = min(stamp, now)
+    try:
+        with session_factory()() as db:
+            dialect = db.get_bind().dialect.name
+            insert = {"postgresql": pg_insert, "sqlite": sqlite_insert}.get(dialect)
+            if insert is None:
+                raise HTTPException(503, "Heartbeat storage unavailable")
+            stmt = insert(signals).values(bot_key=BOT_KEY, telegram_bot_id=ident, observed_epoch=seen)
+            db.execute(stmt.on_conflict_do_update(
+                index_elements=[signals.c.bot_key],
+                set_={"observed_epoch": stmt.excluded.observed_epoch},
+                where=(signals.c.telegram_bot_id == ident) & (signals.c.observed_epoch < seen),
+            ))
+            pinned = db.scalar(select(signals.c.telegram_bot_id).where(signals.c.bot_key == BOT_KEY))
+            if pinned != ident:
+                raise HTTPException(409, "Bot identity changed")
+            db.commit()
+    except SQLAlchemyError:
+        raise HTTPException(503, "Heartbeat storage unavailable") from None
+
+
+@router.post("/api/v1/events")
+async def receive_heartbeat(request: Request):
+    secret = configured_secret()
+    if not secret or not lead_intake_configured():
+        raise HTTPException(404, "Not found")
+    stamp = request.headers.get("X-Timestamp", "")
+    signature = request.headers.get("X-Signature", "")
+    now = int(time.time())
+    if (
+        request.headers.get("X-Bot-Key") != BOT_KEY
+        or not re.fullmatch(r"[0-9]{1,12}", stamp)
+        or not re.fullmatch(r"[a-f0-9]{64}", signature)
+        or abs(now - int(stamp)) > MAX_AGE
+    ):
+        raise HTTPException(403, "Invalid heartbeat signature")
+    raw = bytearray()
+    try:
+        async for chunk in request.stream():
+            if len(raw) + len(chunk) > MAX_BODY:
+                raise HTTPException(413, "Heartbeat too large")
+            raw.extend(chunk)
+    except ClientDisconnect:
+        raise HTTPException(400, "Incomplete heartbeat") from None
+    body = bytes(raw)
+    expected = hmac.new(secret.encode(), stamp.encode() + b"." + body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(signature, expected):
+        raise HTTPException(403, "Invalid heartbeat signature")
+    await run_in_threadpool(record_signal, parse_identity(body), int(stamp), now)
+    return {"ok": True}
+
+
+def observation(db, *, now: datetime | None = None) -> Observation | None:
+    if not configured_secret():
+        return None
+    if not lead_intake_configured():
+        return Observation(BOT_KEY, USERNAME, "Хранилище сигнала недоступно")
+    try:
+        row = db.execute(select(signals).where(signals.c.bot_key == BOT_KEY)).one_or_none()
+    except SQLAlchemyError:
+        return Observation(BOT_KEY, USERNAME, "Хранилище сигнала недоступно")
+    if row is None:
+        return Observation(BOT_KEY, USERNAME, "Первый сигнал ещё не получен")
+    seen = datetime.fromtimestamp(row.observed_epoch, UTC)
+    now = now or datetime.now(UTC)
+    if seen > now:
+        return Observation(BOT_KEY, USERNAME, "Время сигнала некорректно")
+    status = "Сигнал устарел" if now - seen > STALE_AFTER else "Сигнал получен"
+    return Observation(
+        BOT_KEY, USERNAME, status, telegram_id=row.telegram_bot_id,
+        heartbeat_utc=seen.strftime("%Y-%m-%d %H:%M:%S UTC"),
+        mini_crm_url=f"https://t.me/{USERNAME}?start=fleet_crm",
+    )

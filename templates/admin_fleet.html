@@ -4,22 +4,22 @@
 <section class="ops-module" aria-label="Обзор ботов">
 <div class="grid">{% for label,value in metrics.items() %}<article class="tile"><small>{{ label }}</small><strong>{{ value }}</strong></article>{% endfor %}</div>
 </section><section class="ops-module"><h2>Подключённые Telegram-боты</h2>
-<p>Verified runtime signals from OmniBotCRM. Bot groups below come from that registry, not the Builder project list.</p>
+<p>Сигнал подтверждает, что бот связался с Telegram API. Это не проверка обработки заказа.</p>
 {% if fleet_message %}<p>{{ fleet_message }}</p>{% endif %}
 <div class="grid">
 {% for bot in bots %}<article class="tile">
   <h3>@{{ bot.username }}</h3>
-  <p>{{ bot.status }}</p>
-  {% if bot.telegram_id %}<p>Telegram ID: {{ bot.telegram_id }}<br>Last signal: {{ bot.heartbeat_utc }}<br>Swarm: {{ bot.swarm or "Single" }}</p>{% endif %}
-  {% if bot.mini_crm_url %}<a href="{{ bot.mini_crm_url }}" rel="noreferrer">Open Mini CRM in Telegram</a>{% endif %}
+  <p>{{ bot_statuses.get(bot.status, bot.status) }}{% if bot.key == direct_bot_key %} · Прямое подключение{% endif %}</p>
+  {% if bot.telegram_id %}<p>Telegram ID: {{ bot.telegram_id }}<br>Последний сигнал: {{ bot.heartbeat_utc }}{% if bot.key != direct_bot_key %}<br>Группа: {{ bot.swarm or "Без группы" }}{% endif %}</p>{% endif %}
+  {% if bot.mini_crm_url %}<a href="{{ bot.mini_crm_url }}" rel="noreferrer">Открыть Mini CRM в Telegram</a>{% endif %}
 </article>{% endfor %}
 </div>
-</section><section class="ops-module"><h2>Проекты конструктора</h2><p>Projects are not verified running Telegram bots. Search and browse project records.</p>
+</section><section class="ops-module"><h2>Проекты конструктора</h2><p>Это сохранённые проекты, не список запущенных ботов.</p>
 <form method="get" action="/admin/fleet"><label>Project name <input name="q" value="{{ q }}" maxlength="100"></label> <button>Search</button></form>
 <div class="grid">{% for p in projects %}<article class="tile"><b>{{ p.name }}</b><p><small>Account: {{ p.customer_id }}</small></p><small>Project: {{ p.id }}</small><p>Group: {{ p.swarm_name or "Unassigned" }}</p></article>{% else %}<p>No projects registered.</p>{% endfor %}</div>
 <p>Page {{ page_number }} {% if page_number > 1 %}<a href="?page={{ page_number - 1 }}&amp;q={{ q|urlencode }}">Previous</a>{% endif %} {% if has_next %}<a href="?page={{ page_number + 1 }}&amp;q={{ q|urlencode }}">Next</a>{% endif %}</p>
 </section><section class="ops-module"><h2>Сервисы Railway</h2><p>Cached provider observations, not live bot heartbeat. Latest 200 matched bindings.</p>
 <div class="grid">{% for s in services %}<article class="tile"><b>{{ s.name }}</b><p>Provider: {{ s.last_provider_status or "Not checked" }}</p><small>Checked: {{ s.last_checked_at or "Never" }} (UTC)</small><p><small>Account: {{ s.customer_id }}<br>Service: {{ s.service_id }}</small></p></article>{% else %}<p>No matched services.</p>{% endfor %}</div>
-</section><section class="ops-module"><h2>Управление ботами</h2><p>Mini CRM opens with the bot’s existing Telegram permissions. Prices, orders and settings stay there; Bot Fleet does not edit them or remotely control Railway.</p><a href="/bots/lab">Open account-scoped Bot Lab</a>
+</section><section class="ops-module"><h2>Управление ботами</h2><p>Mini CRM проверяет права в Telegram. Цены, заказы и настройки остаются там.</p><a href="/bots/lab">Open account-scoped Bot Lab</a>
 </section></div>
 {% endblock %}
