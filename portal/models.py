@@ -451,6 +451,19 @@ class CloudRailwayCheck(Base):
     code: Mapped[str] = mapped_column(String(32), nullable=False)
 
 
+class CloudRuntimeSignal(Base):
+    """One application-owned signal and one revocable credential per binding."""
+
+    __tablename__ = "portal_cloud_runtime_signals"
+    binding_id: Mapped[str] = mapped_column(
+        ForeignKey("portal_cloud_railway_bindings.id", ondelete="CASCADE"), primary_key=True,
+    )
+    token_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime())
+    reported_state: Mapped[str | None] = mapped_column(String(16))
+
+
 class BotCredential(Base):
     """Per-bot encrypted Telegram token, only owner can replace or revoke."""
 

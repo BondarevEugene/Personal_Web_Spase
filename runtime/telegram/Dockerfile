@@ -5,6 +5,7 @@ RUN useradd --uid 10001 --create-home omni
 COPY runtime/telegram/requirements.txt /tmp/requirements.txt
 RUN python -m pip install --no-cache-dir -r /tmp/requirements.txt
 COPY runtime/telegram/app.py /app/app.py
+COPY runtime/telegram/runtime_signal.py /app/runtime_signal.py
 COPY runtime/telegram/scenario.py /app/scenario.py
 COPY runtime/telegram/state.py /app/state.py
 COPY runtime/telegram/postgres_state.py /app/postgres_state.py

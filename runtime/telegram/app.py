@@ -10,7 +10,7 @@ import os
 import re
 import secrets
 import sqlite3
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.filters import CommandStart
@@ -25,9 +25,11 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 if __package__:
+    from .runtime_signal import report_readiness, signal_target
     from .scenario import BODY_LIMIT, read_scenario
     from .state import DialogueStore
 else:
+    from runtime_signal import report_readiness, signal_target
     from scenario import BODY_LIMIT, read_scenario
     from state import DialogueStore
 
@@ -180,11 +182,25 @@ def build_runtime(scenario: dict, bot: Bot, webhook_secret: str,
 
     dp.include_router(router)
 
+    def local_ready() -> bool:
+        if store is None:
+            return True
+        try:
+            return store.check()
+        except (sqlite3.Error, OSError, ValueError):
+            return False
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        target = signal_target()
+        reporter = asyncio.create_task(report_readiness(target, local_ready)) if target else None
         try:
             yield
         finally:
+            if reporter:
+                reporter.cancel()
+                with suppress(asyncio.CancelledError):
+                    await reporter
             await bot.session.close()
             if store is not None:
                 store.close()
@@ -204,10 +220,7 @@ def build_runtime(scenario: dict, bot: Bot, webhook_secret: str,
         if store is None:
             return JSONResponse({"ready": True, "mode": "volatile",
                                  "telegram_delivery_verified": False})
-        try:
-            healthy = store.check()
-        except (sqlite3.Error, OSError, ValueError):
-            healthy = False
+        healthy = local_ready()
         return JSONResponse(
             {"ready": healthy, "mode": "persistent",
              "telegram_delivery_verified": False},

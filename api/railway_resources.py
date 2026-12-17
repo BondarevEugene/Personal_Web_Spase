@@ -6,10 +6,15 @@ being stored. No cloud mutation, secret exposure or billable action.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
+import re
+import secrets
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
@@ -17,12 +22,14 @@ from automation.deployment import DeploymentSpec, build_plan
 from automation.railway_inspection import RailwayInspectError, inspect_binding
 from automation.railway_oauth import OAuthConfigurationError, decrypt
 from portal.bot_lab_diagnostics import HISTORY_LIMIT, check_info, classify
+from portal.bot_lab_runtime_signal import MIN_INTERVAL, signal_info
 from portal.db import session_factory
 from portal.models import (
     CloudDeployment,
     CloudOAuthConnection,
     CloudRailwayBinding,
     CloudRailwayCheck,
+    CloudRuntimeSignal,
     utcnow,
 )
 from portal.routes import current_customer
@@ -236,6 +243,84 @@ def run_diagnostics(plan_id: UUID, request: Request, response: Response):
     return result
 
 
+SIGNAL_PATH = "/api/v1/cloud/resources/runtime-signal/"
+SIGNAL_TOKEN = re.compile(r"Bearer ([0-9a-f]{64})", re.ASCII)
+
+
+class RuntimeSignalPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    state: Literal["ready", "degraded"]
+
+
+def _binding_for_signal(db, request, plan_id, *, write=False):
+    user = owner(request, db)
+    if write:
+        csrf(request)
+    plan_for(db, user.id, str(plan_id))
+    query = _owned_binding_query(user.id, plan_id)
+    binding = db.scalar(query.with_for_update() if write else query)
+    if binding is None:
+        raise HTTPException(404, "Railway service binding not found")
+    return binding
+
+
+@router.get("/bindings/{plan_id}/runtime-signal")
+def read_runtime_signal(plan_id: UUID, request: Request, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    with session_factory()() as db:
+        binding = _binding_for_signal(db, request, plan_id)
+        row = db.get(CloudRuntimeSignal, binding.id)
+        return {"binding_id": binding.id, **signal_info(row, utcnow())}
+
+
+@router.post("/bindings/{plan_id}/runtime-signal")
+def issue_runtime_signal_key(plan_id: UUID, request: Request, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    with session_factory()() as db:
+        binding = _binding_for_signal(db, request, plan_id, write=True)
+        row = db.get(CloudRuntimeSignal, binding.id)
+        token = secrets.token_hex(32)
+        now = utcnow()
+        if row is None:
+            row = CloudRuntimeSignal(binding_id=binding.id)
+            db.add(row)
+        row.token_digest = hashlib.sha256(token.encode("ascii")).hexdigest()
+        row.issued_at = now
+        row.last_seen_at = row.reported_state = None
+        result = {"binding_id": binding.id, "path": SIGNAL_PATH + binding.id, "key": token,
+                  **signal_info(row, now)}
+        db.commit()
+        return result
+
+
+@router.delete("/bindings/{plan_id}/runtime-signal", status_code=204)
+def revoke_runtime_signal_key(plan_id: UUID, request: Request):
+    with session_factory()() as db:
+        binding = _binding_for_signal(db, request, plan_id, write=True)
+        db.execute(delete(CloudRuntimeSignal).where(CloudRuntimeSignal.binding_id == binding.id))
+        db.commit()
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/runtime-signal/{binding_id}", status_code=204)
+def receive_runtime_signal(binding_id: UUID, body: RuntimeSignalPayload, request: Request):
+    secure_request(request)
+    token = SIGNAL_TOKEN.fullmatch(request.headers.get("Authorization", ""))
+    if token is None:
+        raise HTTPException(404, "Signal endpoint not found")
+    digest = hashlib.sha256(token[1].encode("ascii")).hexdigest()
+    with session_factory()() as db:
+        row = db.get(CloudRuntimeSignal, str(binding_id), with_for_update=True)
+        if row is None or not hmac.compare_digest(row.token_digest, digest):
+            raise HTTPException(404, "Signal endpoint not found")
+        now = utcnow()
+        if row.last_seen_at is not None and now - row.last_seen_at < MIN_INTERVAL:
+            raise HTTPException(429, "Signal arrived too soon", headers={"Retry-After": "15"})
+        row.last_seen_at, row.reported_state = now, body.state
+        db.commit()
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
+
+
 @router.delete("/bindings/{plan_id}", status_code=204)
 def disconnect_binding(plan_id: UUID, request: Request):
     with session_factory()() as db:
@@ -245,6 +330,7 @@ def disconnect_binding(plan_id: UUID, request: Request):
         row = db.scalar(_owned_binding_query(user.id, plan_id).with_for_update())
         if row:
             db.execute(delete(CloudRailwayCheck).where(CloudRailwayCheck.binding_id == row.id))
+            db.execute(delete(CloudRuntimeSignal).where(CloudRuntimeSignal.binding_id == row.id))
             db.delete(row)
             db.commit()
     return Response(status_code=204)
