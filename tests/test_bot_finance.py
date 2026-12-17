@@ -167,3 +167,28 @@ def test_statement_does_not_infer_missing_totals():
     view = presentation(report)
     assert view.statement is None
     assert view.sections[0][2] == tuple(report.tables)
+
+
+def test_report_waits_for_source_and_distinguishes_timeout(monkeypatch):
+    import portal.bot_finance as finance
+
+    configure(monkeypatch)
+    source, other = source_configuration()
+    client_class = httpx.Client
+
+    def handler(request):
+        config = request.extensions["timeout"]
+        assert config["connect"] == 3
+        assert config["read"] == 20
+        if request.url.host == "other.test":
+            raise httpx.ReadTimeout("synthetic timeout", request=request)
+        return httpx.Response(200, json=payload())
+
+    def test_client(**kwargs):
+        assert not kwargs["follow_redirects"] and not kwargs["trust_env"]
+        return client_class(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr(finance.httpx, "Client", test_client)
+    valid, failure = finance.read_reports((source, other), PERIOD)
+    assert valid.report and not valid.timed_out
+    assert failure.report is None and failure.timed_out

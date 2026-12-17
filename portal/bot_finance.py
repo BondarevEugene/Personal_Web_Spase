@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 REPORT_PATH = "/internal/omni/v1/finance"
 MAX_RESPONSE = 200 * 1024
+REPORT_READ_TIMEOUT_SECONDS = 20
 PERIOD_LIMIT = {"month": 12, "quarter": 4, "half": 2, "year": 1}
 MONTHS = (
     "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
@@ -90,6 +91,7 @@ class Result:
     source: Source
     report: Report | None = None
     generated_label: str = ""
+    timed_out: bool = False
 
 
 def period_from_form(bucket: str, year: int | None, *, today: datetime | None = None) -> Period:
@@ -160,6 +162,8 @@ def read_report(client: httpx.Client, source: Source, period: Period) -> Result:
             raise ValueError("Not a recent report")
         label = generated.astimezone(ZoneInfo("Europe/Kyiv")).strftime("%d.%m.%Y, %H:%M · Киев")
         return Result(source, report, label)
+    except httpx.TimeoutException:
+        return Result(source, timed_out=True)
     except (httpx.HTTPError, ValidationError, ValueError):
         return Result(source)
 
@@ -167,6 +171,6 @@ def read_report(client: httpx.Client, source: Source, period: Period) -> Result:
 def read_reports(sources: tuple[Source, ...], period: Period) -> list[Result]:
     if not sources:
         return []
-    with (httpx.Client(timeout=httpx.Timeout(8, connect=3), follow_redirects=False, trust_env=False) as client,
+    with (httpx.Client(timeout=httpx.Timeout(REPORT_READ_TIMEOUT_SECONDS, connect=3), follow_redirects=False, trust_env=False) as client,
           ThreadPoolExecutor(max_workers=4) as workers):
         return list(workers.map(lambda source: read_report(client, source, period), sources))
