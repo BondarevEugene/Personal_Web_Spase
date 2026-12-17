@@ -33,7 +33,9 @@
     <h2 id="bot-finance-{{ loop.index }}">{{ result.source.title }}</h2>
     {% if result.report %}<span>Обновлено: {{ result.generated_label }}</span>{% endif %}
   </div>
-  {% if not result.report %}
+  {% if result.timed_out %}
+  <p role="status">Mini CRM не успела подготовить отчёт. Нажми «Показать отчёт», чтобы повторить запрос. Текущие значения не загружены.</p>
+  {% elif not result.report %}
   <p role="status">Mini CRM не вернула отчёт. Данные этого бота сейчас недоступны.</p>
   {% else %}
   {% set bot_index = loop.index %}
