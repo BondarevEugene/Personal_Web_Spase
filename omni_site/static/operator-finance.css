@@ -10,8 +10,6 @@
 .ops .finance-filters button { min-height:44px; border:0; cursor:pointer; justify-content:center }
 .ops .finance-source-head { display:flex; align-items:baseline; flex-wrap:wrap; justify-content:space-between; gap:6px 14px }
 .ops .finance-source-head span,.ops .finance-note { color:var(--muted); font-size:.8rem; overflow-wrap:anywhere }
-.ops .finance-jumps { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 14px }
-.ops .finance-jumps a { border:1px solid var(--stroke); border-radius:999px; padding:5px 9px; font-size:.75rem; line-height:1.4 }
 .ops .finance-table-card { border:1px solid var(--stroke); border-radius:14px; padding:10px; margin:0 0 10px; scroll-margin-top:130px }
 .ops .finance-table-card h3 { margin:0 0 6px; overflow-wrap:anywhere; font-size:1rem }
 .ops .finance-table-scroll { max-width:100%; overflow-x:auto; border-radius:8px }
@@ -25,3 +23,51 @@
   .ops .finance-filters { grid-template-columns:minmax(5.2rem, .8fr) minmax(0,1.2fr) }
   .ops .finance-filters label:first-child,.ops .finance-filters button { grid-column:1/-1 }
 }
+
+/* Statement: no extra unit column or horizontal scrolling on phones. */
+.ops .finance-source + .finance-source { margin-top: 1rem }
+.ops .finance-statement {
+  margin:12px 0; border-radius:14px; background:var(--canvas); border:1px solid var(--stroke);
+  overflow:hidden;
+}
+.ops .finance-statement-header {
+  display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:6px 16px;
+  padding:14px 14px 10px;
+}
+.ops .finance-statement-header h3 { margin:0; font-size:clamp(1.03rem,2.6vw,1.35rem); line-height:1.2 }
+.ops .finance-period-mark { font-size:.8rem; margin:0; color:var(--muted) }
+.ops .finance-statement-table {
+  width:100%; border-collapse:collapse; font-size:.88rem; font-variant-numeric:tabular-nums;
+}
+.ops .finance-statement-table :is(th,td) { padding:8px 14px; text-align:left; vertical-align:top }
+.ops .finance-statement-table thead { color:var(--muted); font-size:.74rem; background:var(--raised) }
+.ops .finance-statement-table tbody th { font-weight:630 }
+.ops .finance-statement-table thead th:last-child,.ops td.finance-number { text-align:right }
+.ops .finance-number { white-space:nowrap; font-variant-numeric:tabular-nums }
+.ops .finance-statement-table td { white-space:normal; overflow-wrap:anywhere; max-width:14rem }
+.ops .finance-line-main { border-top:1px solid var(--stroke) }
+.ops .finance-line-detail { color:var(--muted); font-size:.79rem }
+.ops .finance-line-detail th { padding-left:24px; font-weight:500!important }
+.ops .finance-line-total { border-top:2px solid var(--stroke); font-weight:700; background:var(--raised) }
+.ops .finance-line-total td { color:var(--accent) }
+.ops .finance-line-total td.finance-loss { color:#ffb9b9 }
+.ops .finance-statement-notes { padding:8px 14px; color:var(--muted); font-size:.75rem; line-height:1.45 }
+.ops .finance-statement-notes p { margin:3px 0 }
+.ops .finance-fold { border-top:1px solid var(--stroke); min-width:0 }
+.ops .finance-fold summary { cursor:pointer; padding:11px 2px; font-size:.88rem; font-weight:650; min-height:44px; box-sizing:border-box }
+.ops .finance-fold summary::marker { color:var(--accent) }
+.ops .finance-fold-body { display:grid; gap:8px; min-width:0; padding-bottom:8px }
+.ops .finance-fold-body .finance-table-card { margin:0; min-width:0 }
+.ops .finance-table-card h4 { margin:0 0 6px; overflow-wrap:anywhere; font-size:.9rem }
+.ops .finance-table-scroll :is(th,td) { min-width:5rem; padding:6px 8px }
+.ops .finance-metric-scroll :is(th,td) { min-width:0 }
+.ops .finance-metric-scroll td { text-align:right }
+@media(max-width:380px) {
+  .ops .finance-statement-header,.ops .finance-statement-notes { padding-inline:9px }
+  .ops .finance-statement-table :is(th,td) { padding-inline:9px }
+  .ops .finance-line-detail th { padding-left:15px }
+}
+.ops .finance-statement-table thead th:last-child { white-space:nowrap }
+.ops .finance-table-scroll:not(.finance-metric-scroll) thead th { min-width:6rem; overflow-wrap:normal }
+.ops .finance-scroll-hint { display:none }
+@media(max-width:660px) { .ops .finance-scroll-hint { display:block; margin:5px 0 } }

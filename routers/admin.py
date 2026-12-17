@@ -12,6 +12,12 @@ from portal.bot_finance import (
     read_reports,
     source_configuration,
 )
+from portal.bot_finance_view import (
+    financial_number,
+    metric_amount,
+    period_label,
+    presentation,
+)
 from portal.db import session_factory
 from portal.fleet_gateway import configuration as fleet_configuration
 from portal.fleet_gateway import fleet_observations
@@ -117,7 +123,8 @@ def bot_finance(
     response = render(
         request, "admin_finance.html", finance_enabled=True, period=period, period_options=PERIOD_OPTIONS,
         selected_period=f"{period.kind}-{period.index}", sources=sources, selected_bot=bot,
-        results=results, configuration_error=configuration_error,
+        results=results, configuration_error=configuration_error, report_period_label=period_label(period),
+        presentation=presentation, financial_number=financial_number, metric_amount=metric_amount,
     )
     response.headers.update({"Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Vary": "Cookie"})
     return response

@@ -1,12 +1,12 @@
 {% extends "operator_console.html" %}
 {% block section_key %}finance{% endblock %}
 {% block title %}Финансы ботов · OmniFactory{% endblock %}
-{% block assets %}<link rel="stylesheet" href="/studio-assets/operator-finance.css?v=1">{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/operator-finance.css?v=2">{% endblock %}
 {% block content %}
 <header class="operator-head bot-finance-head">
   <div><p class="finance-kicker">OmniFactory / Mini CRM</p><h1>Финансы ботов</h1></div>
 </header>
-<p class="finance-intro">Показатели из Mini CRM каждого бота. Суммы в разных валютах и Stars не складываются.</p>
+<p class="finance-intro">Управленческий отчёт по каждому боту. Суммы разных валют и Stars не складываются.</p>
 <section class="ops-module" aria-labelledby="finance-filter-title">
   <h2 id="finance-filter-title">Отчётный период</h2>
   <form class="finance-filters" method="get" action="/admin/finance">
@@ -37,26 +37,75 @@
   <p role="status">Mini CRM не вернула отчёт. Данные этого бота сейчас недоступны.</p>
   {% else %}
   {% set bot_index = loop.index %}
-  <nav class="finance-jumps" aria-label="Разделы отчёта">
-  {% for table in result.report.tables %}<a href="#finance-{{ bot_index }}-{{ loop.index }}">{{ table.title }}</a>{% endfor %}
-  </nav>
-  {% for table in result.report.tables %}
-  <section class="finance-table-card" id="finance-{{ bot_index }}-{{ loop.index }}">
-    <h3 id="finance-label-{{ bot_index }}-{{ loop.index }}">{{ table.title }}</h3>
-    {% if table.note %}<p class="finance-note">{{ table.note }}</p>{% endif %}
-    {% if table.rows %}
-    <div class="finance-table-scroll" tabindex="0" role="region" aria-labelledby="finance-label-{{ bot_index }}-{{ loop.index }}">
-      <table aria-labelledby="finance-label-{{ bot_index }}-{{ loop.index }}">
-        <thead><tr>{% for column in table.columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>
-        <tbody>{% for row in table.rows %}<tr>
-        {% for value in row %}{% if loop.first %}<th scope="row">{{ value }}</th>{% else %}<td>{{ value }}</td>{% endif %}{% endfor %}
-        </tr>{% endfor %}</tbody>
-      </table>
+  {% set view = presentation(result.report) %}
+  {% if view.statement %}
+  {% set st = view.statement %}
+  <section class="finance-statement" aria-labelledby="statement-{{ bot_index }}">
+    <header class="finance-statement-header">
+      <div><p class="finance-kicker">Выручка и расходы</p>
+      <h3 id="statement-{{ bot_index }}">Отчёт о финансовом результате</h3></div>
+      <p class="finance-period-mark">{{ report_period_label }} · грн</p>
+    </header>
+    <table class="finance-statement-table" aria-labelledby="statement-{{ bot_index }}">
+      <thead><tr><th scope="col">Статья</th><th scope="col">Сумма, грн</th></tr></thead>
+      <tbody>
+      {% for label, amount, style in st.lines %}
+        <tr class="finance-line-{{ style }}"><th scope="row">{{ label }}</th>
+        <td class="finance-number{% if style == 'total' and amount.startswith('(') %} finance-loss{% endif %}">{{ amount }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div class="finance-statement-notes">
+      {% if st.stars is not none %}<p><strong>Поступления в Stars:</strong> {{ st.stars }} Stars отдельно от гривен.</p>{% endif %}
+      {% if st.other_expenses %}<p><strong>Ручные расходы в других валютах:</strong>
+        {% for unit, value in st.other_expenses %}{{ value }} {{ unit }}{% if not loop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
+      {% if st.ai_source %}<p><strong>Источник расходов на AI:</strong> {{ st.ai_source }}.</p>{% endif %}
+      {% if st.note %}<p>{{ st.note }}</p>{% endif %}
     </div>
-    {% elif not table.note %}<p class="finance-note">Нет данных за этот период.</p>{% endif %}
   </section>
+  {% else %}
+  <p class="finance-note" role="status">Итоговая форма для этого источника недоступна. Ниже показаны полученные данные.</p>
+  {% endif %}
+
+  {% for key, caption, tables in view.sections %}
+  <details class="finance-fold" id="finance-{{ bot_index }}-{{ key }}">
+    <summary>{{ caption }}</summary>
+    <div class="finance-fold-body">
+    {% for table in tables %}
+      {% set label_id = 'finance-label-' ~ bot_index ~ '-' ~ key ~ '-' ~ loop.index %}
+      {% set metric = table.columns == ['Показатель', 'Значение', 'Единица'] %}
+      <section class="finance-table-card">
+        <h4 id="{{ label_id }}">{{ table.title }}</h4>
+        {% if table.note %}<p class="finance-note">{{ table.note }}</p>{% endif %}
+        {% if table.rows %}
+        {% if not metric and table.columns|length > 4 %}<p class="finance-note finance-scroll-hint">Листайте таблицу вправо, чтобы увидеть все столбцы.</p>{% endif %}
+        <div class="finance-table-scroll{% if metric %} finance-metric-scroll{% endif %}" tabindex="0" role="region" aria-labelledby="{{ label_id }}">
+          <table aria-labelledby="{{ label_id }}">
+            {% if metric %}
+            <thead><tr><th scope="col">Статья</th><th scope="col">Сумма или значение</th></tr></thead>
+            <tbody>{% for name, value, unit in table.rows %}
+              <tr><th scope="row">{{ name }}</th><td>{{ metric_amount(value, unit) }}</td></tr>
+            {% endfor %}</tbody>
+            {% else %}
+            <thead><tr>{% for column in table.columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>
+            <tbody>{% for row in table.rows %}<tr>
+              {% for value in row %}
+                {% if loop.first %}<th scope="row">{{ value }}</th>
+                {% elif value.lstrip('-').replace('.', '', 1).isdigit() %}<td class="finance-number">{{ financial_number(value) }}</td>
+                {% else %}<td>{{ value }}</td>{% endif %}
+              {% endfor %}
+            </tr>{% endfor %}</tbody>
+            {% endif %}
+          </table>
+        </div>
+        {% elif not table.note %}<p class="finance-note">Нет данных за этот период.</p>{% endif %}
+      </section>
+    {% endfor %}
+    </div>
+  </details>
   {% endfor %}
   {% endif %}
 </section>
 {% endfor %}
+<p class="finance-note">Управленческая форма на данных Mini CRM, не официальная финансовая или налоговая отчётность. Суммы в скобках отрицательные.</p>
 {% endblock %}
