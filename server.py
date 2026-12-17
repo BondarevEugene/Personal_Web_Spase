@@ -75,6 +75,7 @@ from portal.client_projects import router as client_projects_router, operator_ro
 from portal.project_draft_kit import router as project_draft_kit_router
 from portal.graph_checks import router as graph_checks_router
 from portal.graph_pilot import router as graph_pilot_router
+from portal.process_canvas_routes import router as process_canvas_router
 from portal.graph_versions import router as graph_versions_router
 from portal.project_finance import router as project_finance_router
 from portal.project_attachments import (customer_router as customer_attachments_router,
@@ -129,6 +130,7 @@ app.include_router(blueprint_handoff_router)
 app.include_router(graph_project_view_router)
 app.include_router(graph_versions_router)
 app.include_router(graph_pilot_router)
+app.include_router(process_canvas_router)
 app.include_router(graph_checks_router)
 app.include_router(public_search_router)
 app.include_router(studio_leads_router)
