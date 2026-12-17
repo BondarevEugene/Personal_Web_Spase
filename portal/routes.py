@@ -105,11 +105,18 @@ def unsuccessful_login(key: str):
     _LOGIN_ATTEMPTS[key].append(time.monotonic())
 
 
-def create_login(request: Request, db, customer: Customer):
+WORKSPACE_LOGIN_TARGETS = frozenset({"/automation/canvas", "/bots/lab"})
+
+
+def _workspace_login_target(value: str) -> str:
+    return value if value in WORKSPACE_LOGIN_TARGETS else ""
+
+
+def create_login(request: Request, db, customer: Customer, destination: str = ""):
     raw, hashed, expires = new_session()
     db.add(PortalSession(token_hash=hashed, customer_id=customer.id, expires_at=expires))
     db.commit()
-    response = RedirectResponse("/account", status_code=303)
+    response = RedirectResponse(_workspace_login_target(destination) or "/account", status_code=303)
     set_auth_cookie(response, request, raw)
     response.headers["Cache-Control"] = "no-store"
     return response
@@ -178,14 +185,16 @@ def register(request: Request, csrf_token: str = Form(""), username: str = Form(
 @router.get("/login", response_class=HTMLResponse)
 def login_form(request: Request):
     secure_request(request)
-    return form_page(request, "auth.html", mode="login", error=None)
+    return form_page(request, "auth.html", mode="login", error=None,
+                     login_next=_workspace_login_target(request.query_params.get("next", "")))
 
 
 @router.post("/login")
 def login(request: Request, csrf_token: str = Form(""), login: str = Form(""),
-          password: str = Form(""), lang: str = Form("ru")):
+          password: str = Form(""), lang: str = Form("ru"), next: str = Form("")):
     secure_request(request)
     verify_csrf(request, csrf_token)
+    destination = _workspace_login_target(next)
     lang = normalize_language(lang)
     name = login.strip().lower()[:254]
     ip = request.client.host if request.client else "unknown"
@@ -198,9 +207,9 @@ def login(request: Request, csrf_token: str = Form(""), login: str = Form(""),
         if not password_matches(user.password_hash if user else None, password) or not (user and user.is_active):
             unsuccessful_login(key)
             return form_page(request, "auth.html", mode="login",
-                             error="Неверный логин или пароль.", auth_lang=lang)
+                             error="Неверный логин или пароль.", auth_lang=lang, login_next=destination)
         _LOGIN_ATTEMPTS.pop(key, None)
-        return create_login(request, db, user)
+        return create_login(request, db, user, destination)
 
 
 @router.get("", response_class=HTMLResponse)

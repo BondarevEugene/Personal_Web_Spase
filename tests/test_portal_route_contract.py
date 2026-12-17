@@ -24,7 +24,7 @@ def test_bot_lab_guest_redirects_not_404():
     with TestClient(app) as client:
         r=client.get("/bots/lab",follow_redirects=False)
     assert r.status_code==303, r.text[:300]
-    assert r.headers["location"]=="/account/login"
+    assert r.headers["location"]=="/account/login?next=/bots/lab"
 
 
 def test_graph_workspace_and_lab_assets():

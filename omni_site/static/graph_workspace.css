@@ -1,7 +1,6 @@
 /* OMNIFACTORY Graph Studio | practical workspace refinements based on user screenshot.
    Completely scoped to the constructor: no changes to Bot Lab or admin themes. */
 .builder-app .graph-workspace-helper{font-size:12px;line-height:1.5;color:#9bbdd1;margin:7px 3px 13px}
-.builder-app .graph-lab-link{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
 .builder-app.graph-workspace-compact .builder-intro{padding:5px 2px 4px!important;margin:0 0 8px!important;min-height:0}
 .builder-app.graph-workspace-compact .builder-intro h1{font-size:clamp(21px,2vw,28px)!important;line-height:1.1;margin:4px 0!important}
 .builder-app.graph-workspace-compact .builder-intro h1 br{display:none}
@@ -44,7 +43,6 @@
  .builder-app.graph-workspace-compact .builder-page{padding-top:75px!important}
  .builder-app.graph-workspace-compact .builder-toolbar input{max-width:none}
  .builder-app.graph-workspace-compact .builder-canvas-scroll{height:515px;min-height:475px}
- .builder-app .graph-lab-link{width:100%}
 }
 @media(prefers-reduced-motion:reduce){
  .builder-app .graph-node,.builder-app .graph-port{transition:none!important}
@@ -137,3 +135,12 @@
 @media(max-width:700px){.builder-app .graph-groups-controls label{flex:1 1 100%}.builder-app .graph-group{flex-basis:100%}}
 
 .builder-app .graph-node-group-chip{display:inline-block;max-width:100%;align-self:flex-start;padding:3px 7px;font:600 10px/1.3 var(--font);background:#252935;border:1px solid #626b7e;color:#cdd5e3;border-radius:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.graph-entry{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.graph-entry a{display:grid;gap:3px;align-content:center;min-height:56px;padding:9px 12px;border-radius:10px;border:1px solid #475471;background:#172136;color:#e8eefb;text-decoration:none;min-width:0}
+.graph-entry a.graph-entry-primary{background:#292147;border-color:#8e75e0;color:#f6edff}
+.graph-entry a:hover,.graph-entry a:focus-visible{border-color:#c1a5ff}
+.graph-entry strong{font-size:15px;font-weight:750}.graph-entry small{color:#bdc9e1;font-size:12px;line-height:1.35}
+#dialog-editor{scroll-margin-top:88px}
+.graph-fullscreen .graph-entry{display:none}
+@media(max-width:540px){.graph-entry{grid-template-columns:1fr;gap:6px}.graph-entry a{min-height:48px;padding:7px 10px}}

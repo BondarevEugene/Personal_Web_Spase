@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/studio-assets/site.css?v=3">
 <link rel="stylesheet" href="/studio-assets/platform.css?v=1">
 <link rel="stylesheet" href="/studio-assets/builder.css?v=8">
-<link rel="stylesheet" href="/studio-assets/graph_workspace.css?v=2">
+<link rel="stylesheet" href="/studio-assets/graph_workspace.css?v=3">
 <script defer src="/studio-assets/site.js?v=3"></script>
 <script defer src="/studio-assets/graph_history.js?v=1"></script>
 <script defer src="/studio-assets/graph_layout.js?v=1"></script>
@@ -17,22 +17,25 @@
 <link rel="stylesheet" href="/studio-assets/unified_shell.css?v=1">
 </head>
 <body class="platform-app builder-app graph-workspace-compact">
-<a class="skip-link" href="#main">Перейти к редактору</a><div class="grid-noise" aria-hidden="true"></div>
+<a class="skip-link" href="#construction-modes">Перейти к инструментам конструктора</a><div class="grid-noise" aria-hidden="true"></div>
 <header class="site-header" id="site-header"><div class="header-inner container">
 <a class="brand" href="/" aria-label="OmniFactory — платформа"><span class="brand-symbol" aria-hidden="true"><svg viewBox="0 0 38 38" fill="none"><path d="M19 2 35 19 19 36 3 19Z" stroke="currentColor" stroke-width="1.8"/><path d="m19 9 10 10-10 10L9 19Z" fill="currentColor" opacity=".75"/><path d="M19 9v20M9 19h20" stroke="#08121c" stroke-width="1.5"/></svg></span><span class="brand-word">OMNI<span>FACTORY</span><small>PYTHON ENGINEERING / BUILDER</small></span></a>
-<nav id="main-nav" class="nav-links" aria-label="Модули OMNIFACTORY"><a href="/">Платформа</a><a href="/architect" class="active">Конструктор</a><a href="/bots/lab">Bot Lab</a><a href="/automation/studio">Автоматизация</a><a href="/cloud/deploy">Cloud Deploy</a><a href="/projects">Проекты</a><a href="/account">Кабинет</a><a href="/studio">Студия</a><a href="/automation/canvas">Полотно процессов</a></nav>
+<nav id="main-nav" class="nav-links" aria-label="Модули OMNIFACTORY"><a href="/">Платформа</a><a href="/architect" class="active" aria-current="page">Конструктор</a><a href="/automation/canvas">Полотно процессов</a><a href="/bots/lab">Bot Lab</a><a href="/automation/studio">Автоматизация</a><a href="/cloud/deploy">Cloud Deploy</a><a href="/projects">Проекты</a><a href="/account">Кабинет</a><a href="/studio">Студия</a></nav>
 <div class="nav-actions"><a class="header-contact" href="/docs">API <span aria-hidden="true">↗</span></a><button class="menu-toggle" type="button" id="menu-toggle" aria-controls="main-nav" aria-expanded="false" aria-label="Открыть меню"><span></span><span></span></button></div>
 </div></header>
 <main id="main" class="container builder-page">
-<div class="builder-intro"><div><div class="builder-hero-kicker">OMNIFACTORY / GRAPH STUDIO</div><h1>Логика становится<br><span class="gradient-text">видимой.</span></h1><p>Создай Telegram-сценарий от начала до конца: добавь блоки, соедини выходы со входами, проверь логику, протестируй диалог и скачай исполняемый Python-проект. Для реального запуска понадобится токен BotFather и Python-хостинг.</p><div class="builder-hero-metric"><strong>01</strong> Пространство без ограничений по шаблону <strong>02</strong> Соединения и ветвления <strong>03</strong> Python / aiogram 3</div></div><div class="builder-intro-note"><span>PYTHON / AIOGRAM 3</span><strong>Graph Studio v2</strong><small>Черновик сохраняется в текущем браузере, а ZIP содержит самостоятельный aiogram-проект. Автоматическое развёртывание ещё не реализовано.</small></div></div>
-<div class="builder-toolbar">
+<div class="builder-intro"><div><div class="builder-hero-kicker">OMNIFACTORY / GRAPH STUDIO</div><h1>Конструктор</h1><p>Создай Telegram-сценарий от начала до конца: добавь блоки, соедини выходы со входами, проверь логику, протестируй диалог и скачай исполняемый Python-проект. Для реального запуска понадобится токен BotFather и Python-хостинг.</p><div class="builder-hero-metric"><strong>01</strong> Пространство без ограничений по шаблону <strong>02</strong> Соединения и ветвления <strong>03</strong> Python / aiogram 3</div></div><div class="builder-intro-note"><span>PYTHON / AIOGRAM 3</span><strong>Graph Studio v2</strong><small>Черновик сохраняется в текущем браузере, а ZIP содержит самостоятельный aiogram-проект. Автоматическое развёртывание ещё не реализовано.</small></div></div>
+<nav class="graph-entry" id="construction-modes" aria-label="Инструменты конструктора">
+<a class="graph-entry-primary" href="/automation/canvas"><strong>Полотно процессов <span aria-hidden="true">↗</span></strong><small>События, интеграции и ветвления на одной схеме.</small></a>
+<a href="#dialog-editor"><strong>Редактор Telegram-диалогов <span aria-hidden="true">↓</span></strong><small>Сообщения, кнопки и экспорт Python-бота.</small></a>
+</nav>
+<div class="builder-toolbar" id="dialog-editor">
 <label for="scenario-name">Название сценария <input id="scenario-name" type="text" maxlength="100" value="Мой Telegram-бот" autocomplete="off"></label>
 <div class="builder-toolbar-actions">
 <div class="graph-history-actions" role="group" aria-label="История редактирования">
 <button type="button" id="graph-undo" class="button button-line" disabled title="Отменить (Ctrl+Z)" aria-label="Отменить действие">↶ Отменить</button>
 <button type="button" id="graph-redo" class="button button-line" disabled title="Повторить (Ctrl+Shift+Z)" aria-label="Повторить действие">↷ Повторить</button></div>
 <button id="btn-workspace-density" type="button" class="button button-line" aria-pressed="true" aria-controls="graph-workspace-help">Рабочий режим</button>
-<a href="/bots/lab" class="button button-line graph-lab-link">◈ Лаборатория ботов</a>
 <button id="btn-new-scenario" type="button" class="button button-line">＋ Новый бот</button>
 <button id="btn-demo-scenario" type="button" class="button button-line">Пример диалога</button>
 <button id="btn-save" type="button" class="button button-line">Сохранить черновик</button>

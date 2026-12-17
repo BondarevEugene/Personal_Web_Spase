@@ -9,6 +9,11 @@ on:
       - "omni_site/static/process-canvas.*"
       - "templates/builder_pro_final.html"
       - "templates/automation_studio.html"
+      - "portal/routes.py"
+      - "portal/templates/auth.html"
+      - "routers/home.py"
+      - "templates/bot_lab.html"
+      - "omni_site/static/graph_workspace.css"
       - "tests/test_process_canvas.py"
       - ".github/workflows/process_canvas.yml"
   workflow_dispatch:
@@ -25,6 +30,6 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: python -m ruff check automation/engine.py automation/process_canvas.py portal/process_canvas_routes.py tests/test_process_canvas.py
       - run: node --check omni_site/static/process-canvas.js
-      - run: python -m pytest -q tests/test_process_canvas.py tests/test_automation_engine.py tests/test_automation_api.py tests/test_automation_studio.py tests/test_automation_schedule.py
+      - run: python -m pytest -q tests/test_process_canvas.py tests/test_automation_engine.py tests/test_automation_api.py tests/test_automation_studio.py tests/test_automation_schedule.py tests/test_bot_lab.py tests/test_portal_route_contract.py tests/test_platform_navigation.py
         env:
           OMNI_REQUIRE_WEB_BROWSER: "1"

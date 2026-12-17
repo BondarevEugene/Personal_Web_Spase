@@ -56,7 +56,7 @@ def csrf(c):
 
 def test_lab_and_operator_console_require_login(db_ready):
     guest = TestClient(app)
-    assert guest.get("/bots/lab", follow_redirects=False).headers["location"] == "/account/login"
+    assert guest.get("/bots/lab", follow_redirects=False).headers["location"] == "/account/login?next=/bots/lab"
     assert guest.get("/bot-lab", follow_redirects=False).status_code == 303
     for path in ("/admin", "/admin/", "/admin/dashboard"):
         assert guest.get(path, follow_redirects=False).status_code == 401
@@ -65,6 +65,8 @@ def test_lab_and_operator_console_require_login(db_ready):
     c = register("lab_authorized")
     response = c.get("/bots/lab")
     assert response.status_code == 200
+    assert "Пульт" in response.text and "Создать бота" not in response.text
+    assert 'href="#lab-infra"' in response.text
     assert "id=\"lab-bots-list\"" in response.text
     assert response.headers.get("cache-control") == "no-store"
 

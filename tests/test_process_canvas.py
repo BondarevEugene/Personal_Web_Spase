@@ -57,6 +57,25 @@ def test_canvas_routes_and_sandbox(db_ready, monkeypatch):  # noqa: F811
     assert result["status"] == "failed" and result["trace"][-1]["node"] == "create"
 
 
+def test_workspace_login_returns_only_to_known_pages(db_ready):  # noqa: F811
+    register("canvas_login", "canvas-login@test.invalid")
+    guest = TestClient(app)
+    for page in (PATH, "/bots/lab"):
+        response = guest.get(page, follow_redirects=False)
+        assert response.headers["location"] == f"/account/login?next={page}"
+        login = guest.get(response.headers["location"], params={"next": page, "lang": "uk"})
+        assert f'name="next" value="{page}"' in login.text
+    invalid_targets = ("//example.test", "https://example.test", "/automation/canvas?next=//example.test")
+    for target in invalid_targets:
+        login = guest.get("/account/login", params={"next": target})
+        assert 'name="next"' not in login.text
+        result = guest.post("/account/login", data={
+            "csrf_token": guest.cookies["omni_portal_csrf"], "next": target,
+            "login": "canvas_login", "password": "Strong-Password-2026",
+        }, follow_redirects=False)
+        assert result.headers["location"] == "/account"
+
+
 def test_canvas_drafts_are_private_revision_locked_and_allow_unconnected_ports(db_ready):  # noqa: F811
     owner = register("canvas_author", "canvas-author@test.invalid")
     other = register("canvas_other", "canvas-other@test.invalid")
@@ -174,8 +193,16 @@ def test_process_canvas_browser(db_ready):  # noqa: F811
                 playwright.expect(page.get_by_role("region", name="Трасса прогона")).to_be_visible()
 
                 phone = browser.new_page(viewport={"width": 320, "height": 740}, is_mobile=True, has_touch=True)
-                phone.context.add_cookies([{"name": n, "value": v, "url": origin} for n, v in owner.cookies.items()])
-                phone.goto(origin + PATH)
+                phone.goto(origin + "/architect")
+                launcher = phone.get_by_role("navigation", name="Инструменты конструктора")
+                entry = launcher.get_by_role("link", name="Полотно процессов")
+                playwright.expect(entry).to_be_in_viewport()
+                entry.tap()
+                playwright.expect(phone).to_have_url(origin + "/account/login?next=/automation/canvas")
+                phone.locator('input[name="login"]').fill("canvas_browser")
+                phone.locator('input[name="password"]').fill("Strong-Password-2026")
+                phone.locator('form[action="/account/login"] button').tap()
+                playwright.expect(phone).to_have_url(origin + PATH)
                 phone.locator('[data-id="event"] [data-port="next"]').tap()
                 playwright.expect(phone.get_by_role("status")).to_contain_text("Выберите вход")
                 phone.locator('[data-id="lookup"] .pc-card').tap()
