@@ -9,6 +9,7 @@
 {% set root = "/account/graph-project/" ~ project.id %}
 <nav aria-label="Где я"><a href="{{ root }}">← Редактор проекта</a> · <a href="/builder-pro">Graph Studio</a> · <a href="{{ root }}/checks">Проверки сценария</a></nav>
 <h1>Версии сценария</h1>
+<p><a class="button button-line" href="{{ root }}/pilot">Открыть закрытый пилот</a></p>
 <p>{{ project.name }} · Текущий черновик <code>{{ expected[:12] }}</code></p>
 <p>Версия хранит сохранённую схему и её раскладку. Экспорт создаёт ZIP. Ни сохранение, ни восстановление не публикуют и не меняют работающего бота.</p>
 {% if result == "saved" %}<p role="status">Версия сохранена.</p>{% elif result == "restored" %}<p role="status">Черновик восстановлен. Откройте редактор заново, чтобы увидеть сохранённую схему.</p>{% endif %}

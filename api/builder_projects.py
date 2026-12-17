@@ -228,6 +228,8 @@ def update_project(id: str, request: Request, data: ProjectData):
 
 @router.delete("/{id}", status_code=204)
 def delete_project(id: str, request: Request):
+    from portal.graph_pilot import delete_project_pilot
+
     with session_factory()() as db:
         user = customer_required(request, db)
         verify_csrf(request, request.headers.get("X-Omni-CSRF", ""))
@@ -241,6 +243,7 @@ def delete_project(id: str, request: Request):
             ensure_revision(request, row)
             db.execute(delete(BuilderProjectVersion).where(BuilderProjectVersion.project_id == row.id))
             db.execute(delete(BuilderProjectCheck).where(BuilderProjectCheck.project_id == row.id))
+            delete_project_pilot(db, row.id)
             db.delete(row)
             db.commit()
         except OperationalError:

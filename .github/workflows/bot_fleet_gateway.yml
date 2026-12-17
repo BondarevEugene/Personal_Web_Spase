@@ -2,6 +2,7 @@ name: OmniFactory Bot Fleet gateway
 on:
   pull_request:
     paths:
+      - "portal/migrations/versions/20261217_portal_41_pilot.py"
       - 'portal/fleet_gateway.py'
       - 'portal/fleet_direct.py'
       - 'portal/operator_attention.py'
