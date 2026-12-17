@@ -1,4 +1,5 @@
 """Bot Lab authentic inventory and Railway read-only API contract."""
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -9,9 +10,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from automation import railway_oauth
-from automation.railway_inventory import RailwayReadError, list_projects
+from automation.railway_inventory import RailwayReadError
 from portal.db import engine, session_factory
-from portal.models import CloudOAuthConnection, utcnow
+from portal.models import CloudOAuthConnection, Customer, utcnow
 from server import app
 
 BASE = "/api/v1/bot-lab"
@@ -53,13 +54,12 @@ def csrf(c):
     return {"X-Omni-CSRF": res.json()["csrf_token"]}
 
 
-def test_lab_page_requires_login_and_old_admin_redirects(db_ready):
+def test_lab_and_operator_console_require_login(db_ready):
     guest = TestClient(app)
     assert guest.get("/bots/lab", follow_redirects=False).headers["location"] == "/account/login"
     assert guest.get("/bot-lab", follow_redirects=False).status_code == 303
-    assert guest.get("/admin", follow_redirects=False).headers["location"] == "/bots/lab"
-    assert guest.get("/admin/", follow_redirects=False).headers["location"] == "/bots/lab"
-    assert guest.get("/admin/dashboard", follow_redirects=False).headers["location"] == "/bots/lab"
+    for path in ("/admin", "/admin/", "/admin/dashboard"):
+        assert guest.get(path, follow_redirects=False).status_code == 401
     assert guest.get(BASE + "/overview").status_code == 401
     assert guest.get(BASE + "/railway/projects").status_code == 401
     c = register("lab_authorized")
@@ -93,14 +93,13 @@ def test_lab_lists_only_owner_data_and_no_mock_metrics(db_ready):
 
 def test_connected_railway_inventory_is_read_only(db_ready, monkeypatch):
     c = register("lab_railway")
-    from portal.models import Customer
     with session_factory()() as db:
         customer = db.scalar(select(Customer).where(Customer.username == "lab_railway"))
         row = CloudOAuthConnection(customer_id=customer.id, provider="railway",
             remote_subject="railway-subject", remote_name="Team account",
             scopes="project:member", access_ciphertext=railway_oauth.encrypt("test-token"),
             refresh_ciphertext=None,
-            expires_at=utcnow() + __import__("datetime").timedelta(minutes=30),
+            expires_at=utcnow() + timedelta(minutes=30),
             created_at=utcnow(), updated_at=utcnow())
         db.add(row)
         db.commit()
@@ -122,14 +121,13 @@ def test_connected_railway_inventory_is_read_only(db_ready, monkeypatch):
 
 def test_railway_provider_error_does_not_leak_token(db_ready, monkeypatch):
     c = register("lab_provider_fail")
-    from portal.models import Customer
     with session_factory()() as db:
         customer = db.scalar(select(Customer).where(Customer.username == "lab_provider_fail"))
         db.add(CloudOAuthConnection(customer_id=customer.id, provider="railway",
             remote_subject="example-subject", remote_name="Example",
             scopes="", access_ciphertext=railway_oauth.encrypt("do-not-leak"),
             refresh_ciphertext=None,
-            expires_at=utcnow() + __import__("datetime").timedelta(minutes=30),
+            expires_at=utcnow() + timedelta(minutes=30),
             created_at=utcnow(), updated_at=utcnow()))
         db.commit()
     monkeypatch.setattr("api.bot_lab.list_projects",
@@ -175,3 +173,39 @@ def test_deploy_readiness_is_customer_scoped_and_never_claims_live(db_ready):
     assert not all(x["ok"] for x in report["checks"])
     assert other.get(BASE + "/deploy-readiness/" + id).status_code == 404
     assert c.get(BASE + "/deploy-readiness/not-a-uuid").status_code == 404
+
+def test_lab_links_follow_existing_operator_permissions(db_ready, monkeypatch):
+    c = register("lab_operator")
+    with session_factory()() as db:
+        ident = db.scalar(select(Customer.id).where(Customer.username == "lab_operator"))
+    monkeypatch.setenv("OMNI_SUPPORT_OPERATOR_IDS", "")
+    monkeypatch.setenv("OMNI_FINANCE_OPERATOR_IDS", ident)
+    page = c.get("/bots/lab")
+    assert 'href="/admin/fleet"' not in page.text
+    assert 'href="/admin/finance"' not in page.text
+    monkeypatch.setenv("OMNI_SUPPORT_OPERATOR_IDS", ident)
+    monkeypatch.setenv("OMNI_FINANCE_OPERATOR_IDS", "")
+    page = c.get("/bots/lab")
+    assert 'href="/admin/fleet"' in page.text
+    assert 'href="/admin/finance"' not in page.text
+    monkeypatch.setenv("OMNI_FINANCE_OPERATOR_IDS", ident)
+    page = c.get("/bot-lab")
+    assert 'href="/admin/finance"' in page.text
+    assert "В разработке" not in page.text
+
+
+def test_expired_railway_is_not_shown_as_connected(db_ready):
+    c = register("lab_expired")
+    with session_factory()() as db:
+        ident = db.scalar(select(Customer.id).where(Customer.username == "lab_expired"))
+        db.add(CloudOAuthConnection(
+            customer_id=ident, provider="railway", remote_subject="expired-subject",
+            remote_name="Old connection", scopes="", access_ciphertext=railway_oauth.encrypt("unused"),
+            refresh_ciphertext=None, expires_at=utcnow() - timedelta(minutes=1),
+            created_at=utcnow(), updated_at=utcnow(),
+        ))
+        db.commit()
+    overview = c.get(BASE + "/overview").json()
+    assert overview["railway"]["connected"] is False
+    assert overview["railway"]["expired"] is True
+    assert c.get(BASE + "/railway/projects").status_code == 409

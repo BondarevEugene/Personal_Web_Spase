@@ -2,13 +2,15 @@
 from pathlib import Path
 
 from fastapi import APIRouter, Request
-from portal.db import session_factory
-from omni_site.creative_store import read_override, render_home_hero
-from portal.routes import current_customer
-from portal.security import secure_request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from core.templates import render
+from omni_site.creative_store import read_override, render_home_hero
+from portal.bot_finance import finance_operator_ids
+from portal.db import session_factory
+from portal.routes import current_customer
+from portal.security import secure_request
+from portal.support_admin import operator_ids
 
 router = APIRouter(tags=["OmniFactory Platform"])
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -101,8 +103,14 @@ async def bot_lab(request: Request):
     """Authenticated operations workspace, not simulated admin telemetry."""
     secure_request(request)
     with session_factory()() as db:
-        if current_customer(request, db) is None:
+        customer = current_customer(request, db)
+        if customer is None:
             return RedirectResponse("/account/login", status_code=303)
-    response = render(request, "bot_lab.html")
+        customer_id = customer.id.lower()
+    fleet_enabled = customer_id in operator_ids()
+    response = render(
+        request, "bot_lab.html", fleet_enabled=fleet_enabled,
+        finance_enabled=fleet_enabled and customer_id in finance_operator_ids(),
+    )
     response.headers["Cache-Control"] = "no-store"
     return response

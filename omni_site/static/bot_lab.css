@@ -147,3 +147,31 @@
 .lab-release-check b{background:#e8b97d;color:#17232d;border-radius:50%;width:20px;height:20px;text-align:center}
 .lab-release-check.passed b{background:#8cdec3}.lab-release-caution{font-size:12px;background:#42392e;color:#ffdfaf;border-left:3px solid #eec18c;padding:12px;margin:6px 0 0}
 @media(max-width:650px){.lab-release-head{align-items:flex-start;flex-direction:column}.lab-release-panel{padding:14px}}
+
+/* Operations desk: separate destinations without adding another nested toolbar. */
+.lab-body{background:#090b11}
+.lab-sidebar,.lab-detail,.lab-cloud{background:#141824;border-color:#303749;align-self:start}
+.lab-stats article{background:#151b29;border-color:#30394d}
+.lab-intro h1 span{color:#c19cff}
+.lab-ops-dock{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 15px}
+.lab-ops-dock a{display:grid;gap:4px;padding:12px 14px;text-decoration:none;border-radius:14px;background:#1b1930;border:1px solid #504570;color:#f7f0ff;min-width:0}
+.lab-ops-dock a:nth-child(even){background:#102731;border-color:#345864}
+.lab-ops-dock span{font-size:11px;letter-spacing:.055em;color:#c9adff}
+.lab-ops-dock a:nth-child(even) span{color:#72e8e3}
+.lab-ops-dock strong{font-size:13px;overflow-wrap:anywhere}
+.lab-ops-dock a:hover{border-color:#c19cff}
+#lab-projects,#lab-infra,#lab-selection{scroll-margin-top:142px}
+.lab-binding-settings{margin-top:13px;border-top:1px solid #40536a;padding-top:12px}
+.lab-binding-settings summary{cursor:pointer;color:#cbe1f5;font-weight:700;font-size:13px;min-height:32px}
+.lab-resource-report .lab-ops-tag{display:inline-block;border-radius:999px;background:#27344c;padding:5px 10px;font-size:12px;font-weight:750;color:#e6eaff}
+.lab-resource-report .lab-ops-tag[data-tone="ok"]{background:#153d37;color:#91f4d9}
+.lab-resource-report .lab-ops-tag[data-tone="warn"]{background:#4a3528;color:#ffda9e}
+.lab-resource-report .lab-ops-tag[data-tone="error"]{background:#492d3b;color:#ffb6c7}
+.lab-resource-report .lab-facts{margin:10px 0}
+.lab-resource-report a{color:#97eade;text-decoration:underline}
+#lab-resources-inspect{margin-top:9px}
+@media(max-width:550px){
+ .lab-ops-dock{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .lab-ops-dock a{padding:9px 10px;min-height:54px}
+ .lab-resource-workbench .lab-actions .lab-button{min-height:44px}
+}

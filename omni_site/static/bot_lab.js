@@ -2,14 +2,17 @@
 (()=>{
 'use strict';
 const $=id=>document.getElementById(id),BASE='/api/v1/bot-lab';
-let store=null,selected=null,filter='',railwayResources=[];
+let store=null,selected=null,filter='',railwayResources=[],binding=null,resourceEpoch=0,resourceBusy=false;
 const say=(msg,bad=false)=>{$('lab-notice').textContent=msg;$('lab-notice').classList.toggle('error',bad);};
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 function action(text,url,primary=false){
  const a=el('a','lab-button'+(primary?' primary':''),text);
  a.href=url;return a;
 }
-const prettyDate=iso=>iso?new Date(iso).toLocaleString('ru-RU'):'Нет сведений';
+const prettyDate=iso=>{
+ const date=iso?new Date(iso):null;
+ return date&&Number.isFinite(date.valueOf())?date.toLocaleString('ru-RU'):'Нет сведений';
+};
 async function fetchJson(path){
  const response=await fetch(BASE+path,{cache:'no-store',credentials:'same-origin'});
  if(!response.ok)throw Error(response.status===401?'Требуется вход в клиентский кабинет':
@@ -38,7 +41,12 @@ function showList(id,kind,empty){
   b.append(el('small','',kind==='bot'?'Черновик · Graph Studio':
     kind==='plan'?item.mode+' / '+item.provider+' · '+item.status:
     kind==='shared'?'Доступ: '+item.role:'Ревизия '+item.revision));
-  b.addEventListener('click',()=>{selected={entity:kind,id:item.id};renderDetail();renderLists();});
+  b.addEventListener('click',()=>{
+   selected={entity:kind,id:item.id};renderDetail();renderLists();
+   if(window.matchMedia('(max-width: 870px)').matches){
+    $('lab-selection').focus({preventScroll:true});$('lab-selection').scrollIntoView({block:'start'});
+   }
+  });
   root.append(b);
  }
 }
@@ -62,6 +70,7 @@ function renderDetail(){
  document.dispatchEvent(new CustomEvent('omni:bot-selection',{detail:{bot:info&&info.entity==='bot'?{id:info.id,name:info.name}:null,plans:store?.deployments||[]}}));
  clearSecretInput();
  $('lab-enqueue').disabled=!selected||selected.entity!=='plan';
+ resetResourceControls();
  if(!info){
   selected=null;$('lab-selected-name').textContent='Выбери бота слева';
   $('lab-selected-status').textContent='Нет выбора';
@@ -70,7 +79,6 @@ function renderDetail(){
   return;
  }
  $('lab-enqueue').disabled=info.entity!=='plan';
- syncResourceControls();
  $('lab-selected-name').textContent=info.name;
  if(info.entity==='bot'){
   $('lab-selected-status').textContent='Черновик';
@@ -112,10 +120,11 @@ function renderOverview(){
  $('lab-count-plans').textContent=store.deployments.length;
  $('lab-railway-flag').textContent=store.railway.connected?'Подключён':'Не подключён';
  $('lab-railway-desc').textContent=store.railway.connected?
-   store.railway.account_name||'Разрешённый аккаунт':'Перейти к настройке OAuth';
+   store.railway.account_name||'Разрешённый аккаунт':store.railway.expired?'Обнови доступ':'Настрой доступ';
  $('lab-cloud-status').textContent=store.railway.connected?
    'Подключён Railway · '+(store.railway.account_name||'аккаунт')+
     ' · истекает '+prettyDate(store.railway.access_expires_at):
+   store.railway.expired?'Доступ к Railway истёк. Обнови его в Cloud Deploy.':
    'Railway не подключён. Для чтения проектов разреши доступ через Cloud Deploy.';
  $('lab-check-railway').disabled=!store.railway.connected;
  renderLists();renderDetail();
@@ -128,7 +137,7 @@ async function refresh(){
   renderOverview();
   say('Данные загружены из клиентской базы OMNIFACTORY. Планы не считаются работающими ботами.');
  }catch(err){
-  store=null;selected=null;
+  store=null;selected=null;resetResourceControls();
   say(err.message,true);
   for(const id of ['lab-bots-list','lab-plans-list','lab-flows-list'])
    $(id).textContent='Нет проверенных данных.';
@@ -228,16 +237,26 @@ function setOptions(id,items,emptyLabel){
 }
 function syncResourceControls(){
  const enabled=Boolean(currentByocPlan());
+ $('lab-resource-workbench').hidden=!enabled;
+ const editable=enabled&&!resourceBusy&&Boolean(store?.railway.connected)&&!binding;
  ['lab-resources-load','lab-resource-project','lab-resource-service','lab-resource-environment']
- .forEach(id=>$(id).disabled=!enabled);
- $('lab-resources-bind').disabled=!enabled||!$('lab-resource-project').value||
+ .forEach(id=>$(id).disabled=!editable);
+ $('lab-resources-bind').disabled=!editable||!$('lab-resource-project').value||
    !$('lab-resource-service').value||!$('lab-resource-environment').value;
- $('lab-resources-inspect').disabled=!enabled;
- $('lab-resources-unlink').disabled=!enabled;
- if(!enabled){
-  $('lab-resource-report').textContent='Выбери сохранённый план BYOC для просмотра инфраструктуры.';
-  $('lab-resources-inspect').disabled=true;$('lab-resources-unlink').disabled=true;
- }else void loadBinding();
+ $('lab-resources-inspect').disabled=!enabled||resourceBusy||!binding||!store?.railway.connected;
+ $('lab-resources-unlink').disabled=!enabled||resourceBusy||!binding;
+}
+function resetResourceControls(){
+ resourceEpoch+=1;binding=null;
+ const plan=currentByocPlan();
+ resourceBusy=Boolean(plan);
+ $('lab-resource-workbench').querySelector('details').open=false;
+ setOptions('lab-resource-project',[],'Загрузить проекты');
+ setOptions('lab-resource-service',[],'Выбрать сервис');
+ setOptions('lab-resource-environment',[],'Выбрать окружение');
+ $('lab-resource-report').textContent='Проверяем привязку плана…';
+ syncResourceControls();
+ if(plan)void loadBinding(plan.id,resourceEpoch);
 }
 async function resourceApi(url,options={}){
  const response=await fetch(RESOURCES+url,{cache:'no-store',credentials:'same-origin',...options});
@@ -247,91 +266,120 @@ async function resourceApi(url,options={}){
  }
  return response.status===204?null:response.json();
 }
+const railwayStates={
+ SUCCESS:['Деплой успешен','ok'],FAILED:['Деплой завершился ошибкой','error'],
+ CRASHED:['Деплой упал','error'],BUILDING:['Сборка','warn'],DEPLOYING:['Развёртывание','warn'],
+ QUEUED:['В очереди','warn'],WAITING:['Ожидает запуска','warn'],REMOVED:['Деплой удалён','warn'],
+ NO_DEPLOYMENT:['Деплоев нет','warn']
+};
+function bindingReport(data,problem=''){
+ const root=$('lab-resource-report');root.replaceChildren();
+ if(!data?.binding){
+  root.append(el('p','lab-muted',problem||(
+   store?.railway.connected?'Сервис не привязан. Открой «Привязка сервиса».':
+   'Сервис не привязан. Настрой доступ к Railway, затем выбери сервис.')));
+  return;
+ }
+ const saved=data.binding,provider=data.provider,instance=provider?.instance;
+ const raw=provider?(provider.deployment?.status||'NO_DEPLOYMENT'):saved.last_provider_status;
+ const [label,tone]=Object.hasOwn(railwayStates,raw)?railwayStates[raw]:['Статус не подтверждён','warn'];
+ const badge=el('span','lab-ops-tag',label);badge.dataset.tone=provider?tone:'';
+ root.append(badge);
+ root.append(el('p','lab-muted',problem||(
+  provider?'Данные получены от Railway. Ответ самого бота не проверялся.':
+  'Сохранённый статус. Нажми «Проверить статус в Railway», чтобы получить свежий.')));
+ if(!store?.railway.connected)root.append(el('p','lab-muted','Для новой проверки обнови доступ к Railway.'));
+ const facts=el('div','lab-facts');root.append(facts);
+ fact(facts,'Сервис',provider?.service?.name||saved.service_id);
+ fact(facts,'Последняя успешная проверка',prettyDate(saved.last_checked_at));
+ if(provider&&provider.deployment)fact(facts,'Последний деплой',prettyDate(provider.deployment.created_at));
+ if(instance){
+  fact(facts,'Реплики',Number.isInteger(instance.replicas)?String(instance.replicas):'Нет сведений');
+  fact(facts,'Проверка Railway',instance.healthcheck_configured?'Настроена':'Не настроена');
+ }
+ const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+ if([saved.project_id,saved.service_id,saved.environment_id].every(id=>typeof id==='string'&&uuid.test(id))){
+  const link=el('a','','Открыть сервис в Railway ↗');
+  link.href='https://railway.com/project/'+saved.project_id+'/service/'+saved.service_id+'?environmentId='+saved.environment_id;
+  link.target='_blank';link.rel='noopener noreferrer';root.append(link);
+ }
+}
+async function runResource(work,onError){
+ const plan=currentByocPlan();if(!plan||resourceBusy)return;
+ const epoch=resourceEpoch;
+ const active=()=>epoch===resourceEpoch;
+ resourceBusy=true;syncResourceControls();
+ try{await work(plan,active);}catch(err){if(active())onError(err);}
+ finally{if(active()){resourceBusy=false;syncResourceControls();}}
+}
 async function loadResourceOptions(){
- if(!currentByocPlan())return say('Выбери план BYOC.',true);
- try{
+ await runResource(async (_plan,active)=>{
   const data=await fetchJson('/railway/projects');
+  if(!active())return;
   railwayResources=data.projects;
   setOptions('lab-resource-project',railwayResources,'Выбери проект');
   setOptions('lab-resource-service',[],'Выбери сервис');
   setOptions('lab-resource-environment',[],'Выбери окружение');
-  $('lab-resource-report').textContent='Railway вернул '+railwayResources.length+' доступных проектов. Выбери проект, сервис и окружение.';
-  syncResourceControls();
- }catch(err){say('Не удалось получить ресурсы: '+err.message,true);}
+  bindingReport({binding:null},railwayResources.length?'Выбери проект, сервис и окружение.':'Railway не вернул доступных проектов.');
+ },err=>bindingReport({binding:null},'Не удалось получить проекты Railway: '+err.message));
 }
 function projectChanged(){
  const project=selectedResourceProject();
  setOptions('lab-resource-service',project?.services||[],'Выбери сервис');
  setOptions('lab-resource-environment',project?.environments||[],'Выбери окружение');
- $('lab-resources-bind').disabled=true;
+ syncResourceControls();
 }
-function bindingReport(data){
- const root=$('lab-resource-report');root.replaceChildren();
- if(!data?.binding){
-  root.append(el('p','lab-muted','Привязанный Railway-сервис не найден.'));
-  return;
- }
- const binding=data.binding;
- root.append(el('strong','', 'Привязан сервис: '+binding.service_id));
- root.append(el('p','','Проект: '+binding.project_id+' · окружение: '+binding.environment_id));
- root.append(el('p','','Последняя проверка: '+prettyDate(binding.last_checked_at)));
- if(data.provider){
-  const deployment=data.provider.deployment;
-  root.append(el('p','', 'Railway deployment: '+(deployment?deployment.status:'отсутствует')));
-  if(deployment)root.append(el('p','', 'ID деплоя: '+deployment.id));
-  root.append(el('p','lab-muted','Статус Railway не подтверждает работоспособность Telegram-бота. Нужна проверка /health и Webhook.'));
- }
-}
-async function loadBinding(){
- const plan=currentByocPlan();
- if(!plan)return;
- const requested=plan.id;
+async function loadBinding(planId,epoch){
  try{
-  const result=await resourceApi('/bindings/'+encodeURIComponent(requested));
-  if(!currentByocPlan()||currentByocPlan().id!==requested)return;
-  $('lab-resources-inspect').disabled=!result.binding;
-  $('lab-resources-unlink').disabled=!result.binding;
+  const result=await resourceApi('/bindings/'+encodeURIComponent(planId));
+  if(epoch!==resourceEpoch)return;
+  binding=result.binding;
   bindingReport(result);
  }catch(err){
-  $('lab-resources-inspect').disabled=true;
-  $('lab-resources-unlink').disabled=true;
-  $('lab-resource-report').textContent='Не удалось получить привязку: '+err.message;
+  if(epoch===resourceEpoch){
+   bindingReport(null,'Не удалось прочитать привязку. Обнови данные Bot Lab и попробуй снова.');
+   return;
+  }
+ }finally{
+  if(epoch===resourceEpoch){
+   resourceBusy=false;
+   syncResourceControls();
+  }
  }
 }
 async function bindResource(){
- const plan=currentByocPlan();
- if(!plan)return;
  const project_id=$('lab-resource-project').value,
        service_id=$('lab-resource-service').value,
        environment_id=$('lab-resource-environment').value;
- if(!project_id||!service_id||!environment_id)return;
- if(!window.confirm('Привязать существующий Railway-сервис? Это только чтение и не создаёт инфраструктуру.'))return;
- try{
+ if(!project_id||!service_id||!environment_id||binding||resourceBusy)return;
+ if(!window.confirm('Привязать существующий сервис? Сам сервис и счета Railway не изменятся.'))return;
+ await runResource(async (plan,active)=>{
   const report=await resourceApi('/bindings',{method:'POST',headers:{
-    'Content-Type':'application/json','X-Omni-CSRF':await csrf()},
-    body:JSON.stringify({plan_id:plan.id,project_id,service_id,environment_id})});
-  if(!currentByocPlan()||currentByocPlan().id!==plan.id)return;
-  bindingReport(report);$('lab-resources-inspect').disabled=false;$('lab-resources-unlink').disabled=false;
-  say('Сервис подтверждён через Railway GraphQL и привязан к плану.');void reviewPlan(plan.id);
- }catch(err){say('Ошибка привязки: '+err.message,true);}
+   'Content-Type':'application/json','X-Omni-CSRF':await csrf()},
+   body:JSON.stringify({plan_id:plan.id,project_id,service_id,environment_id})});
+  if(!active())return;
+  binding=report.binding;bindingReport(report);
+  $('lab-resource-workbench').querySelector('details').open=false;
+ },err=>bindingReport(null,'Не удалось привязать сервис: '+err.message));
 }
 async function inspectResource(){
- const plan=currentByocPlan();if(!plan)return;
- try{
+ if(!binding||resourceBusy)return;
+ await runResource(async (plan,active)=>{
+  $('lab-resource-report').textContent='Запрашиваем свежий статус Railway…';
   const report=await resourceApi('/bindings/'+encodeURIComponent(plan.id)+'/inspect');
-  if(!currentByocPlan()||currentByocPlan().id!==plan.id)return;
-  bindingReport(report);say('Получен настоящий статус сервиса Railway. Healthcheck бота ещё не подтверждён.');
- }catch(err){say('Ошибка проверки Railway: '+err.message,true);}
+  if(!active())return;
+  binding=report.binding;bindingReport(report);
+ },err=>bindingReport({binding},'Railway не ответил на проверку: '+err.message+' Показан сохранённый статус.'));
 }
 async function unlinkResource(){
- const plan=currentByocPlan();if(!plan)return;
- if(!window.confirm('Отвязать сервис от плана? Сам сервис Railway НЕ удаляется.'))return;
- try{
+ if(!binding||resourceBusy)return;
+ if(!window.confirm('Отвязать сервис от плана? Сам сервис Railway не удаляется.'))return;
+ await runResource(async (plan,active)=>{
   await resourceApi('/bindings/'+encodeURIComponent(plan.id),{
    method:'DELETE',headers:{'X-Omni-CSRF':await csrf()}});
-  $('lab-resources-inspect').disabled=true;$('lab-resources-unlink').disabled=true;
-  bindingReport({binding:null});say('Привязка удалена. Railway-сервис не затронут.');
- }catch(err){say('Ошибка отвязки: '+err.message,true);}
+  if(!active())return;
+  binding=null;bindingReport(null);
+ },err=>bindingReport({binding},'Не удалось отвязать сервис: '+err.message));
 }
 
 const SEC='/api/v1/bot-security';

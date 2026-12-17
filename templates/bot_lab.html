@@ -3,8 +3,8 @@
 <title>Bot Lab · OmniFactory Managed Cloud</title><meta name="theme-color" content="#081828">
 <link rel="stylesheet" href="/studio-assets/site.css?v=3">
 <link rel="stylesheet" href="/studio-assets/legacy_refresh.css?v=1">
-<link rel="stylesheet" href="/studio-assets/bot_lab.css?v=7">
-<script defer src="/studio-assets/bot_lab.js?v=6"></script>
+<link rel="stylesheet" href="/studio-assets/bot_lab.css?v=8">
+<script defer src="/studio-assets/bot_lab.js?v=7"></script>
 <script defer src="/studio-assets/bot_lab_release.js?v=1"></script>
 <script defer src="/studio-assets/bot_lab_runtime.js?v=1"></script><link rel="stylesheet" href="/studio-assets/unified_shell.css?v=1">
 </head>
@@ -17,10 +17,16 @@
 <div class="lab-intro">
  <div><p class="lab-kicker">OMNIFACTORY / BOT OPERATIONS / LABORATORY</p>
  <h1>Лаборатория <span>ботов.</span></h1>
- <p>Один центр управления жизненным циклом бота: сценарий, проверка, подготовка публикации, инфраструктура и наблюдение за результатом. Здесь показываются только данные твоего аккаунта.</p></div>
+ <p>Здесь можно подготовить сценарий, проверить релиз и увидеть состояние привязанного Railway-сервиса.</p></div>
  <div class="lab-heading-actions"><a class="lab-button primary" href="/architect">＋ Создать бота</a><a class="lab-button" href="/cloud/deploy">Подготовить деплой</a></div>
 </div>
 <p class="lab-notice" id="lab-notice" role="status" aria-live="polite">Загружаем данные лаборатории…</p>
+<section class="lab-ops-dock" aria-label="Рабочие разделы">
+ <a href="#lab-projects"><span>01 · Проекты</span><strong>Мои боты и планы</strong></a>
+ <a href="#lab-infra"><span>02 · Инфраструктура</span><strong>Подключение Railway</strong></a>
+ {% if fleet_enabled %}<a href="/admin/fleet"><span>03 · Операторам</span><strong>Bot Fleet</strong></a>{% endif %}
+ {% if finance_enabled %}<a href="/admin/finance"><span>04 · Отчётность</span><strong>Финансы ботов</strong></a>{% endif %}
+</section>
 <section class="lab-stats" aria-label="Сводка по аккаунту">
  <article><span>Черновики ботов</span><strong id="lab-count-bots">—</strong><small>Graph Studio</small></article>
  <article><span>Автоматизации</span><strong id="lab-count-flows">—</strong><small>Automation Studio</small></article>
@@ -28,7 +34,7 @@
  <article><span>Railway</span><strong id="lab-railway-flag">—</strong><small id="lab-railway-desc">Подключение аккаунта</small></article>
 </section>
 <div class="lab-workspace">
- <aside class="lab-sidebar" aria-label="Мои проекты">
+ <aside id="lab-projects" class="lab-sidebar" aria-label="Мои проекты">
   <div class="lab-panel-heading"><h2>Мои боты</h2><button id="lab-refresh" class="lab-small">Обновить</button></div>
   <label class="lab-search-label" for="lab-search">Поиск по названию</label>
   <input id="lab-search" class="lab-search" type="search" placeholder="Найти бота или план…">
@@ -42,7 +48,7 @@
   <div class="lab-sidebar-group"><span>Планы Cloud Deploy</span><div id="lab-plans-list" class="lab-items">Загрузка…</div></div>
   <div class="lab-sidebar-group"><span>Автоматизации</span><div id="lab-flows-list" class="lab-items">Загрузка…</div></div>
  </aside>
- <section class="lab-detail" aria-label="Карточка выбранного проекта">
+ <section id="lab-selection" class="lab-detail" tabindex="-1" aria-label="Карточка выбранного проекта">
   <div class="lab-panel-heading"><div><span class="lab-kicker">PROJECT WORKBENCH</span><h2 id="lab-selected-name">Выбери бота слева</h2></div><span class="lab-state" id="lab-selected-status">Нет выбора</span></div>
   <p id="lab-selected-summary" class="lab-muted">Здесь появятся действия, соответствующие фактическому состоянию выбранного проекта.</p>
   <div id="lab-selected-facts" class="lab-facts"></div>
@@ -100,9 +106,12 @@
     <div id="lab-release-results" class="lab-release-results" aria-live="polite">Выбери собственного бота и план размещения.</div>
     <h3>Мои запросы на релиз</h3><div id="lab-release-history" class="lab-jobs">Пока не загружено.</div>
   </section>
-  <section class="lab-resource-workbench" aria-label="Подключение существующего Railway-сервиса">
+  <section class="lab-resource-workbench" id="lab-resource-workbench" hidden aria-label="Подключение существующего Railway-сервиса">
     <h3>Инфраструктура проекта · Railway BYOC</h3>
-    <p class="lab-muted">Для выбранного BYOC-плана можно связать существующий сервис из подключённого Railway. Список проверяется через Railway API — чужие ресурсы подключить нельзя.</p>
+    <div id="lab-resource-report" class="lab-resource-report" aria-live="polite"></div>
+    <div class="lab-actions"><button id="lab-resources-inspect" type="button" class="lab-button primary" disabled>Проверить статус в Railway</button></div>
+    <details class="lab-binding-settings"><summary>Привязка сервиса</summary>
+    <p class="lab-muted">Выбери существующий сервис из своего аккаунта Railway. Привязка не меняет сам сервис.</p>
     <div class="lab-resource-fields">
       <label>Проект<select id="lab-resource-project"><option value="">Получить проекты Railway</option></select></label>
       <label>Сервис<select id="lab-resource-service"><option value="">Выбрать сервис</option></select></label>
@@ -111,10 +120,9 @@
     <div class="lab-actions">
       <button id="lab-resources-load" type="button" class="lab-button">Загрузить ресурсы</button>
       <button id="lab-resources-bind" type="button" class="lab-button" disabled>Привязать сервис</button>
-      <button id="lab-resources-inspect" type="button" class="lab-button" disabled>Проверить статус</button>
       <button id="lab-resources-unlink" type="button" class="lab-button" disabled>Отвязать</button>
     </div>
-    <div id="lab-resource-report" class="lab-resource-report" aria-live="polite">Выбери план Railway BYOC слева.</div>
+    </details>
   </section>
   <h3>Очередь публикаций</h3>
   <p class="lab-muted">Создай dry-run задачу для выбранного плана: реальная публикация пока заблокирована. История сохраняется в БД.</p>
@@ -129,20 +137,16 @@
   </div>
   <div class="lab-safety"><strong>Прозрачный статус</strong><p>Сохранённый проект или план развёртывания ещё не означает, что Telegram-бот работает. Настоящий статус «Запущен» должен подтверждаться ответом Railway и проверкой приложения.</p></div>
  </section>
- <aside class="lab-cloud" aria-label="Инфраструктура">
-  <div class="lab-panel-heading"><h2>Cloud Control</h2><span class="lab-kicker">RAILWAY</span></div>
+ <aside class="lab-cloud" id="lab-infra" aria-label="Инфраструктура">
+  <div class="lab-panel-heading"><h2>Подключение Railway</h2><span class="lab-kicker">RAILWAY</span></div>
   <div class="lab-cloud-status" id="lab-cloud-status">Проверяем подключение…</div>
-  <div class="lab-actions"><a class="lab-button" href="/cloud/deploy">Управлять Railway</a><button id="lab-check-railway" class="lab-button" type="button">Проверить проекты</button></div>
+  <div class="lab-actions"><a class="lab-button" href="/cloud/deploy">Настроить доступ</a><button id="lab-check-railway" class="lab-button" type="button">Показать проекты</button></div>
   <p class="lab-muted">Список ресурсов запрашивается у Railway через разрешённое подключение, без изменения или создания сервисов.</p>
   <div id="lab-provider-projects" class="lab-provider-list"><span class="lab-muted">Проекты Railway ещё не загружены.</span></div>
-  <h3>Операции сервиса</h3>
-  <div class="lab-disabled-list"><span>Запустить / Перезапустить <em>В разработке</em></span>
-  <span>Логи и ошибки <em>В разработке</em></span><span>Откат версии <em>В разработке</em></span>
-  <span>Затраты и лимиты <em>В разработке</em></span></div>
-  <a class="lab-doc-link" href="/docs">Текущий API OmniFactory</a>
+  <p class="lab-muted">Чтобы проверить конкретный сервис, открой свой план Railway в списке проектов и привяжи к нему сервис.</p>
+  <a class="lab-doc-link" href="#lab-projects">К моим планам ↑</a>
  </aside>
 </div>
-<section class="lab-next"><div><span class="lab-kicker">DEPLOYMENT CONTROL PLANE</span><h2>От сценария до работающего продукта</h2><p>В текущей версии доступны создание, тестирование, хранение проектов и подготовка размещения. Автоматическое создание платных Railway-сервисов будет включено только после проверки интеграции, разрешений и бюджета.</p></div><a class="lab-button primary" href="/cloud/deploy">Перейти в Cloud Deploy</a></section>
 </main>
 <footer class="omni-footer"><div class="omni-footer-inner"><div><strong>OMNIFACTORY</strong><p>Bot Lab · управление ботами и инфраструктурой на базе проверенных данных</p></div><nav class="omni-footer-links"><a href="/">Платформа</a><a href="/architect">Bot Builder</a><a href="/automation/studio">Automation Studio</a><a href="/cloud/deploy">Cloud Deploy</a></nav></div></footer>
 </body></html>
