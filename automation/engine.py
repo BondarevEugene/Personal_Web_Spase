@@ -28,7 +28,7 @@ MAX_STEPS = 50
 class WorkflowNode(BaseModel):
     id: str = Field(min_length=1, max_length=40)
     kind: Literal["trigger", "set", "condition", "transform", "http", "google_docs",
-                  "google_sheets", "facebook_page", "instagram", "approval", "end"]
+                  "google_sheets", "facebook_page", "instagram", "approval", "end", "canvas_block"]
     next: str | None = None
     true_target: str | None = None
     false_target: str | None = None
@@ -55,7 +55,7 @@ class WorkflowNode(BaseModel):
                 raise ValueError("Invalid transition ID")
         if self.kind == "condition" and not (self.true_target and self.false_target):
             raise ValueError("Condition requires two branches")
-        if self.kind not in {"condition", "end", "approval"} and not self.next:
+        if self.kind not in {"condition", "end", "approval", "canvas_block"} and not self.next:
             raise ValueError("Node requires next transition")
         if self.kind == "end" and (self.next or self.true_target or self.false_target):
             raise ValueError("End cannot have outgoing transitions")
@@ -310,6 +310,9 @@ class ConnectorExecutor:
 def execute(workflow: WorkflowDefinition, input_data: dict[str, Any] | None = None,
             *, live: bool = False, approval: bool = False) -> RunResult:
     """Deterministic bounded interpreter with per-node explainable trace."""
+    kinds = {node.kind for node in workflow.nodes}
+    if "canvas_block" in kinds and (live or kinds != {"canvas_block"}):
+        raise ValueError("Полотно допускает только изолированный тестовый прогон")
     variables = bounded(dict(input_data or {}))
     if any(not IDENT.fullmatch(k) for k in variables):
         raise ValueError("Input variable keys must be identifiers")
@@ -321,7 +324,15 @@ def execute(workflow: WorkflowDefinition, input_data: dict[str, Any] | None = No
         node = nodes[current]
         item = {"step": step + 1, "node": node.id, "kind": node.kind}
         try:
-            if node.kind == "trigger":
+            if node.kind == "canvas_block":
+                from automation.process_canvas import step as canvas_step
+
+                current, detail = canvas_step(node, variables)
+                item.update(detail, target=current)
+                if current is None:
+                    trace.append(item)
+                    return RunResult("completed", trace, variables, len(trace))
+            elif node.kind == "trigger":
                 current = node.next
             elif node.kind == "set":
                 name = node.config["variable"]

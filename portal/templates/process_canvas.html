@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Полотно процессов · OmniFactory</title>
+<link rel="stylesheet" href="/studio-assets/process-canvas.css?v=1">
+<script src="/studio-assets/process-canvas.js?v=1" defer></script>
+</head><body><header class="pc-top">
+<a href="/builder-pro" class="pc-brand">◈ OMNIFACTORY</a>
+<nav aria-label="Разделы"><a href="/builder-pro">Graph Studio</a><a href="/automation/studio">Автоматизация</a><a href="/account">Кабинет</a></nav>
+</header><main>
+<div id="process-bootstrap" hidden data-csrf="{{ csrf_token }}" data-initial='{{ initial|tojson }}'></div>
+<section class="pc-heading"><div><p>GRAPH STUDIO / ПРОЦЕССЫ</p><h1>Полотно процессов</h1></div>
+<span class="pc-badge">● Тестовый режим</span></section>
+<div class="pc-toolbar">
+<label>Название <input id="pc-title" maxlength="100"></label>
+<label>Черновики <select id="pc-drafts"><option value="">Выбрать…</option></select></label>
+<button id="pc-load" type="button">Открыть</button>
+<button id="pc-new" type="button">Шаблон заявки</button>
+<button id="pc-save" type="button">Сохранить</button>
+<label>Сценарий проверки <select id="pc-fixture"></select></label>
+<button id="pc-run" type="button" class="pc-primary">Прогнать</button>
+</div>
+<p class="pc-status" role="status" id="pc-status">Подключения имитируются. Заявки и сообщения не отправляются.</p>
+<div class="pc-grid">
+<aside class="pc-panel pc-palette"><h2>Блоки</h2><div id="pc-palette"></div></aside>
+<section class="pc-view" aria-label="Схема процесса" tabindex="0">
+<div id="pc-board" class="pc-board">
+<svg id="pc-wires" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+<marker id="pc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+<path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke"></path></marker>
+</defs><g id="pc-edges"></g></svg>
+<div id="pc-blocks"></div></div></section>
+<aside class="pc-panel pc-inspector" aria-label="Настройки блока"><h2>Настройки</h2><div id="pc-inspector">Нажмите на блок.</div></aside>
+</div>
+<section class="pc-panel pc-history" aria-label="Трасса прогона"><h2>Что произошло в прогоне</h2>
+<p>Нажмите на шаг, чтобы увидеть вход, выход и выбранную стрелку.</p><ol id="pc-history"></ol></section>
+</main></body></html>
