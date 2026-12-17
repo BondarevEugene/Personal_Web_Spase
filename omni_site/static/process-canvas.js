@@ -7,7 +7,11 @@
   const svg = "http://www.w3.org/2000/svg";
   const view = $("board").parentElement;
   let canvas = copy(example), selection = null, arm = null, trace = [], dirty = false, busy = false;
-  let saved = null, drafts = [];
+  let saved = null, drafts = [], insert = null, pan = null;
+  const camera = {x: 0, y: 0, scale: 1};
+  const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+  const width = 168, height = 78;
+  const mobile = () => matchMedia("(max-width: 640px)").matches;
   const notice = (message) => { $("status").textContent = message; };
   const el = (tag, text) => {
     const node = document.createElement(tag);
@@ -28,94 +32,300 @@
   const find = (id) => canvas.blocks.find((b) => b.id === id);
   const mayLink = (target, source) => target.id !== source.id && target.kind !== "trigger";
 
+  function paintCamera() {
+    $("board").style.transform = `translate(${camera.x}px,${camera.y}px) scale(${camera.scale})`;
+    view.style.setProperty("--grid", `${20 * camera.scale}px`);
+    view.style.setProperty("--grid-x", `${camera.x}px`);
+    view.style.setProperty("--grid-y", `${camera.y}px`);
+    $("fit").textContent = `${Math.round(camera.scale * 100)}%`;
+  }
+
+  function zoom(scale, x = view.clientWidth / 2, y = view.clientHeight / 2) {
+    const next = clamp(scale, .18, 1.8), ratio = next / camera.scale;
+    camera.x = x - (x - camera.x) * ratio;
+    camera.y = y - (y - camera.y) * ratio;
+    camera.scale = next; paintCamera();
+  }
+
+  function fit() {
+    const left = Math.min(...canvas.blocks.map((b) => b.x));
+    const top = Math.min(...canvas.blocks.map((b) => b.y));
+    const w = Math.max(...canvas.blocks.map((b) => b.x + width)) - left + 64;
+    const h = Math.max(...canvas.blocks.map((b) => b.y + height)) - top + 64;
+    const availableH = Math.max(120, view.clientHeight - 150);
+    camera.scale = clamp(Math.min(1, view.clientWidth / w, availableH / h), .18, 1);
+    camera.x = Math.max(24, (view.clientWidth - w * camera.scale) / 2 + 32 * camera.scale) - left * camera.scale;
+    camera.y = Math.max(66, (availableH - h * camera.scale) / 2 + 65) - top * camera.scale;
+    paintCamera();
+  }
+
+  function world(clientX, clientY) {
+    const rect = view.getBoundingClientRect();
+    return [(clientX - rect.left - camera.x) / camera.scale, (clientY - rect.top - camera.y) / camera.scale];
+  }
+  const portY = (port) => port === "false_target" ? 57 : port === "true_target" ? 23 : 39;
+  function curve(x, y, tx, ty) {
+    const bend = Math.max(32, Math.abs(tx - x) / 2);
+    return `M${x} ${y} C${x+bend} ${y} ${tx-bend} ${ty} ${tx} ${ty}`;
+  }
+
   function drawEdges() {
-    const layer = $("edges"); layer.replaceChildren();
+    const layer = $("edges"), actions = $("edge-actions");
+    layer.replaceChildren(); actions.replaceChildren();
     for (const block of canvas.blocks) {
       for (const [port, id] of Object.entries(block.links)) {
         const target = find(id);
         if (!target) continue;
-        const x = block.x + 168, y = block.y + 39 + (port === "false_target" ? 15 : 0);
-        const tx = target.x - 4, ty = target.y + 39;
-        const bend = Math.max(42, Math.abs(tx - x) / 2);
+        const x = block.x + width, y = block.y + portY(port);
+        const tx = target.x, ty = target.y + height / 2;
         const path = document.createElementNS(svg, "path");
-        path.setAttribute("d", `M${x} ${y} C${x+bend} ${y} ${tx-bend} ${ty} ${tx} ${ty}`);
+        path.setAttribute("d", curve(x, y, tx, ty));
         path.setAttribute("class", trace.some((t) => t.node === block.id && t.port === port && t.target === id)
           ? "pc-wire active" : "pc-wire");
         path.dataset.port = port; path.dataset.from = block.id; layer.append(path);
+        const midX = (x + tx) / 2, midY = (y + ty) / 2;
+        const add = btn("+", () => openPalette({source: block.id, port, target: id, x: midX, y: midY}));
+        add.className = "pc-insert"; add.dataset.from = block.id; add.dataset.port = port;
+        add.style.left = `${midX}px`; add.style.top = `${midY}px`;
+        add.setAttribute("aria-label", `Вставить блок в переход «${ports[block.kind][port]}» из «${titleOf(block)}»`);
+        actions.append(add);
         if (Object.keys(ports[block.kind]).length > 1) {
           const label = document.createElementNS(svg, "text");
           label.setAttribute("class", "pc-edge-label");
-          label.setAttribute("x", String(x + 7)); label.setAttribute("y", String(y - 4));
+          label.setAttribute("text-anchor", "middle");
+          label.setAttribute("x", String(x + Math.max(19, Math.min(45, (tx-x)/2))));
+          label.setAttribute("y", String(y + (port === "false_target" ? 15 : -9)));
           label.textContent = ports[block.kind][port]; layer.append(label);
         }
       }
     }
   }
 
-  function sizeBoard() {
-    $("board").style.width = `${Math.max(500, ...canvas.blocks.map((b) => b.x + 208))}px`;
-    $("board").style.height = `${Math.max(390, ...canvas.blocks.map((b) => b.y + 115))}px`;
+  function closeDrawer() {
+    selection = null; $("drawer").hidden = true;
+    for (const node of $("blocks").querySelectorAll(".pc-card")) node.setAttribute("aria-pressed", "false");
+  }
+
+  function armPort(block, port) {
+    arm = arm?.id === block.id && arm.port === port ? null : {id:block.id, port};
+    for (const node of $("blocks").querySelectorAll(".pc-port[data-port]")) {
+      node.setAttribute("aria-pressed", String(node.closest(".pc-node").dataset.id === arm?.id && node.dataset.port === arm?.port));
+    }
+    notice(arm ? "Выберите вход или нажмите на блок назначения." : "Выбор стрелки отменён.");
+  }
+
+  function connectTo(target) {
+    const source = arm && find(arm.id);
+    if (!source || !target || !mayLink(target, source)) {
+      notice("Выберите другой блок. Во входное событие стрелки не ведут."); return;
+    }
+    source.links[arm.port] = target.id; arm = null;
+    markEdited(); notice("Стрелка соединена. Сохраните черновик."); render();
   }
 
   function activate(block) {
-    if (arm) {
-      const source = find(arm.id);
-      if (!source || !mayLink(block, source)) {
-        notice("Выберите другой блок. Во входное событие стрелки не ведут."); return;
-      }
-      source.links[arm.port] = block.id;
-      selection = source.id; arm = null;
-      markEdited(); notice("Стрелка соединена."); render(); return;
-    }
-    selection = block.id; render();
-    $("blocks").querySelector(`[data-id="${block.id}"]`)?.focus({preventScroll: true});
+    if (arm) { connectTo(block); return; }
+    selection = block.id; closePalette(); render();
+    $("blocks").querySelector(`[data-id="${block.id}"] .pc-card`)?.focus({preventScroll: true});
+  }
+
+  function makePort(block, port) {
+    const input = port === "input";
+    const control = btn("", (event) => {
+      if (input) { if (arm) connectTo(block); else activate(block); }
+      else if (event.detail === 0) armPort(block, port);
+    });
+    control.className = "pc-port"; control.style.left = input ? "0px" : `${width}px`;
+    control.style.top = `${input ? height/2 : portY(port)}px`;
+    control.setAttribute("aria-label", input ? `Вход: ${titleOf(block)}` : `Выход «${ports[block.kind][port]}»: ${titleOf(block)}`);
+    if (input) return control;
+    control.dataset.port = port;
+    control.setAttribute("aria-pressed", String(arm?.id === block.id && arm.port === port));
+    let pointer = null, dragged = false;
+    control.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      pointer = {x:e.clientX, y:e.clientY, id:e.pointerId}; dragged = false;
+      control.setPointerCapture(e.pointerId);
+    });
+    control.addEventListener("pointermove", (e) => {
+      if (!pointer || pointer.id !== e.pointerId) return;
+      if (!dragged && Math.hypot(e.clientX-pointer.x, e.clientY-pointer.y) < 5) return;
+      dragged = true; const [x,y] = world(e.clientX,e.clientY);
+      $("ghost").hidden = false;
+      $("ghost").removeAttribute("hidden");
+      $("ghost").setAttribute("d", curve(block.x+width, block.y+portY(port), x, y));
+    });
+    control.addEventListener("pointerup", (e) => {
+      if (!pointer || pointer.id !== e.pointerId) return;
+      pointer = null; $("ghost").setAttribute("hidden", "");
+      if (dragged) {
+        const target = document.elementFromPoint(e.clientX, e.clientY)?.closest(".pc-node");
+        arm = {id:block.id, port};
+        const targetBlock = target && find(target.dataset.id);
+        if (targetBlock && mayLink(targetBlock, block)) connectTo(targetBlock);
+        else { arm = null; notice("Стрелка не соединена. Перетащите её на другой блок."); render(); }
+      } else armPort(block, port);
+    });
+    control.addEventListener("pointercancel", () => {pointer = null; $("ghost").setAttribute("hidden", "");});
+    return control;
   }
 
   function render() {
-    sizeBoard();
     $("blocks").replaceChildren();
     for (const block of canvas.blocks) {
-      let pointer = null;
-      let dragged = false;
-      const node = btn(titleOf(block), () => { if (!dragged) activate(block); dragged = false; });
+      let pointer = null, dragged = false;
+      const node = el("div");
       node.className = trace.some((t) => t.node === block.id) ? "pc-node active" : "pc-node";
       node.dataset.id = block.id; node.dataset.kind = block.kind;
-      node.setAttribute("aria-pressed", String(selection === block.id));
+      const card = btn("", () => { if (!dragged) activate(block); dragged = false; });
+      card.className = "pc-card";
+      card.setAttribute("aria-label", titleOf(block));
+      card.setAttribute("aria-pressed", String(selection === block.id));
+      const type = el("span", catalog[block.kind][1]); type.className = "pc-type";
       const options = catalog[block.kind][3];
-      node.append(el("small", options[block.value] || block.value));
+      card.append(type, el("strong", titleOf(block)), el("small", options[block.value] || block.value));
+      node.append(card);
+      if (block.kind !== "trigger") node.append(makePort(block, "input"));
+      for (const port of Object.keys(ports[block.kind])) node.append(makePort(block, port));
       const position = () => { node.style.left = `${block.x}px`; node.style.top = `${block.y}px`; };
       position();
-      node.addEventListener("pointerdown", (e) => {
+      card.addEventListener("pointerdown", (e) => {
         if (e.button !== 0 || arm) return;
         dragged = false;
         pointer = {id: e.pointerId, sx: e.clientX, sy: e.clientY, x: block.x, y: block.y};
-        node.setPointerCapture(e.pointerId);
+        card.setPointerCapture(e.pointerId);
       });
-      node.addEventListener("pointermove", (e) => {
+      card.addEventListener("pointermove", (e) => {
         if (!pointer || pointer.id !== e.pointerId) return;
         const dx = e.clientX - pointer.sx, dy = e.clientY - pointer.sy;
         if (!dragged && Math.abs(dx) + Math.abs(dy) < 6) return;
         dragged = true;
-        block.x = Math.max(0, Math.min(3500, Math.round(pointer.x + dx)));
-        block.y = Math.max(0, Math.min(2100, Math.round(pointer.y + dy)));
-        position(); sizeBoard(); drawEdges();
+        block.x = clamp(Math.round(pointer.x + dx/camera.scale), 0, 3500);
+        block.y = clamp(Math.round(pointer.y + dy/camera.scale), 0, 2100);
+        position(); drawEdges();
       });
       const endDrag = () => {
+        if (!pointer) return;
         pointer = null;
         if (dragged) { dirty = true; notice("Позиция изменена. Сохраните черновик."); }
       };
-      node.addEventListener("pointerup", endDrag); node.addEventListener("pointercancel", endDrag);
+      card.addEventListener("pointerup", endDrag); card.addEventListener("pointercancel", endDrag);
       $("blocks").append(node);
     }
     drawEdges(); drawInspector(); drawTrace();
   }
 
+  function closePalette() {
+    $("palette").hidden = true; $("add").setAttribute("aria-expanded", "false"); insert = null;
+  }
+
+  function openPalette(edge = null) {
+    insert = edge; $("palette").hidden = false; $("add").setAttribute("aria-expanded", "true");
+    if (mobile()) closeDrawer();
+    $("palette-title").textContent = edge ? "Вставить в стрелку" : "Добавить блок";
+    const list = $("palette-items"); list.replaceChildren();
+    for (const kind of Object.keys(catalog)) {
+      if (kind === "trigger" || edge && (Object.keys(ports[kind]).length !== 1 || !("next" in ports[kind]))) continue;
+      list.append(btn(catalog[kind][0], () => addBlock(kind)));
+    }
+    list.querySelector("button")?.focus({preventScroll:true});
+  }
+
+  function addBlock(kind) {
+    if (canvas.blocks.length >= 25) { notice("Достигнут лимит в 25 блоков."); return; }
+    const edge = insert, source = edge && find(edge.source), target = edge && find(edge.target);
+    if (edge && (!source || !target || source.links[edge.port] !== edge.target)) {
+      closePalette(); notice("Стрелка изменилась. Выберите её снова."); return;
+    }
+    let n = 1; while (find(`block_${n}`)) n++;
+    const cx = (view.clientWidth / 2-camera.x)/camera.scale, cy = (view.clientHeight / 2-camera.y)/camera.scale;
+    const x = clamp(Math.round(edge ? edge.x-84 : cx-84), 0, 3500);
+    const y = clamp(Math.round(edge ? edge.y+75 : cy-39), 0, 2100);
+    const place = (offsetX, offsetY) => ({
+      x:clamp(x+offsetX,0,3500), y:clamp(y+offsetY,0,2100),
+    });
+    const candidates = [place(0,0)];
+    for (let radius=1; radius<=5; radius++) {
+      for (let column=-radius; column<=radius; column++) {
+        for (let row=-radius; row<=radius; row++) {
+          if (Math.max(Math.abs(column),Math.abs(row)) === radius) candidates.push(place(column*188,row*100));
+        }
+      }
+    }
+    const position = candidates.find((p) => canvas.blocks.every((b) =>
+      p.x+width+8 < b.x || b.x+width+8 < p.x || p.y+height+8 < b.y || b.y+height+8 < p.y
+    )) || {x,y};
+    const block = {id:`block_${n}`, kind, value:defaults[kind], ...position, links:edge ? {next:target.id} : {}};
+    if (edge) source.links[edge.port] = block.id;
+    canvas.blocks.push(block); closePalette(); arm = null; selection = block.id; markEdited(); render();
+    const px = camera.x+block.x*camera.scale, py = camera.y+block.y*camera.scale;
+    if (px<20 || px+width*camera.scale>view.clientWidth-20 || py<62 || py+height*camera.scale>view.clientHeight-100) {
+      camera.x = view.clientWidth/2-(block.x+width/2)*camera.scale;
+      camera.y = view.clientHeight/2-(block.y+height/2)*camera.scale; paintCamera();
+    }
+    notice(edge ? "Блок вставлен. Обе стрелки соединены." : "Блок добавлен. Соедините его портами.");
+  }
+
+  function showHistory(open) {
+    $("history-panel").hidden = !open; $("toggle-history").setAttribute("aria-expanded", String(open));
+    if (open && mobile()) closeDrawer();
+  }
+
+  view.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target.closest("button")) return;
+    pan = {id:e.pointerId,x:e.clientX,y:e.clientY,sx:camera.x,sy:camera.y,moved:false};
+    view.setPointerCapture(e.pointerId);
+  });
+  view.addEventListener("pointermove", (e) => {
+    if (!pan || pan.id !== e.pointerId) return;
+    const dx = e.clientX-pan.x, dy = e.clientY-pan.y;
+    if (!pan.moved && Math.hypot(dx,dy) < 5) return;
+    pan.moved = true; view.classList.add("panning");
+    camera.x = clamp(pan.sx+dx,-7200,2500); camera.y = clamp(pan.sy+dy,-5200,1800); paintCamera();
+  });
+  function endPan(e) {
+    if (!pan || pan.id !== e.pointerId) return;
+    if (!pan.moved && e.type !== "pointercancel") {
+      arm = null; closeDrawer(); closePalette(); render();
+    }
+    pan = null; view.classList.remove("panning");
+  }
+  view.addEventListener("pointerup", endPan); view.addEventListener("pointercancel", endPan);
+  view.addEventListener("wheel", (e) => {
+    e.preventDefault(); const rect = view.getBoundingClientRect();
+    if (e.ctrlKey || e.metaKey) zoom(camera.scale * Math.exp(-e.deltaY*.003), e.clientX-rect.left,e.clientY-rect.top);
+    else { camera.x = clamp(camera.x-e.deltaX,-7200,2500); camera.y = clamp(camera.y-e.deltaY,-5200,1800); paintCamera(); }
+  }, {passive:false});
+  view.addEventListener("keydown", (e) => {
+    if (e.target !== view) return;
+    const offsets = {ArrowLeft:[45,0], ArrowRight:[-45,0], ArrowUp:[0,45], ArrowDown:[0,-45]};
+    if (!offsets[e.key]) return;
+    e.preventDefault(); camera.x+=offsets[e.key][0]; camera.y+=offsets[e.key][1]; paintCamera();
+  });
+  $("zoom-in").addEventListener("click", () => zoom(camera.scale * 1.23));
+  $("zoom-out").addEventListener("click", () => zoom(camera.scale / 1.23));
+  $("fit").addEventListener("click", fit);
+  $("add").addEventListener("click", () => $("palette").hidden ? openPalette() : closePalette());
+  $("close-palette").addEventListener("click", closePalette);
+  $("close-inspector").addEventListener("click", closeDrawer);
+  $("toggle-history").addEventListener("click", () => showHistory($("history-panel").hidden));
+  $("close-history").addEventListener("click", () => showHistory(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (arm) { arm=null; render(); notice("Выбор стрелки отменён."); }
+    else if (!$("palette").hidden) closePalette();
+    else if (!$("drawer").hidden) closeDrawer();
+    else if (!$("history-panel").hidden) showHistory(false);
+  });
+
   function markEdited() { dirty = true; trace = []; }
   function drawInspector() {
     const sink = $("inspector"); sink.replaceChildren();
     const block = find(selection);
-    if (!block) { sink.textContent = "Нажмите на блок, чтобы изменить обработчик."; return; }
-    sink.append(el("strong", titleOf(block)), el("p", catalog[block.kind][1]));
+    $("drawer").hidden = !block;
+    if (!block) return;
+    $("node-title").textContent = titleOf(block);
     const kind = block.kind;
     const labels = {trigger:"Источник события «Новая заявка»", lookup:"Искать по", condition:"Проверить",
       create:"Очередь обращения", reply:"Текст клиенту", notify:"Текст оператору", end:"Итог"};
@@ -145,8 +355,9 @@
       });
       sink.append(field(`Выход «${label}»`, select));
       sink.append(btn(arm?.port === port ? "Отменить выбор" : `Провести стрелку «${label}»`, () => {
-        arm = arm?.port === port ? null : {id: block.id, port};
-        notice(arm ? "Нажмите на блок назначения." : "Выбор стрелки отменён."); drawInspector();
+        armPort(block, port);
+        if (mobile() && arm) $("drawer").hidden = true;
+        else drawInspector();
       }));
     }
     if (kind !== "trigger") {
@@ -168,14 +379,18 @@
 
   function drawTrace() {
     $("history").replaceChildren();
+    $("steps").textContent = trace.length ? String(trace.length) : "";
+    if (!trace.length) $("history").append(el("li", "Сначала нажмите «Прогнать»."));
     for (const [index, step] of trace.entries()) {
       const block = find(step.node);
       const item = el("li");
       const label = step.port && block ? ` → ${ports[block.kind][step.port]}` : "";
       item.append(btn(`${index + 1}. ${block ? titleOf(block) : "Лимит"}${label}`, () => {
         if (!block) return;
+        if (mobile()) showHistory(false);
         selection = block.id; arm = null; render();
-        view.scrollTo({left: Math.max(0, block.x - 30), top: Math.max(0, block.y - 20)});
+        camera.x = 38 - block.x * camera.scale;
+        camera.y = 100 - block.y * camera.scale; paintCamera();
       }));
       $("history").append(item);
     }
@@ -199,7 +414,14 @@
   }
   function setCanvas(data, identity) {
     canvas = copy(data); saved = identity; dirty = false; trace = []; selection = null; arm = null;
-    $("title").value = canvas.name; view.scrollTo(0, 0); render();
+    $("menu").open = false; closePalette(); showHistory(false);
+    $("title").value = canvas.name; fit();
+    if (mobile()) {
+      const start = canvas.blocks.find((block) => block.kind === "trigger");
+      camera.scale = .76; camera.x = 26-start.x*camera.scale; camera.y = 110-start.y*camera.scale;
+      paintCamera();
+    }
+    render();
   }
   async function perform(action) {
     if (busy) return;
@@ -208,16 +430,7 @@
     finally { busy = false; $("run").disabled = false; $("save").disabled = false; }
   }
   for (const [key, label] of Object.entries(fixtures)) $("fixture").append(option(label, key));
-  for (const kind of Object.keys(catalog).filter((name) => name !== "trigger")) {
-    $("palette").append(btn(catalog[kind][0], () => {
-      if (canvas.blocks.length >= 25) { notice("Достигнут лимит в 25 блоков."); return; }
-      let n = 1; while (find(`block_${n}`)) n++;
-      const block = {id:`block_${n}`, kind, value:defaults[kind], x:Math.min(3500, view.scrollLeft + 32),
-        y:Math.min(2100, view.scrollTop + 245 + 8 * n), links:{}};
-      canvas.blocks.push(block); selection = block.id; arm = null; markEdited(); render();
-      view.scrollTo({left: Math.max(0, block.x - 20), top: Math.max(0, block.y - 25)});
-    }));
-  }
+  $("fixture").value = "known";
   $("load").addEventListener("click", () => {
     const draft = drafts.find((d) => d.id === $("drafts").value);
     if (!draft || (dirty && !window.confirm("Открыть черновик и отбросить несохранённые правки?"))) return;
@@ -240,7 +453,10 @@
     const result = await api("run", "POST", {canvas:JSON.parse(snapshot), fixture:$("fixture").value});
     if (snapshot !== JSON.stringify(canvas)) { notice("Полотно изменилось. Запустите проверку снова."); return; }
     trace = result.trace; arm = null; selection = trace.find((t) => t.error)?.node || trace[0]?.node || null;
-    render(); notice(result.status === "completed" ? "Прогон завершён. Ничего не отправлено." :
+    if (mobile() && result.status === "completed") selection = null;
+    render();
+    if (!mobile()) showHistory(true);
+    notice(result.status === "completed" ? "Прогон завершён. Ничего не отправлено." :
       "Прогон остановлен. Посмотрите последний шаг.");
   }));
   setCanvas(example, null);
