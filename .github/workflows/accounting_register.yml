@@ -1,0 +1,43 @@
+name: Accounting Register
+on:
+  pull_request:
+    paths:
+      - "portal/accounting_*.py"
+      - "portal/templates/accounting_admin.html"
+      - "portal/migrations/**"
+      - "templates/operator_console.html"
+      - "omni_site/static/operator-accounting.css"
+      - "server.py"
+      - "tests/test_accounting_admin.py"
+      - ".github/workflows/accounting_register.yml"
+permissions:
+  contents: read
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-test
+          POSTGRES_DB: portal
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt pytest "ruff>=0.9,<1"
+      - run: python -m ruff check portal/accounting_*.py portal/migrations/versions/20261217_portal_37_register.py tests/test_accounting_admin.py
+      - run: python -m pytest -q tests/test_accounting_admin.py tests/test_operator_console.py tests/test_bot_finance.py
+      - name: PostgreSQL migration round trip
+        env:
+          OMNI_PORTAL_DATABASE_URL: postgresql://ci:ci-test@localhost:5432/portal
+        run: |
+          python -m alembic -c portal_alembic.ini upgrade head
+          python -m alembic -c portal_alembic.ini downgrade -1
+          python -m alembic -c portal_alembic.ini upgrade head

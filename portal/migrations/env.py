@@ -4,6 +4,7 @@ from sqlalchemy import create_engine, pool
 
 from portal.db import Base, migration_url
 import portal.models  # noqa: F401
+import portal.accounting_register  # noqa: F401
 import portal.project_finance  # noqa: F401
 import portal.project_github  # noqa: F401
 import portal.project_team  # noqa: F401

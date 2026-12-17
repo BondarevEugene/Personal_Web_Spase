@@ -1,0 +1,210 @@
+{% extends "operator_console.html" %}
+{% block section_key %}analytics{% endblock %}
+{% block title %}Аналитика и отчёты · OmniFactory{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/operator-accounting.css?v=1">{% endblock %}
+{% block content %}
+<div class="acc">
+<header class="operator-head"><div><p class="acc-kicker">OmniFactory · Учёт</p><h1>Аналитика и отчёты</h1></div></header>
+<p class="acc-note">Реестр отражает внесённые операции. Данные портала, проектов и ботов показываются отдельно, чтобы не считать их повторно.</p>
+{% macro scoped(target, p=1) %}/admin/analytics?tab={{ target }}&amp;month={{ month }}{% if book %}&amp;book={{ book.id }}{% endif %}{% if bot and target == 'bots' %}&amp;bot={{ bot|urlencode }}{% endif %}{% if p != 1 %}&amp;page={{ p }}{% endif %}{% endmacro %}
+<nav class="acc-tabs" aria-label="Разделы аналитики">
+  {% for code,label in [('register','Реестр и налоги'),('sources','Портал и проекты'),('bots','Mini CRM ботов')] %}
+  <a href="{{ scoped(code) }}"{% if tab == code %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+<section class="ops-module">
+<form class="acc-filter" method="get">
+  <input type="hidden" name="tab" value="{{ tab }}">
+  {% if bot and tab == 'bots' %}<input type="hidden" name="bot" value="{{ bot }}">{% endif %}
+  {% if books %}<label>Владелец учёта<select name="book">{% for b in books %}<option value="{{ b.id }}"{% if book and b.id == book.id %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></label>{% endif %}
+  <label>Месяц<input type="month" name="month" value="{{ month }}" min="2000-01" max="2100-12" required></label>
+  <button type="submit" class="button button-line">Показать</button>
+</form>
+{% if tab != 'bots' %}
+<details class="acc-fold"{% if not books %} open{% endif %}><summary>Добавить книгу учёта</summary>
+  <form action="/admin/analytics/books" method="post" class="acc-filter">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>ФОП или организация<input name="name" maxlength="160" minlength="3" required placeholder="Название владельца учёта"></label>
+    <button class="button button-line">Создать книгу</button>
+  </form>
+</details>
+{% endif %}
+</section>
+
+{% if tab == 'register' %}
+{% if not book %}<p class="ops-module">Создайте книгу, чтобы вести учёт отдельно по каждому ФОП или организации. Ничего не импортируется без подтверждения.</p>
+{% else %}
+<section class="ops-module">
+  <div class="acc-head"><h2>Итоги за {{ month }}</h2>
+  <a href="/admin/analytics/{{ book.id }}/export.csv?month={{ month }}">CSV бухгалтеру ↗</a></div>
+  {% if closed %}<p class="acc-pill">Период закрыт</p>{% endif %}
+  <div class="acc-grid">
+  {% for cur, totals_row in totals|dictsort %}
+    <article class="acc-card">
+      <h3>{{ 'Telegram Stars' if cur == 'XTR' else cur }}</h3>
+      <dl>
+      {% for code,label in kinds.items() %}
+      <div><dt>{{ label }}</dt><dd>{{ money(totals_row[code], cur) }}</dd></div>
+      {% endfor %}
+      <div class="acc-result"><dt>{{ 'Итог в Stars, отдельно от денег' if cur == 'XTR' else 'Операционный результат до налогов' }}</dt><dd>{{ money(totals_row.result, cur) }}</dd></div>
+      {% if cur != 'XTR' %}
+      <div><dt>Отмечено для налогового учёта: доходы</dt><dd>{{ money(totals_row.tax_sales, cur) }}</dd></div>
+      <div><dt>Отмечено для налогового учёта: возвраты</dt><dd>{{ money(totals_row.tax_refunds, cur) }}</dd></div>
+      <div><dt>На сверке: доходы / возвраты</dt><dd>{{ money(totals_row.pending_sales, cur) }} / {{ money(totals_row.pending_refunds, cur) }}</dd></div>
+      {% endif %}
+      </dl>
+    </article>
+  {% else %}<p>За выбранный месяц операций нет.</p>{% endfor %}
+  </div>
+  {% if allocated_tax %}<p><strong>Уплачено за налоговый период {{ month }}:</strong>
+  {% for cur,value in allocated_tax %}{{ money(value,cur) }} {{ cur }}{% if not loop.last %} · {% endif %}{% endfor %}. Учитываются и платежи в следующих месяцах.</p>{% endif %}
+  {% if direction_rows %}
+  <details class="acc-fold"><summary>Результат по направлениям</summary>
+    {% for direction,cur,sales,refunds,costs in direction_rows %}
+    <article class="acc-operation"><strong>{{ direction }} · {{ 'Stars' if cur == 'XTR' else cur }}</strong>
+      <p>Продажи {{ money(sales,cur) }} · возвраты {{ money(refunds,cur) }} · расходы и комиссии {{ money(costs,cur) }} · результат {{ money(sales-refunds-costs,cur) }}</p>
+    </article>
+    {% endfor %}
+  </details>
+  {% endif %}
+  <p class="acc-note">Результат: продажи минус возвраты, расходы и комиссии. Выплаты провайдеров, переводы и налоговые платежи не входят в этот итог. Валюты не складываются. Налоговые отметки ставит оператор по документам; расчёта налога и декларации здесь нет.</p>
+  {% if not closed and start < today.replace(day=1) %}
+  <details class="acc-fold"><summary>Закрыть прошедший месяц</summary>
+    <form action="/admin/analytics/{{ book.id }}/close" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="period" value="{{ month }}">
+      <label class="acc-checkbox"><input type="checkbox" name="confirm" value="yes" required> Подтверждаю сверку. Записи и налоговые отметки этого месяца больше нельзя будет изменить.</label>
+      <button class="button button-line">Закрыть {{ month }}</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
+{% if not closed %}
+<section class="ops-module"><details class="acc-fold"><summary>＋ Внести операцию</summary>
+  <form class="acc-entry-form" action="/admin/analytics/{{ book.id }}/entries" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="request_id" value="{{ nonce() }}">
+    <label>Дата операции<input type="date" name="occurred" value="{{ today if start == today.replace(day=1) else start }}" max="{{ today }}" required></label>
+    <label>Тип<select name="kind">{% for key,label in kinds.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+    <label>Валюта<select name="currency">{% for cur in currencies %}<option value="{{ cur }}">{{ 'Stars' if cur == 'XTR' else cur }}</option>{% endfor %}</select></label>
+    <label>Сумма<input name="amount" inputmode="decimal" maxlength="12" required placeholder="1000,00"></label>
+    <label>Направление / проект / бот<input name="direction" maxlength="80" placeholder="Например: Food_Porn" required></label>
+    <label>Документ или номер строки выписки<input name="document" maxlength="160" required></label>
+    <label>Уникальный номер в источнике<input name="reference" maxlength="132" placeholder="Если отличается от документа"></label>
+    <label>Связать с продажей<select name="related"><option value="">Не связывать</option>{% for choice in choices %}
+      <option value="{{ choice.id }}">№{{ choice.id[:8] }} · {{ choice.occurred_on }} · {{ money(choice.amount_minor, choice.currency) }} {{ choice.currency }} · {{ choice.direction }}</option>
+    {% endfor %}</select></label>
+    <label>Период (только для уплаты налога)<input type="month" name="tax_period"></label>
+    <label class="acc-span">Примечание<input name="memo" maxlength="240"></label>
+    <button class="operator-primary">Внести в реестр</button>
+  </form>
+</details></section>
+{% endif %}
+<section class="ops-module"><h2>Операции</h2>
+  {% for row,state,reason in rows %}
+  <article class="acc-operation">
+    <div class="acc-head"><strong>{{ kinds[row.kind] }}{% if row.reverses_id %} · сторно{% elif row.id in reversed_ids %} · исправлена{% endif %}</strong>
+      <b>{{ money(row.amount_minor,row.currency) }} {{ 'Stars' if row.currency == 'XTR' else row.currency }}</b></div>
+    <p>{{ row.occurred_on.strftime('%d.%m.%Y') }} · {{ row.direction }} · №{{ row.id[:8] }}</p>
+    <p>Документ: {{ row.document }} · {{ source_names[row.source] }}</p>
+    {% if row.tax_period %}<p>Налоговый период: {{ row.tax_period.strftime('%Y-%m') }}</p>{% endif %}
+    {% if row.related_id %}<p>Связана с продажей №{{ row.related_id[:8] }}</p>{% endif %}
+    {% if row.reverses_id %}<p>Сторно записи №{{ row.reverses_id[:8] }}</p>{% endif %}
+    {% if row.memo %}<p>{{ row.memo }}</p>{% endif %}
+    <p class="acc-note">{{ tax_states[state] }}{% if reason %} · {{ reason }}{% endif %}</p>
+    {% if not closed and not row.reverses_id and row.id not in reversed_ids %}
+      {% if state == 'pending' %}
+      <details class="acc-fold"><summary>Отметить для налогового учёта</summary>
+        <form method="post" action="/admin/analytics/{{ book.id }}/{{ row.id }}/tax" class="acc-entry-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label>Решение<select name="decision"><option value="include">Включить</option><option value="exclude">Не включать</option></select></label>
+          <label>Основание<input name="reason" minlength="3" maxlength="240" required></label>
+          <button class="button button-line">Сохранить решение</button>
+        </form>
+      </details>
+      {% endif %}
+      <details class="acc-fold"><summary>Исправить через сторно</summary>
+        <form method="post" action="/admin/analytics/{{ book.id }}/{{ row.id }}/reverse" class="acc-entry-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label>Причина<input name="reason" minlength="3" maxlength="240" required></label>
+          <button class="button button-line">Внести сторно</button>
+        </form>
+      </details>
+    {% endif %}
+  </article>
+  {% else %}<p>Нет записей для просмотра.</p>{% endfor %}
+</section>
+{% endif %}
+
+{% elif tab == 'sources' %}
+<section class="ops-module"><h2>Счета и подтверждённые оплаты портала</h2>
+  <p class="acc-note">Счета показаны по дате выставления, оплаты — по дате подтверждения. Это два разных показателя, не общий доход.</p>
+  <div class="acc-grid">
+  <article class="acc-card"><h3>Счета, выставленные за месяц</h3>
+  {% for cur,num,total,pending_amt in invoices %}
+  <p>{{ cur }} · {{ num }} шт. · {{ money(total,cur) }} · ожидают оплаты: {{ money(pending_amt,cur) }}</p>
+  {% else %}<p>Нет счетов за месяц.</p>{% endfor %}</article>
+  <article class="acc-card"><h3>Подтверждённые оплаты</h3>
+  {% for cur,num,total in confirmed %}<p>{{ cur }} · {{ num }} шт. · {{ money(total,cur) }}</p>
+  {% else %}<p>Нет подтверждённых оплат.</p>{% endfor %}</article>
+  </div>
+  <h3>Оплаты, ещё не внесённые в реестр</h3>
+  {% for id,invoice,provider,cur,amount,verified_at in pending %}
+    <article class="acc-operation"><strong>Счёт №{{ invoice[:8] }} · {{ money(amount,cur) }} {{ cur }}</strong>
+    <p>{{ provider }} · подтверждено {{ verified_at.strftime('%d.%m.%Y %H:%M') }} UTC</p>
+    {% if book %}
+    <details class="acc-fold"><summary>Внести в книгу «{{ book.name }}»</summary>
+      <form method="post" action="/admin/analytics/{{ book.id }}/import-payment" class="acc-entry-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="payment_id" value="{{ id }}">
+        <input type="hidden" name="period" value="{{ month }}">
+        <label>Дата по документу<input type="date" name="occurred" max="{{ today }}" required></label>
+        <label>Номер документа<input name="document" maxlength="160" required></label>
+        <button class="button button-line">Внести (налоговая сверка позже)</button>
+      </form>
+    </details>{% endif %}
+    </article>
+  {% else %}<p>Нет оплат для внесения за этот период.</p>{% endfor %}
+</section>
+<section class="ops-module"><h2>Проекты: бюджет, план и факт</h2>
+  <p class="acc-note">План относится ко всему проекту. Факт и часы — за выбранный месяц. Оценка часов не прибавляется к денежным расходам.</p>
+  {% for id,title,cur,plan_income,limit,income,cost,minutes,valued,value in projects %}
+  <article class="acc-operation"><h3><a href="/support/projects/{{ id }}/finance">{{ title }} ↗</a></h3>
+    {% if cur %}<p>{{ cur }} · план дохода {{ money(plan_income,cur) }} · лимит расходов {{ money(limit,cur) }}</p>
+    <p>Факт: доход {{ money(income or 0,cur) }} · расходы {{ money(cost or 0,cur) }} · результат {{ money((income or 0)-(cost or 0),cur) }}</p>
+    {% else %}<p>Финансовый план не задан.</p>{% endif %}
+    <p>Учтено времени: {{ (minutes or 0)//60 }} ч {{ (minutes or 0)%60 }} мин.
+    {% if cur and value is not none %}Оценка по ставкам: {{ money(value,cur) }} {{ cur }}.{% endif %}
+    {% if (minutes or 0) > (valued or 0) %} Есть часы без денежной оценки.{% endif %}</p>
+  </article>
+  {% else %}<p>Нет проектов с планом или зарегистрированными часами за этот месяц.</p>{% endfor %}
+</section>
+
+{% else %}
+<section class="ops-module"><h2>Финансы Mini CRM</h2>
+  <p class="acc-note">Отчёт по боту читается из Mini CRM и не становится операцией в реестре. Исторические уплаты, AI-расходы и остальные расшифровки доступны у источника.</p>
+  {% if bot_error %}<p role="status">Настройки подключения недоступны.</p>
+  {% elif bot_options %}
+  <form class="acc-filter" method="get">
+    <input type="hidden" name="tab" value="bots"><input type="hidden" name="month" value="{{ month }}">
+    {% if book %}<input type="hidden" name="book" value="{{ book.id }}">{% endif %}
+    <label>Бот<select name="bot" required>{% for source in bot_options %}<option value="{{ source.bot_key }}"{% if source.bot_key == bot %} selected{% endif %}>{{ source.title }}</option>{% endfor %}</select></label>
+    <button class="button button-line">Получить сводку Mini CRM</button>
+  </form>
+  {% else %}<p>Источники Mini CRM не подключены.</p>{% endif %}
+  {% if bot_result %}
+    {% if bot_view and bot_view.statement %}
+    <article class="acc-card"><h3>{{ bot_result.source.title }} · {{ month }}</h3><dl>
+      {% for label,amount,style in bot_view.statement.lines %}<div><dt>{{ label }}</dt><dd>{{ amount }} грн</dd></div>{% endfor %}
+      {% if bot_view.statement.stars is not none %}<div><dt>Поступления Stars</dt><dd>{{ bot_view.statement.stars }} Stars</dd></div>{% endif %}
+    </dl></article>
+    {% else %}<p role="status">Mini CRM не вернула итоговую форму. Не подставляем нули.</p>{% endif %}
+    <p><a href="/admin/finance?bot={{ bot|urlencode }}&amp;year={{ start.year }}&amp;bucket=month-{{ start.month }}">Полный отчёт, расходы и налоги бота ↗</a></p>
+  {% endif %}
+</section>
+{% endif %}
+{% if page > 1 or (has_next if tab == 'register' else source_more if tab == 'sources' else false) %}
+<nav class="acc-tabs" aria-label="Страницы">
+{% if page > 1 %}<a href="{{ scoped(tab,page-1) }}">← Назад</a>{% endif %}
+{% if (has_next if tab == 'register' else source_more if tab == 'sources' else false) %}<a href="{{ scoped(tab,page+1) }}">Дальше →</a>{% endif %}
+</nav>
+{% endif %}
+</div>
+{% endblock %}

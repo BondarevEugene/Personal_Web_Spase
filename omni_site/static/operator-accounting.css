@@ -1,0 +1,32 @@
+/* Graphite surfaces, one bright signal per section. */
+.acc { display:grid; gap:.8rem; min-width:0; --acc-cyan:#56cfff; --acc-violet:#c692ff; --acc-mint:#50efad }
+.acc :is(p,h2,h3) { margin:.2rem 0 .5rem }
+.acc .acc-kicker { color:var(--acc-cyan); font-size:.8rem; letter-spacing:.12em; text-transform:uppercase }
+.acc .acc-note { color:var(--muted); font-size:.9rem }
+.acc-tabs,.acc-head { display:flex; align-items:center; flex-wrap:wrap; gap:.55rem }
+.acc-head { justify-content:space-between }
+.acc-tabs a { padding:.55rem .7rem; border-radius:.75rem; background:#1b2331; text-decoration:none; min-height:44px; display:inline-flex; align-items:center }
+.acc-tabs [aria-current] { background:#223449; color:var(--acc-cyan); box-shadow:inset 0 -2px var(--acc-cyan) }
+.acc-filter,.acc-entry-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.6rem; align-items:end }
+.acc-filter { grid-template-columns:repeat(auto-fit,minmax(min(100%,168px),1fr)) }
+.acc :is(input,select) { width:100%; min-width:0; min-height:44px }
+.acc .acc-checkbox { display:flex; gap:.55rem; align-items:flex-start; margin:.55rem 0 }
+.acc .acc-checkbox input { width:auto; min-height:0; flex:0 0 auto }
+.acc .acc-span { grid-column:1/-1 }
+.acc-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr)); gap:.65rem; margin-block:.55rem }
+.acc-card,.acc-operation { background:#181d28; border-radius:.9rem; padding:.7rem .8rem; overflow-wrap:anywhere }
+.acc-card { box-shadow:inset 3px 0 #55758c }
+.acc-operation { margin:.55rem 0; border-inline-start:2px solid #44698c }
+.acc-card h3 { color:var(--acc-cyan) }
+.acc dl { margin:0 }
+.acc dl>div { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.55rem; padding:.26rem 0 }
+.acc dd { margin:0; text-align:right; font-variant-numeric:tabular-nums }
+.acc .acc-result { color:var(--acc-mint); margin-block:.2rem; font-weight:750; border-block-start:1px solid #344254 }
+.acc-fold { margin-top:.55rem }
+.acc-fold summary { color:var(--acc-violet); cursor:pointer; padding:.55rem 0; min-height:44px }
+.acc .acc-pill { width:max-content; color:var(--acc-mint); padding:.2rem .55rem; background:#17362c; border-radius:99px }
+@media (max-width:520px) { .acc-entry-form { grid-template-columns:minmax(0,1fr) } }
+.acc :is(input,select) { padding:.42rem .55rem; border:1px solid #384357; border-radius:.65rem; color:var(--ink); background:#101621; color-scheme:dark; font:inherit }
+.acc label { display:grid; gap:.3rem; min-width:0; font-size:.9rem; color:var(--muted) }
+.acc .acc-filter button,.acc .acc-entry-form button { align-self:end; min-height:44px }
+.acc .acc-checkbox input { padding:0; width:auto }
