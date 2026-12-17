@@ -14,7 +14,10 @@
   const laneSelect = picker?.querySelector('[data-lane-select]');
   const lanes = Array.from(board.querySelectorAll('[data-lane]'));
   if (laneSelect && lanes.length && window.matchMedia) {
+    const switches = Array.from(picker.querySelectorAll('[data-stage-switch]'));
     const narrow = window.matchMedia('(max-width: 640px)');
+    const summary = document.querySelector('[data-board-summary]');
+    const fitSummary = () => { if (summary) summary.open = !narrow.matches; };
     const breakpoint = () => {
       const mobile = narrow.matches;
       const work = board.closest('.queue-work');
@@ -25,6 +28,9 @@
         field.value = mobile ? 'true' : 'false';
       });
       for (const lane of lanes) lane.hidden = mobile && lane !== visible;
+      for (const button of switches) {
+        button.setAttribute('aria-pressed', String(button.dataset.stageSwitch === visible.dataset.lane));
+      }
     };
     const syncFromLocation = () => {
       const target = document.getElementById(location.hash.slice(1));
@@ -44,7 +50,15 @@
         // The picker still works in webviews with a restricted history API.
       }
     });
+    for (const button of switches) {
+      button.addEventListener('click', () => {
+        laneSelect.value = button.dataset.stageSwitch;
+        laneSelect.dispatchEvent(new Event('change'));
+      });
+    }
     narrow.addEventListener('change', breakpoint);
+    narrow.addEventListener('change', fitSummary);
+    fitSummary();
     window.addEventListener('hashchange', syncFromLocation);
     syncFromLocation();
   }

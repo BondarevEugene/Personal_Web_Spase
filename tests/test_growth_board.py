@@ -81,11 +81,15 @@ def test_mobile_board_mounts_all_stages_and_reopens_destination(db_ready, monkey
     lead_id = add_lead("Mobile transfer")
     client = operator(monkeypatch)
     board = client.get(PATH)
-    assert '<select id="mobile-lane" aria-controls="growth-pipeline" data-lane-select>' in board.text
+    assert '<select id="mobile-lane" hidden aria-controls="growth-pipeline" data-lane-select>' in board.text
     assert '<option value="new">Новые (1)</option>' in board.text
     assert 'id="stage-won"' in board.text
     assert 'data-lane-picker' not in client.get(PATH, params={"view": "list"}).text
-    assert client.get("/studio-assets/growth-board.js?v=2").status_code == 200
+    assert board.text.count('data-stage-switch=') == 6
+    assert 'aria-controls="stage-won"' in board.text
+    assert 'class="mobile-stage-targets"' in board.text
+    assert 'name="status" value="review" data-stage-color="review"' in board.text
+    assert client.get("/studio-assets/growth-board.js?v=3").status_code == 200
 
     form = {"expected_status": "new", "status": "review"}
     moved = client.post(f"{PATH}/{lead_id}/status", follow_redirects=False, data={
