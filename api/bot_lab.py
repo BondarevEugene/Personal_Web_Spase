@@ -4,17 +4,24 @@ No fabricated runtime metrics, no provider mutations. Owned customer data only.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Request
 from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
-from automation.railway_inventory import RailwayReadError, list_projects
 from automation.deployment import DeploymentSpec, build_plan
+from automation.railway_inventory import RailwayReadError, list_projects
 from automation.railway_oauth import OAuthConfigurationError, decrypt
 from portal.db import session_factory
-from portal.models import (AutomationWorkflow, BuilderProject,
-                           CloudDeployment, CloudOAuthConnection, CloudRailwayBinding, utcnow)
+from portal.models import (
+    AutomationWorkflow,
+    BuilderProject,
+    CloudDeployment,
+    CloudOAuthConnection,
+    CloudRailwayBinding,
+    utcnow,
+)
 from portal.routes import current_customer
 from portal.security import secure_request
 
@@ -67,7 +74,8 @@ def overview(request: Request):
                 for p in plans
             ],
             "railway": {
-                "connected": bool(connection),
+                "connected": bool(connection and connection.expires_at > utcnow()),
+                "expired": bool(connection and connection.expires_at <= utcnow()),
                 "account_name": connection.remote_name if connection else None,
                 "access_expires_at": connection.expires_at.isoformat() + "Z" if connection else None,
                 "refresh_available": bool(connection and connection.refresh_ciphertext),
