@@ -121,24 +121,88 @@
 .growth-ui .queue-card-actions .stage-editor { margin: 0; border: 0 }
 .queue-card-actions details[open] { flex-basis: 100% }
 
-/* Mobile board: one lane with a native stage switcher. Keep the anchor
-   shortcuts and all stages available when JavaScript is blocked. */
+/* Quiet graphite surfaces with a lane accent. Shape, label and counts also
+   distinguish stages, including when colors cannot be distinguished. */
+.growth-ui [data-stage-color="new"] { --stage-accent: #47b8ff; --stage-wash: #192638 }
+.growth-ui [data-stage-color="review"] { --stage-accent: #bb84ff; --stage-wash: #262037 }
+.growth-ui [data-stage-color="contacted"] { --stage-accent: #ffb251; --stage-wash: #2b241e }
+.growth-ui [data-stage-color="qualified"] { --stage-accent: #36ead8; --stage-wash: #142b2e }
+.growth-ui [data-stage-color="won"] { --stage-accent: #56ed89; --stage-wash: #172c25 }
+.growth-ui [data-stage-color="lost"] { --stage-accent: #ff658c; --stage-wash: #30212e }
+.growth-ui .board .lane { border-block-start: 2px solid var(--stage-accent, var(--stroke)); padding: 7px }
+.growth-ui .board .lane-head { background: var(--stage-wash, var(--raised)); padding: 7px 8px; border-radius: 8px; margin-bottom: 8px }
+.growth-ui .lane-head :is(h2,.count) { color: var(--stage-accent, var(--ink)) }
+.growth-ui .lane-head h2::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-inline-end: 6px;
+  vertical-align: .09em;
+  background: var(--stage-accent, var(--ink));
+  box-shadow: 0 0 7px color-mix(in srgb, var(--stage-accent, var(--ink)) 55%, transparent);
+}
+.growth-ui .lane .lead { border-inline-start: 3px solid var(--stage-accent, var(--edge)) }
+.growth-ui .lane .lead + .lead { margin-top: 8px }
+.growth-ui .mobile-stage-editor,
 .growth-ui .mobile-lane-picker[hidden],
 .growth-ui .board .lane[hidden] { display: none }
+.growth-ui :is(.stage-switch,.mobile-stage-targets button):focus-visible {
+  outline: 2px solid var(--stage-accent, var(--ink));
+  outline-offset: 2px;
+}
+.growth-ui .board-summary > summary { display: none }
 @media (max-width: 640px) {
-  .growth-ui .has-mobile-lane .lanes-nav { display: none }
+  .growth-ui .board-summary > summary { display: list-item; min-height: 44px; padding: 12px 4px; font-weight: 650 }
+  .growth-ui .has-mobile-lane .lanes-nav,
+  .growth-ui .has-mobile-lane .board .stage-editor { display: none }
   .growth-ui .mobile-lane-picker:not([hidden]) {
-    display: grid;
-    grid-template-columns: auto minmax(0,1fr);
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 6px;
+    display: block;
     position: sticky;
     top: 101px;
     z-index: 2;
+    padding: 4px 0 8px;
     background: var(--surface);
   }
-  .has-mobile-lane .board :is(.lane,.lead) { scroll-margin-top: 153px }
-  .mobile-lane-picker label { color: var(--muted); font-size: 12px; font-weight: 650 }
-  .mobile-lane-picker select { width: 100%; min-width: 0 }
+  .growth-ui .stage-switches { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px }
+  .growth-ui .stage-switch {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 3px;
+    padding: 5px;
+    color: var(--ink);
+    text-align: start;
+    background: var(--stage-wash, var(--raised));
+    border-block-end: 2px solid var(--stage-accent, var(--edge));
+  }
+  .growth-ui .stage-switch span { min-width: 0; overflow-wrap: anywhere; line-height: 1.2 }
+  .growth-ui .stage-switch b { color: var(--stage-accent, var(--ink)); font-variant-numeric: tabular-nums; font-size: 11px }
+  .growth-ui .stage-switch[aria-pressed="true"] {
+    color: var(--stage-accent, var(--ink));
+    border-color: var(--stage-accent, var(--edge));
+    box-shadow: inset 0 0 0 1px var(--stage-accent, var(--edge)),
+                0 0 12px color-mix(in srgb, var(--stage-accent, var(--edge)) 30%, transparent);
+    background-image: linear-gradient(135deg, color-mix(in srgb, var(--stage-accent) 19%, transparent), transparent 75%);
+  }
+  .has-mobile-lane .board :is(.lane,.lead) { scroll-margin-top: 218px }
+  .growth-ui .has-mobile-lane .board .mobile-stage-editor { display: block; margin-inline-start: auto }
+  .growth-ui .lane .lead { padding: 9px }
+  .growth-ui .queue-card-actions summary { min-height: 44px; padding-block: 13px }
+  .growth-ui .mobile-stage-editor summary {
+    -webkit-tap-highlight-color: transparent;
+    font-weight: 750;
+    color: var(--stage-accent, var(--link));
+    padding-inline: 9px;
+    border-radius: 8px;
+    background: var(--stage-wash, var(--raised));
+  }
+  .growth-ui .mobile-stage-editor[open] summary { margin-bottom: 5px }
+  .growth-ui .mobile-stage-editor summary:focus-visible {
+    outline: 2px solid var(--stage-accent, var(--link));
+    outline-offset: 2px;
+  }
+  .growth-ui .mobile-stage-targets { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px }
+  .growth-ui .mobile-stage-targets button { color: var(--stage-accent, var(--link)); background: var(--stage-wash, var(--raised)); overflow-wrap: anywhere }
 }

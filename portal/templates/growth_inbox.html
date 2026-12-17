@@ -2,8 +2,8 @@
 {% block section_key %}leads{% endblock %}
 {% block title %}{{ 'Карточка' if focus_lead else 'Заявки' }} · Growth CRM{% endblock %}
 {% block assets %}
-<link rel="stylesheet" href="/studio-assets/growth-board.css?v=4">
-<script src="/studio-assets/growth-board.js?v=2" defer></script>
+<link rel="stylesheet" href="/studio-assets/growth-board.css?v=6">
+<script src="/studio-assets/growth-board.js?v=3" defer></script>
 {% endblock %}
 {% block content %}
 <div class="growth-ui{% if focus_lead %} growth-detail{% endif %}">
@@ -20,12 +20,16 @@
 
   {% if not focus_lead %}
   <section class="ops-module queue-controls" aria-label="Сводка и поиск">
+  {% if view == 'board' %}<details class="board-summary" data-board-summary open>
+  <summary>Сводка по заявкам{% if due_counts.get('late', 0) %} · просрочено: {{ due_counts['late'] }}{% endif %}</summary>
+  {% endif %}
   <div aria-label="Очередь на сегодня" class="summary" role="group">
     {% for key, name in due_names.items() %}
       <a href="{{ inbox_url(view='list', status='', overdue='', q='', due=key, lead='', ending='') }}"{% if key == 'late' %} class="priority"{% endif %}{% if due == key %} aria-current="page"{% endif %}><span>{{ name }}</span><strong>{{ due_counts[key] }}</strong></a>
     {% endfor %}
     <a href="{{ inbox_url(view='list', status='new', overdue='true', due='', q='', lead='', ending='') }}" class="priority"><span>Новые дольше 24 ч</span><strong>{{ waiting }}</strong></a>
   </div>
+  {% if view == 'board' %}</details>{% endif %}
   {% endif %}
 
   {% if result == 'saved' %}<p role="status" class="notice">Этап заявки обновлён.</p>{% endif %}
@@ -175,6 +179,18 @@
     </div>
     {% else %}
     <details class="stage-editor"><summary>Сменить этап</summary>{{ move_stage(lead) }}</details>
+    {% if view == 'board' %}
+    <details class="mobile-stage-editor"><summary>Перенести <span aria-hidden="true">↗︎</span></summary>
+      <form class="mobile-stage-targets" method="post" action="/support/growth/{{ lead.id }}/status{{ attention_query }}" aria-label="Куда перенести заявку {{ lead.name }}">
+        {{ view_fields() }}
+        <input type="hidden" name="mobile_board" value="true">
+        <input type="hidden" name="expected_status" value="{{ lead.status }}">
+        {% for key in statuses if key != lead.status %}
+        <button type="submit" name="status" value="{{ key }}" data-stage-color="{{ key }}">{{ status_names[key] }}</button>
+        {% endfor %}
+      </form>
+    </details>
+    {% endif %}
     </div>
     {% endif %}
   </article>
@@ -187,14 +203,21 @@
       {% for key in statuses %}<a href="#stage-{{ key }}">{{ status_names[key] }} <b>{{ group_totals.get(key, 0) }}</b></a>{% endfor %}
     </nav>
     <div class="mobile-lane-picker" data-lane-picker hidden>
-      <label for="mobile-lane">Этап</label>
-      <select id="mobile-lane" aria-controls="growth-pipeline" data-lane-select>
+      <div class="stage-switches" role="group" aria-label="Этапы заявок">
+        {% for key in statuses %}
+        <button class="stage-switch" type="button" data-stage-switch="{{ key }}" data-stage-color="{{ key }}" aria-controls="stage-{{ key }}" aria-pressed="false">
+          <span>{{ status_names[key] }}</span><b>{{ group_totals.get(key, 0) }}</b>
+        </button>
+        {% endfor %}
+      </div>
+      <label hidden for="mobile-lane">Этап</label>
+      <select id="mobile-lane" hidden aria-controls="growth-pipeline" data-lane-select>
         {% for key in statuses %}<option value="{{ key }}">{{ status_names[key] }} ({{ group_totals.get(key, 0) }})</option>{% endfor %}
       </select>
     </div>
     <div class="board" id="growth-pipeline" aria-label="Воронка заявок">
       {% for key in statuses %}
-      <section class="lane" data-lane="{{ key }}" id="stage-{{ key }}" aria-labelledby="title-{{ key }}">
+      <section class="lane" data-lane="{{ key }}" data-stage-color="{{ key }}" id="stage-{{ key }}" aria-labelledby="title-{{ key }}">
         <header class="lane-head"><h2 id="title-{{ key }}">{{ status_names[key] }}</h2><span class="count">{{ group_totals.get(key,0) }}</span></header>
         {% for lead in groups[key] %}{{ card(lead) }}{% else %}<p class="empty">Пока пусто</p>{% endfor %}
         {% if group_totals.get(key,0) > groups[key]|length %}
