@@ -64,8 +64,9 @@ def test_attention_access_rules_and_order(db_ready, monkeypatch):  # noqa: F811
     assert "board@example.invalid" not in body and "Синтетическая заявка" not in body
     assert "Дедлайн просрочен" in body and "Шаг просрочен" in body
     assert f'href="/support/growth?lead={overdue}&amp;return_kind=all"' in body
-    assert PATH in client.get("/admin").text
-    assert PATH in client.get("/support/growth").text
+    # The admin overview uses the unified queue; Growth CRM keeps its own queue.
+    assert 'href="/admin/attention"' in client.get("/admin").text
+    assert f'href="{PATH}"' in client.get("/support/growth").text
 
     for kind, expected in {
         "deadline": [overdue, end_today], "step": [overdue, step_late, step_today],
