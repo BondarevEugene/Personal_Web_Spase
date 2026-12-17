@@ -12,6 +12,8 @@ on:
     paths:
       - "api/bot_lab.py"
       - "api/railway_resources.py"
+      - "portal/bot_lab_diagnostics.py"
+      - "portal/migrations/versions/*botlab.py"
       - "automation/railway_inspection.py"
       - "omni_site/static/bot_lab.*"
       - "templates/bot_lab.html"
@@ -42,7 +44,7 @@ jobs:
         run: |
           python -m py_compile automation/railway_inspection.py api/railway_resources.py api/bot_lab.py portal/models.py server.py
           node --check omni_site/static/bot_lab.js
-          python -m ruff check api/bot_lab.py routers/home.py tests/test_bot_lab.py tests/test_bot_lab_browser.py
+          python -m ruff check api/railway_resources.py portal/bot_lab_diagnostics.py portal/migrations/versions/20261217_portal_38_botlab.py api/bot_lab.py routers/home.py tests/test_bot_lab.py tests/test_bot_lab_browser.py
       - name: Run BYOC resource and existing Cloud regression tests
         run: |
           python -m pytest -q tests/test_railway_resource_bindings.py tests/test_cloud_provisioning.py tests/test_bot_lab.py tests/test_railway_inventory.py tests/test_cloud_deploy.py tests/test_railway_oauth.py tests/test_bot_lab_browser.py

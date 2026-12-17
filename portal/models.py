@@ -10,6 +10,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     LargeBinary,
     String,
@@ -436,6 +437,18 @@ class CloudRailwayBinding(Base):
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow, nullable=False)
+
+
+class CloudRailwayCheck(Base):
+    """Bounded, sanitized observations for a single Railway binding."""
+
+    __tablename__ = "portal_cloud_railway_checks"
+    __table_args__ = (Index("ix_railway_checks_binding_time", "binding_id", "checked_at", "id"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid)
+    binding_id: Mapped[str] = mapped_column(
+        ForeignKey("portal_cloud_railway_bindings.id", ondelete="CASCADE"), nullable=False)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False)
+    code: Mapped[str] = mapped_column(String(32), nullable=False)
 
 
 class BotCredential(Base):

@@ -202,3 +202,81 @@ def test_studio_resources_are_displayed_and_routes_registered():
                  ROOT + "/bindings/{plan_id}",
                  ROOT + "/bindings/{plan_id}/inspect"):
         assert path in paths
+
+
+def test_diagnostics_is_private_bounded_and_scrubs_provider_errors(db_ready, monkeypatch):
+    from portal.models import CloudRailwayCheck
+
+    user = register("diagnostic_owner")
+    peer = register("diagnostic_other")
+    plan = create_plan(user, "diagnostic-lab-key-01")
+    connect("diagnostic_owner")
+    monkeypatch.setattr("api.railway_resources.inspect_binding", sample_provider)
+    binding = user.post(ROOT + "/bindings", headers=csrf(user), json={
+        "plan_id": plan, "project_id": PROJECT, "service_id": SERVICE,
+        "environment_id": ENVIRONMENT,
+    }).json()["binding"]
+    url = ROOT + f"/bindings/{plan}/diagnostics"
+    assert user.get(url).json()["checks"] == []
+    assert user.post(url).status_code == 403
+    assert peer.get(url).status_code == 404
+    assert peer.post(url, headers=csrf(peer)).status_code == 404
+
+    def fail(*args):
+        raise RailwayInspectError("Untrusted sensitive token-bearing error text")
+
+    monkeypatch.setattr("api.railway_resources.inspect_binding", fail)
+    with session_factory()() as db:
+        for minutes in range(1, 34):
+            db.add(CloudRailwayCheck(
+                binding_id=binding["id"], checked_at=utcnow() - timedelta(minutes=minutes),
+                code="deployed",
+            ))
+        db.commit()
+
+    response = user.post(url, headers=csrf(user))
+    assert response.status_code == 200, response.text
+    assert response.json()["check"]["code"] == "provider_unavailable"
+    assert response.json()["binding"]["last_checked_at"] == binding["last_checked_at"]
+    assert response.json()["provider"] is None
+    assert "sensitive token-bearing" not in response.text
+    history = user.get(url)
+    assert history.headers["cache-control"] == "no-store"
+    items = history.json()["checks"]
+    assert len(items) == 30
+    assert {row["code"] for row in items} == {"deployed", "provider_unavailable"}
+    assert items[0]["incident"] is True
+    assert user.delete(ROOT + f"/bindings/{plan}", headers=csrf(user)).status_code == 204
+    assert user.get(url).status_code == 404
+    with session_factory()() as db:
+        assert list(db.scalars(select(CloudRailwayCheck))) == []
+
+
+def test_diagnostics_does_not_write_to_relinked_service(db_ready, monkeypatch):
+    user = register("diagnostic_relink")
+    plan = create_plan(user, "diagnostic-lab-key-02")
+    connect("diagnostic_relink")
+    headers = csrf(user)
+    payload = {"plan_id": plan, "project_id": PROJECT, "service_id": SERVICE,
+               "environment_id": ENVIRONMENT}
+    monkeypatch.setattr("api.railway_resources.inspect_binding", sample_provider)
+    original = user.post(ROOT + "/bindings", headers=headers, json=payload).json()["binding"]
+
+    def unlink_during_check(*args):
+        from portal.models import CloudRailwayBinding
+
+        with session_factory()() as db:
+            old = db.get(CloudRailwayBinding, original["id"])
+            db.delete(old)
+            db.flush()
+            db.add(CloudRailwayBinding(
+                deployment_id=plan, customer_id=old.customer_id, project_id=PROJECT,
+                service_id=SERVICE, environment_id=ENVIRONMENT, verified_at=utcnow(),
+            ))
+            db.commit()
+        return sample_provider(*args)
+
+    monkeypatch.setattr("api.railway_resources.inspect_binding", unlink_during_check)
+    url = ROOT + f"/bindings/{plan}/diagnostics"
+    assert user.post(url, headers=headers).status_code == 409
+    assert user.get(url).json()["checks"] == []

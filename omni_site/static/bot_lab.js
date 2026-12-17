@@ -2,6 +2,7 @@
 (()=>{
 'use strict';
 const $=id=>document.getElementById(id),BASE='/api/v1/bot-lab';
+let diagnosticChecks=[],onlyIncidents=false,journalError='';
 let store=null,selected=null,filter='',railwayResources=[],binding=null,resourceEpoch=0,resourceBusy=false;
 const say=(msg,bad=false)=>{$('lab-notice').textContent=msg;$('lab-notice').classList.toggle('error',bad);};
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
@@ -225,7 +226,7 @@ async function refreshJobs(){
 const RESOURCES='/api/v1/cloud/resources';
 function currentByocPlan(){
  const i=records().find(x=>selected&&x.entity==='plan'&&x.id===selected.id);
- return i&&i.mode==='byoc'?i:null;
+ return selected?.entity==='plan'&&i?.mode==='byoc'&&i.provider==='railway'?i:null;
 }
 function selectedResourceProject(){
  return railwayResources.find(p=>p.id===$('lab-resource-project').value);
@@ -238,6 +239,7 @@ function setOptions(id,items,emptyLabel){
 function syncResourceControls(){
  const enabled=Boolean(currentByocPlan());
  $('lab-resource-workbench').hidden=!enabled;
+ $('lab-diagnostic-journal').hidden=!enabled||!binding;
  const editable=enabled&&!resourceBusy&&Boolean(store?.railway.connected)&&!binding;
  ['lab-resources-load','lab-resource-project','lab-resource-service','lab-resource-environment']
  .forEach(id=>$(id).disabled=!editable);
@@ -247,7 +249,7 @@ function syncResourceControls(){
  $('lab-resources-unlink').disabled=!enabled||resourceBusy||!binding;
 }
 function resetResourceControls(){
- resourceEpoch+=1;binding=null;
+ resourceEpoch+=1;binding=null;diagnosticChecks=[];onlyIncidents=false;journalError='';renderJournal();
  const plan=currentByocPlan();
  resourceBusy=Boolean(plan);
  $('lab-resource-workbench').querySelector('details').open=false;
@@ -272,6 +274,50 @@ const railwayStates={
  QUEUED:['В очереди','warn'],WAITING:['Ожидает запуска','warn'],REMOVED:['Деплой удалён','warn'],
  NO_DEPLOYMENT:['Деплоев нет','warn']
 };
+const diagnosticLabels={
+ deployed:['Деплой успешен','Railway завершил развёртывание. Ответ бота не проверялся.'],
+ crashed:['Деплой упал','Открой логи работающего сервиса в Railway и проверь последние ошибки.'],
+ failed:['Деплой завершился ошибкой','В Railway открой последний деплой и проверь ошибку сборки или запуска.'],
+ provider_unavailable:['Railway не ответил','Это не подтверждает падение бота. Повтори проверку или открой сервис в Railway.'],
+ in_progress:['Деплой в процессе','Дождись завершения и проверь статус снова.'],
+ no_deployment:['Деплоев нет','Убедись, что выбран нужный сервис и окружение.'],
+ approval_needed:['Деплой ждёт разрешения','Проверь запрос на утверждение в Railway.'],
+ removed:['Деплой удалён','Проверь, какая версия сейчас активна в Railway.'],
+ sleeping:['Деплой спит','Railway сообщает режим ожидания, а не ошибку приложения.'],
+ skipped:['Деплой пропущен','Посмотри причину пропуска в Railway.'],
+ unknown:['Неизвестный статус Railway','Проверь карточку сервиса в Railway; состояние бота не подтверждено.']
+};
+function renderJournal(){
+ const root=$('lab-journal-list');root.replaceChildren();
+ $('lab-journal-all').setAttribute('aria-pressed',String(!onlyIncidents));
+ $('lab-journal-errors').setAttribute('aria-pressed',String(onlyIncidents));
+ if(journalError){root.append(el('p','lab-muted',journalError));return;}
+ const rows=diagnosticChecks.filter(entry=>!onlyIncidents||entry.incident);
+ if(!rows.length){
+  root.append(el('p','lab-muted',onlyIncidents?'В сохранённых проверках сбоев нет.':'Ручных проверок пока нет.'));
+  return;
+ }
+ const list=el('ul','lab-journal-entries');root.append(list);
+ for(const entry of rows){
+  const [label,hint]=Object.hasOwn(diagnosticLabels,entry.code)?diagnosticLabels[entry.code]:diagnosticLabels.unknown;
+  const row=el('li','lab-journal-entry');row.dataset.incident=String(entry.incident);
+  const title=el('div','lab-journal-line');
+  const at=el('time','',prettyDate(entry.checked_at));at.dateTime=entry.checked_at;
+  title.append(el('strong','',label),at);
+  row.append(title,el('p','lab-muted',hint));list.append(row);
+ }
+}
+async function loadJournal(planId,active){
+ if(!binding||!active())return;
+ const bindingId=binding.id;
+ try{
+  const data=await resourceApi('/bindings/'+encodeURIComponent(planId)+'/diagnostics');
+  if(!active()||binding?.id!==bindingId||data.binding_id!==bindingId)return;
+  diagnosticChecks=data.checks;journalError='';renderJournal();
+ }catch{
+  if(active()){journalError='Не удалось загрузить журнал. Обнови данные Bot Lab.';renderJournal();}
+ }
+}
 function bindingReport(data,problem=''){
  const root=$('lab-resource-report');root.replaceChildren();
  if(!data?.binding){
@@ -335,6 +381,7 @@ async function loadBinding(planId,epoch){
   if(epoch!==resourceEpoch)return;
   binding=result.binding;
   bindingReport(result);
+  await loadJournal(planId,()=>epoch===resourceEpoch);
  }catch(err){
   if(epoch===resourceEpoch){
    bindingReport(null,'Не удалось прочитать привязку. Обнови данные Bot Lab и попробуй снова.');
@@ -359,6 +406,8 @@ async function bindResource(){
    body:JSON.stringify({plan_id:plan.id,project_id,service_id,environment_id})});
   if(!active())return;
   binding=report.binding;bindingReport(report);
+  await loadJournal(plan.id,active);
+  if(!active())return;
   $('lab-resource-workbench').querySelector('details').open=false;
  },err=>bindingReport(null,'Не удалось привязать сервис: '+err.message));
 }
@@ -366,10 +415,13 @@ async function inspectResource(){
  if(!binding||resourceBusy)return;
  await runResource(async (plan,active)=>{
   $('lab-resource-report').textContent='Запрашиваем свежий статус Railway…';
-  const report=await resourceApi('/bindings/'+encodeURIComponent(plan.id)+'/inspect');
+  const report=await resourceApi('/bindings/'+encodeURIComponent(plan.id)+'/diagnostics',{
+   method:'POST',headers:{'X-Omni-CSRF':await csrf()}});
   if(!active())return;
-  binding=report.binding;bindingReport(report);
- },err=>bindingReport({binding},'Railway не ответил на проверку: '+err.message+' Показан сохранённый статус.'));
+  binding=report.binding;
+  bindingReport(report,report.provider?'':'Railway не ответил на проверку. Показан сохранённый статус.');
+  await loadJournal(plan.id,active);
+ },()=>bindingReport({binding},'Проверка не выполнена. Проверь доступ к Railway и попробуй снова. Показан сохранённый статус.'));
 }
 async function unlinkResource(){
  if(!binding||resourceBusy)return;
@@ -378,7 +430,7 @@ async function unlinkResource(){
   await resourceApi('/bindings/'+encodeURIComponent(plan.id),{
    method:'DELETE',headers:{'X-Omni-CSRF':await csrf()}});
   if(!active())return;
-  binding=null;bindingReport(null);
+  binding=null;diagnosticChecks=[];onlyIncidents=false;journalError='';renderJournal();bindingReport(null);
  },err=>bindingReport({binding},'Не удалось отвязать сервис: '+err.message));
 }
 
@@ -553,5 +605,7 @@ $('lab-resource-environment').addEventListener('change',syncResourceControls);
 $('lab-resources-bind').addEventListener('click',bindResource);
 $('lab-resources-inspect').addEventListener('click',inspectResource);
 $('lab-resources-unlink').addEventListener('click',unlinkResource);
+$('lab-journal-all').addEventListener('click',()=>{onlyIncidents=false;renderJournal();});
+$('lab-journal-errors').addEventListener('click',()=>{onlyIncidents=true;renderJournal();});
 void refresh();void refreshJobs();
 })();
