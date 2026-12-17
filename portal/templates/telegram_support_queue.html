@@ -4,7 +4,8 @@
 {% block content %}
 <div class="ops-service">
 <header class="operator-head"><h1>Обращения Telegram</h1><a href="/support/desk">← Поддержка</a></header>
-<section class="ops-module"><a class="button button-line" href="/ops/telegram-support/clients">Привязать Telegram к клиенту</a></section>
+<section class="ops-module"><a class="button button-line" href="/ops/telegram-support/clients">Привязать Telegram к клиенту</a>
+<a class="button button-line" href="/ops/telegram-support/connection">Проверить подключение</a></section>
 <section class="ops-module"><h2>Входящие</h2>
 {% if rows %}<div class="ops-service-list">
 {% for case,ticket,lead,org in rows %}

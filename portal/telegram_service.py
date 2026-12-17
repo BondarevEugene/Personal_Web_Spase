@@ -38,6 +38,8 @@ from portal.telegram_service_models import (
 
 router = APIRouter()
 QUEUE = "/ops/telegram-support"
+SUPPORT_WEBHOOK_URL = "https://omnifactory.up.railway.app/hooks/studio-support"
+STUDIO_BOT_USERNAME = "web_factorybot"
 TITLES = {
     "service": "Оставить заявку на обслуживание",
     "urgent": "🚨 911 · Срочное обслуживание",
@@ -47,14 +49,64 @@ TITLES = {
 CATEGORIES = {"service": "incident", "urgent": "incident", "idea": "change", "consult": "question"}
 
 
-def settings():
+def support_secret():
     secret = os.getenv("OMNI_STUDIO_SUPPORT_WEBHOOK_SECRET", "").strip()
+    return secret if re.fullmatch(r"[A-Za-z0-9_-]{32,256}", secret) else ""
+
+
+def studio_token():
     token = os.getenv("OMNI_STUDIO_BOT_TOKEN", "").strip()
-    if not lead_intake_configured() or not re.fullmatch(r"[A-Za-z0-9_-]{32,256}", secret):
-        return "", ""
-    if not re.fullmatch(r"[1-9][0-9]{0,18}:[A-Za-z0-9_-]{20,100}", token):
-        return "", ""
-    return secret, token
+    return token if re.fullmatch(r"[1-9][0-9]{0,18}:[A-Za-z0-9_-]{20,100}", token) else ""
+
+
+def settings():
+    secret, token = support_secret(), studio_token()
+    return (secret, token) if secret and token and lead_intake_configured() else ("", "")
+
+
+def telegram_read(token, method):
+    """Only read bot identity and webhook status; discard raw responses on failure."""
+    if method not in {"getMe", "getWebhookInfo"}:
+        raise ValueError("Not a Telegram diagnostic method")
+    connection = HTTPSConnection("api.telegram.org", timeout=4)
+    try:
+        connection.request("GET", f"/bot{token}/{method}")
+        response = connection.getresponse()
+        if response.status != 200:
+            return None
+        payload = json.loads(response.read(16_384))
+        result = payload.get("result")
+        return result if payload.get("ok") is True and isinstance(result, dict) else None
+    except (OSError, HTTPClientError, ValueError, AttributeError):
+        return None
+    finally:
+        connection.close()
+
+
+def webhook_status(token):
+    if not token:
+        return "missing_token", None
+    identity = telegram_read(token, "getMe")
+    if identity is None:
+        return "unavailable", None
+    name = identity.get("username")
+    if (identity.get("is_bot") is not True or not isinstance(name, str)
+            or name.lower() != STUDIO_BOT_USERNAME
+            or str(identity.get("id")) != token.split(":", 1)[0]):
+        return "wrong_bot", None
+    info = telegram_read(token, "getWebhookInfo")
+    if info is None or not isinstance(info.get("url"), str):
+        return "no_webhook_info", None
+    pending = info.get("pending_update_count")
+    pending = pending if type(pending) is int and pending >= 0 else None
+    if not info["url"]:
+        return "no_webhook", pending
+    if info["url"] != SUPPORT_WEBHOOK_URL:
+        return "other_webhook", pending
+    updates = info.get("allowed_updates")
+    if updates is not None and isinstance(updates, list) and updates and "message" not in updates:
+        return "no_messages", pending
+    return "expected_webhook", pending
 
 
 def linked_customer(db, chat):
@@ -313,6 +365,18 @@ def can_reply(db, case, ticket, lead):
                     and ticket.status not in {"closed", "resolved"})
     # A guest thread can never expose a tenant ticket.
     return bool(lead and lead.status not in {"won", "lost"})
+
+
+@router.get(QUEUE + "/connection", response_class=HTMLResponse)
+def connection_status(request: Request):
+    with session_factory()() as db:
+        operator = require_operator(request, db)
+        status, pending = webhook_status(studio_token())
+        return form_page(
+            request, "telegram_support_connection.html", operator=operator,
+            status=status, pending=pending, secret_ready=bool(support_secret()),
+            database_configured=lead_intake_configured(),
+        )
 
 
 @router.get(QUEUE + "/{case_id}", response_class=HTMLResponse)

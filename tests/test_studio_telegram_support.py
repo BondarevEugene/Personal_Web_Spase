@@ -135,3 +135,110 @@ def test_admin_binding_requires_exact_operator_and_csrf(desk):
     })
     assert result.status_code == 303
     assert "911" not in post(client, "/start", 1).text
+
+
+@pytest.mark.parametrize(
+    ("telegram_info", "expected"),
+    [
+        (None, "no_webhook_info"),
+        ({"url": 1}, "no_webhook_info"),
+        ({"url": ""}, "no_webhook"),
+        ({"url": "https://another.example.org/private-path"}, "other_webhook"),
+        ({"url": service.SUPPORT_WEBHOOK_URL, "allowed_updates": ["callback_query"]}, "no_messages"),
+        ({"url": service.SUPPORT_WEBHOOK_URL, "allowed_updates": ["message"]}, "expected_webhook"),
+        ({"url": service.SUPPORT_WEBHOOK_URL}, "expected_webhook"),
+    ],
+)
+def test_webhook_status(monkeypatch, telegram_info, expected):
+    calls = []
+
+    def read(token, method):
+        calls.append(method)
+        assert token == "123:" + "x" * 32
+        if method == "getMe":
+            return {"is_bot": True, "id": 123, "username": "Web_FactoryBot"}
+        return telegram_info
+
+    monkeypatch.setattr(service, "telegram_read", read)
+    assert service.webhook_status("123:" + "x" * 32) == (expected, None)
+    assert calls == ["getMe", "getWebhookInfo"]
+
+
+def test_connection_page_requires_operator_and_hides_raw_details(desk, monkeypatch):
+    client, _, _ = desk
+    calls = []
+
+    def read(token, method):
+        calls.append(method)
+        if method == "getMe":
+            return {"is_bot": True, "id": 1, "username": "Web_FactoryBot"}
+        return {"url": "https://another.example.org/private-path", "pending_update_count": 3,
+                "last_error_message": "RAW_TELEGRAM_ERROR"}
+
+    monkeypatch.delenv("OMNI_STUDIO_SUPPORT_WEBHOOK_SECRET")
+    monkeypatch.setattr(service, "telegram_read", read)
+    url = "/ops/telegram-support/connection"
+    assert client.get(url).status_code == 403
+    assert calls == []
+    headers = {"test-staff": "yes"}
+    assert url in client.get("/ops/telegram-support", headers=headers).text
+    assert calls == []
+    result = client.get(url, headers=headers)
+    assert result.status_code == 200
+    assert "отсутствует или имеет неверный формат" in result.text
+    assert "бот уже привязан к другому адресу" in result.text.lower()
+    assert "Обновлений в очереди Telegram: 3" in result.text
+    assert "private-path" not in result.text
+    assert "RAW_TELEGRAM_ERROR" not in result.text
+    assert "a" * 35 not in result.text
+    assert calls == ["getMe", "getWebhookInfo"]
+
+
+def test_connection_stops_at_wrong_bot_or_no_token(monkeypatch):
+    calls = []
+
+    def read(token, method):
+        calls.append(method)
+        return {"id": 1, "is_bot": True, "username": "OtherBot"}
+
+    monkeypatch.setattr(service, "telegram_read", read)
+    assert service.webhook_status("") == ("missing_token", None)
+    assert calls == []
+    assert service.webhook_status("1:" + "x" * 32) == ("wrong_bot", None)
+    assert calls == ["getMe"]
+
+
+def test_read_transport_uses_fixed_telegram_host_and_read_methods(monkeypatch):
+    calls = []
+
+    class Connection:
+        def __init__(self, host, timeout):
+            calls.append((host, timeout))
+
+        def request(self, method, path):
+            calls.append((method, path))
+            if path.endswith("getWebhookInfo"):
+                raise OSError("sensitive upstream URL")
+
+        def getresponse(self):
+            return self
+
+        status = 200
+
+        def read(self, limit):
+            assert limit <= 16_384
+            return b'{"ok": true, "result": {"is_bot": true}}'
+
+        def close(self):
+            calls.append("closed")
+
+    monkeypatch.setattr(service, "HTTPSConnection", Connection)
+    token = "1:" + "a" * 32
+    assert service.telegram_read(token, "getMe") == {"is_bot": True}
+    assert service.telegram_read(token, "getWebhookInfo") is None
+    with pytest.raises(ValueError):
+        service.telegram_read(token, "setWebhook")
+    assert calls == [
+        ("api.telegram.org", 4), ("GET", f"/bot{token}/getMe"), "closed",
+        ("api.telegram.org", 4), ("GET", f"/bot{token}/getWebhookInfo"), "closed",
+    ]

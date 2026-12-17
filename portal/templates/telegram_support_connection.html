@@ -1,0 +1,40 @@
+{% extends "operator_console.html" %}
+{% block section_key %}support{% endblock %}
+{% block title %}Подключение Telegram · OmniFactory{% endblock %}
+{% block content %}
+<div class="ops-service">
+<header class="operator-head">
+  <h1>Подключение @Web_FactoryBot</h1>
+  <a href="/ops/telegram-support">← Обращения Telegram</a>
+</header>
+<section class="ops-module">
+  <h2>Настройки портала</h2>
+  <ul>
+    <li>Хранилище заявок: {{ "настроено" if database_configured else "нужна база Portal PostgreSQL" }}.</li>
+    <li>Секрет входящих запросов: {{ "задан" if secret_ready else "отсутствует или имеет неверный формат" }}.</li>
+  </ul>
+</section>
+<section class="ops-module">
+  <h2>Что видит Telegram</h2>
+  {% if status == "missing_token" %}
+  <p>Токен бота отсутствует или имеет неверный формат.</p>
+  {% elif status == "unavailable" %}
+  <p>Не удалось подтвердить токен. Проверьте настройки или повторите проверку позже.</p>
+  {% elif status == "wrong_bot" %}
+  <p>Токен принадлежит другому боту. Этот бот не проверялся дальше.</p>
+  {% elif status == "no_webhook_info" %}
+  <p>Бот подтверждён, но Telegram не вернул состояние входящих запросов.</p>
+  {% elif status == "no_webhook" %}
+  <p>Входящий адрес (webhook) не задан. Другой сервис всё ещё может получать сообщения через polling.</p>
+  {% elif status == "other_webhook" %}
+  <p>Бот уже привязан к другому адресу. Не заменяйте его, пока не выясните, какой сервис его использует.</p>
+  {% elif status == "no_messages" %}
+  <p>Указан адрес OmniFactory, но обычные сообщения не включены в список событий.</p>
+  {% elif status == "expected_webhook" %}
+  <p>Telegram направляет сообщения на адрес OmniFactory. Совпадение секрета на стороне Telegram эта проверка не подтверждает.</p>
+  {% endif %}
+  {% if pending is not none %}<p>Обновлений в очереди Telegram: {{ pending }}.</p>{% endif %}
+</section>
+<p>Проверка ничего не меняет, не забирает сообщения из очереди и не отправляет их.</p>
+</div>
+{% endblock %}
