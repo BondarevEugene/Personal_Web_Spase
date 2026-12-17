@@ -105,7 +105,7 @@ async def bot_lab(request: Request):
     with session_factory()() as db:
         customer = current_customer(request, db)
         if customer is None:
-            return RedirectResponse("/account/login", status_code=303)
+            return RedirectResponse("/account/login?next=/bots/lab", status_code=303)
         customer_id = customer.id.lower()
     fleet_enabled = customer_id in operator_ids()
     response = render(

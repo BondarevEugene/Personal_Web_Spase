@@ -60,7 +60,7 @@ def canvas_page(request: Request):
     with session_factory()() as db:
         user = current_customer(request, db)
         if not user:
-            return RedirectResponse("/account/login", status_code=303)
+            return RedirectResponse("/account/login?next=/automation/canvas", status_code=303)
         response = form_page(request, "process_canvas.html", user=user, initial={
             "canvas": template().model_dump(), "catalog": CATALOG, "ports": PORTS,
             "defaults": DEFAULTS, "fixtures": {key: label for key, (label, _) in FIXTURES.items()},

@@ -16,16 +16,18 @@
 <main class="lab-main" id="lab-main">
 <div class="lab-intro">
  <div><p class="lab-kicker">OMNIFACTORY / BOT OPERATIONS / LABORATORY</p>
- <h1>Лаборатория <span>ботов.</span></h1>
- <p>Здесь можно подготовить сценарий, проверить релиз и увидеть состояние привязанного Railway-сервиса.</p></div>
- <div class="lab-heading-actions"><a class="lab-button primary" href="/architect">＋ Создать бота</a><a class="lab-button" href="/cloud/deploy">Подготовить деплой</a></div>
+ <h1>Пульт <span>ботов.</span></h1>
+ <p>Здесь проверяют состояние подключённых ботов и Railway-сервисов: сигналы, ошибки и развёртывания. Сценарии и процессы редактируются в Конструкторе.</p></div>
+ <div class="lab-heading-actions">
+ {% if fleet_enabled %}<a class="lab-button primary" href="/admin/fleet">Подключённые боты</a>{% else %}<a class="lab-button primary" href="#lab-infra">Состояние Railway</a>{% endif %}
+ <a class="lab-button" href="#lab-projects">Проекты и планы выпуска</a></div>
 </div>
 <p class="lab-notice" id="lab-notice" role="status" aria-live="polite">Загружаем данные лаборатории…</p>
 <section class="lab-ops-dock" aria-label="Рабочие разделы">
- <a href="#lab-projects"><span>01 · Проекты</span><strong>Мои боты и планы</strong></a>
- <a href="#lab-infra"><span>02 · Инфраструктура</span><strong>Подключение Railway</strong></a>
- {% if fleet_enabled %}<a href="/admin/fleet"><span>03 · Операторам</span><strong>Bot Fleet</strong></a>{% endif %}
- {% if finance_enabled %}<a href="/admin/finance"><span>04 · Отчётность</span><strong>Финансы ботов</strong></a>{% endif %}
+ {% if fleet_enabled %}<a href="/admin/fleet"><span>Операторам</span><strong>Bot Fleet · сигналы ботов</strong></a>{% endif %}
+ <a href="#lab-infra"><span>Инфраструктура</span><strong>Подключение Railway</strong></a>
+ <a href="#lab-projects"><span>Выпуск</span><strong>Проекты и планы</strong></a>
+ {% if finance_enabled %}<a href="/admin/finance"><span>Отчётность</span><strong>Финансы ботов</strong></a>{% endif %}
 </section>
 <section class="lab-stats" aria-label="Сводка по аккаунту">
  <article><span>Черновики ботов</span><strong id="lab-count-bots">—</strong><small>Graph Studio</small></article>
@@ -35,10 +37,10 @@
 </section>
 <div class="lab-workspace">
  <aside id="lab-projects" class="lab-sidebar" aria-label="Мои проекты">
-  <div class="lab-panel-heading"><h2>Мои боты</h2><button id="lab-refresh" class="lab-small">Обновить</button></div>
+  <div class="lab-panel-heading"><h2>Проекты и планы</h2><button id="lab-refresh" class="lab-small">Обновить</button></div>
   <label class="lab-search-label" for="lab-search">Поиск по названию</label>
   <input id="lab-search" class="lab-search" type="search" placeholder="Найти бота или план…">
-  <div class="lab-sidebar-group"><span>Сценарии ботов</span><div id="lab-bots-list" class="lab-items">Загрузка…</div></div>
+  <div class="lab-sidebar-group"><span>Черновики сценариев</span><div id="lab-bots-list" class="lab-items">Загрузка…</div></div>
   <div class="lab-accept-invitation">
     <label for="lab-accept-token">Есть приглашение?</label>
     <input type="password" id="lab-accept-token" placeholder="Одноразовый код приглашения" autocomplete="off" maxlength="200">

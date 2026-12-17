@@ -72,6 +72,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
     "Все заказы": {"uk": "Усі замовлення", "en": "All orders"},
     "Тарифы и счета": {"uk": "Тарифи та рахунки", "en": "Plans and invoices"},
     "Graph Studio": {"uk": "Graph Studio", "en": "Graph Studio"},
+    "Полотно процессов": {"uk": "Полотно процесів", "en": "Process canvas"},
     "Automation Studio": {"uk": "Automation Studio", "en": "Automation Studio"},
     "Рабочий кабинет": {"uk": "Робочий кабінет", "en": "Workspace dashboard"},
     "Сейчас требует внимания": {"uk": "Потребує уваги зараз", "en": "Requires attention"},
