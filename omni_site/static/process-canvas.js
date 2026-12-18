@@ -175,6 +175,10 @@
   }
 
   function render() {
+    if (foodSteps) {
+      $("menu-order").value = find("event").links.next;
+      $("photo-order").value = find("dishes").links.next;
+    }
     $("blocks").replaceChildren();
     for (const block of canvas.blocks) {
       let pointer = null, dragged = false;
@@ -455,7 +459,8 @@
       managementState = await api(`managed/${management.key}/draft`, "PUT",
         {canvas:snapshot, revision:managementState.revision});
       dirty = JSON.stringify(snapshot) !== JSON.stringify(canvas);
-      drawReleaseState(); notice("Черновик сохранён. Ответ рабочего бота не изменён.");
+      drawReleaseState(); notice(foodSteps ? "Черновик сохранён. Рабочий сценарий не изменён." :
+        "Черновик сохранён. Ответ рабочего бота не изменён.");
       return;
     }
     const result = await api(saved ? `drafts/${saved.id}` : "drafts", saved ? "PUT" : "POST",
@@ -652,8 +657,10 @@
     history.value = active ? String(active) : "0";
     $("release-rollback").disabled = !managementState.history.length;
     $("release-publish").disabled = true;
-    $("release-state").textContent = !management.ready ? "Рабочий бот ещё не подключён." :
-      !managementState.revision || dirty ? "Сначала сохраните черновик." : "Рабочий ответ не изменён.";
+    $("release-state").textContent = !management.ready ?
+      (foodSteps ? "Ждём, пока Food_Porn подтвердит поддержку нового маршрута." : "Рабочий бот ещё не подключён.") :
+      !managementState.revision || dirty ? "Сначала сохраните черновик." :
+      (foodSteps ? "Готово к публикации. Рабочий сценарий не изменён." : "Рабочий ответ не изменён.");
   }
   if (management) {
     $("release-settings").addEventListener("click", () => perform(async () => {
@@ -686,17 +693,22 @@
   }
   setCanvas(example, null);
   if (foodSteps) {
-    const control = $("menu-order");
-    control.value = find("event").links.next;
-    control.addEventListener("change", () => {
-      const first = control.value, second = first === "mood" ? "appearance" : "mood";
-      const a = find(first), b = find(second);
-      if (a.x > b.x) [a.x, b.x] = [b.x, a.x];
-      find("event").links.next = first;
-      a.links.next = second;
-      b.links.next = "dishes";
-      markEdited(); render(); notice("Порядок изменён. Сохрани черновик и проверь прогон.");
-    });
+    for (const [controlId, prev, left, right, next] of [
+      ["menu-order", "event", "mood", "appearance", "dishes"],
+      ["photo-order", "dishes", "cover", "spread", "review"],
+    ]) {
+      const control = $(controlId);
+      control.value = find(prev).links.next;
+      control.addEventListener("change", () => {
+        const first = control.value, second = first === left ? right : left;
+        const a = find(first), b = find(second);
+        if (a.x > b.x) [a.x, b.x] = [b.x, a.x];
+        find(prev).links.next = first;
+        a.links.next = second;
+        b.links.next = next;
+        markEdited(); render(); notice("Порядок изменён. Сохрани черновик и проверь прогон.");
+      });
+    }
   }
   if (management) drawReleaseState();
   else refreshDrafts().catch((error) => notice(error.message));

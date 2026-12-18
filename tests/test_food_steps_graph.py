@@ -6,7 +6,9 @@ from fastapi.testclient import TestClient
 from test_creative_content_studio import db_ready, operator, registered  # noqa: F401
 from test_fleet_direct import SECRET, heartbeat, signed_raw
 
-from portal.fleet_direct import GRAPH_PATH
+from portal import managed_bot_graphs as managed
+from portal.db import session_factory
+from portal.fleet_direct import GRAPH_PATH, GRAPH_PATH_EXTENDED
 from portal.managed_bot_graphs import FOOD_MENU, source_canvas
 from server import app
 
@@ -14,9 +16,9 @@ PATH = f"/automation/canvas/managed/{FOOD_MENU.key}"
 NONCE = "ab" * 16
 
 
-def pull_headers(ident=456):
+def pull_headers(ident=456, *, path=GRAPH_PATH):
     stamp = str(int(time.time()))
-    intent = f"GET\n{GRAPH_PATH}\n{stamp}\n{NONCE}\n{ident}".encode()
+    intent = f"GET\n{path}\n{stamp}\n{NONCE}\n{ident}".encode()
     return {"X-Timestamp": stamp, "X-Nonce": NONCE, "X-Bot-Id": str(ident),
             "X-Signature": hmac.digest(SECRET.encode(), intent, "sha256").hex()}
 
@@ -35,9 +37,15 @@ def test_publish_food_steps_then_fetch_and_rollback(db_ready, monkeypatch):  # n
     nodes["event"]["links"]["next"] = "appearance"
     nodes["appearance"]["links"]["next"] = "mood"
     nodes["mood"]["links"]["next"] = "dishes"
+    nodes["dishes"]["links"]["next"] = "spread"
+    nodes["spread"]["links"]["next"] = "cover"
+    nodes["cover"]["links"]["next"] = "review"
     assert owner.put(PATH + "/draft", headers=headers, json={"canvas": canvas, "revision": 0}).status_code == 200
     preview = owner.post(PATH + "/preview", headers=headers, json={"canvas": canvas, "revision": 1})
-    assert [step["node"] for step in preview.json()["trace"]] == ["event", "appearance", "mood", "dishes", "done"]
+    assert [step["node"] for step in preview.json()["trace"]] == [
+        "event", "appearance", "mood", "dishes", "spread", "cover", "review", "done",
+    ]
+    assert not preview.json()["external_calls"]
     remote = TestClient(app)
     assert remote.get(GRAPH_PATH).status_code == 403
     assert remote.get(GRAPH_PATH, headers=pull_headers()).status_code == 409
@@ -50,7 +58,15 @@ def test_publish_food_steps_then_fetch_and_rollback(db_ready, monkeypatch):  # n
     assert first.json() == {"version": 0, "steps": ["mood", "appearance", "dishes"]}
     actual = hmac.digest(SECRET.encode(), b"MENU-V1\n" + NONCE.encode() + b"\n" + first.content, "sha256").hex()
     assert first.headers["X-Graph-Signature"] == actual
+    assert owner.post(PATH + "/release", headers=headers, json=version).status_code == 409
+    assert remote.get(GRAPH_PATH_EXTENDED, headers=pull_headers()).status_code == 403
+    new = remote.get(GRAPH_PATH_EXTENDED, headers=pull_headers(path=GRAPH_PATH_EXTENDED))
+    assert new.status_code == 200 and new.json() == first.json()
+    expected = hmac.digest(SECRET.encode(), b"MENU-V2\n" + NONCE.encode() + b"\n" + new.content, "sha256").hex()
+    assert new.headers["X-Graph-Signature"] == expected
     assert owner.post(PATH + "/release", headers=headers, json=version).json()["active"] == 1
+    new = remote.get(GRAPH_PATH_EXTENDED, headers=pull_headers(path=GRAPH_PATH_EXTENDED))
+    assert new.json() == {"version": 1, "steps": ["appearance", "mood", "dishes", "spread", "cover", "review"]}
     assert remote.get(GRAPH_PATH, headers=pull_headers()).json() == {
         "version": 1, "steps": ["appearance", "mood", "dishes"],
     }
@@ -59,7 +75,7 @@ def test_publish_food_steps_then_fetch_and_rollback(db_ready, monkeypatch):  # n
     }).json()["active"] == 0
     assert remote.get(GRAPH_PATH, headers=pull_headers()).json()["version"] == 0
 
-    nodes["event"]["links"]["next"] = "dishes"
+    nodes["spread"]["links"]["next"] = "review"
     assert owner.put(PATH + "/draft", headers=headers, json={"canvas": canvas, "revision": 3}).status_code == 422
 
 
@@ -98,14 +114,37 @@ def test_food_steps_select_is_usable_on_mobile(db_ready, monkeypatch):  # noqa: 
                 page.get_by_role("link", name="Управлять шагами создания меню ↗").click()
                 page.wait_for_url("**" + PATH)
                 page.get_by_label("Порядок шагов").select_option("appearance")
+                page.get_by_label("Порядок фото").select_option("spread")
                 page.get_by_role("button", name="Сохранить черновик").click()
                 page.get_by_role("status").filter(has_text="Черновик сохранён").wait_for()
                 page.get_by_role("button", name="Выпуск и откат").click()
                 playwright.expect(page.locator("#pc-release-preview")).to_contain_text(
-                    "Выбрать оформление → Выбрать тематику → Открыть выбор блюд"
+                    "Открыть выбор блюд → Принять фото разворота → Принять фото обложки → Открыть проверку заказа"
                 )
                 assert page.get_by_role("button", name="Опубликовать порядок шагов").is_disabled()
                 assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+                if shot := os.getenv("OMNI_MENU_INTAKE_SCREENSHOT"):
+                    page.screenshot(path=shot)
         finally:
             server.should_exit = True
             thread.join(5)
+
+
+def test_old_version_is_not_rewritten_and_can_be_restored(db_ready):  # noqa: F811
+    legacy = source_canvas(FOOD_MENU, legacy_food=True)
+    raw = legacy.model_dump_json()
+    with session_factory()() as db:
+        db.add(managed.ManagedBotGraph(
+            key=FOOD_MENU.key, draft_json=raw, revision=2, active=1, latest=1, actor="owner",
+        ))
+        db.flush()
+        db.add(managed.ManagedBotGraphRelease(key=FOOD_MENU.key, version=1, canvas_json=raw, actor="owner"))
+        db.commit()
+        assert managed.active_food_release(db) == (1, managed.FOOD_ORDERS[0])
+        state = managed.get_state(db, FOOD_MENU)
+        assert len(state["canvas"]["blocks"]) == 8
+        assert db.get(managed.ManagedBotGraph, FOOD_MENU.key).draft_json == raw
+        assert managed.switch(db, FOOD_MENU, actor="owner", revision=2, to_version=None)["active"] == 2
+        assert managed.active_food_release(db) == (2, managed.FOOD_INTAKE_ORDERS[0])
+        assert managed.switch(db, FOOD_MENU, actor="owner", revision=3, to_version=1)["active"] == 1
+        assert managed.active_food_release(db) == (1, managed.FOOD_ORDERS[0])

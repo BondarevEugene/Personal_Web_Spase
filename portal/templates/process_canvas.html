@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Полотно процессов · OmniFactory</title>
-<link rel="stylesheet" href="/studio-assets/process-canvas.css?v=6">
-<script src="/studio-assets/process-canvas.js?v=6" defer></script>
+<link rel="stylesheet" href="/studio-assets/process-canvas.css?v=7">
+<script src="/studio-assets/process-canvas.js?v=7" defer></script>
 </head><body><main class="pc-app">
 <div id="process-bootstrap" hidden data-csrf="{{ csrf_token }}" data-initial='{{ initial|tojson }}'></div>
 <header class="pc-top">
@@ -24,6 +24,12 @@
     <select id="pc-menu-order" aria-label="Порядок шагов">
       <option value="mood">Тематика → оформление</option>
       <option value="appearance">Оформление → тематика</option>
+    </select>
+  </label>
+  <label class="pc-menu-order">Порядок фото
+    <select id="pc-photo-order" aria-label="Порядок фото">
+      <option value="cover">Обложка → разворот</option>
+      <option value="spread">Разворот → обложка</option>
     </select>
   </label>
   {% endif %}
@@ -79,12 +85,12 @@
 <dialog id="pc-release-modal" class="pc-modal" aria-labelledby="pc-release-heading">
   <header><h2 id="pc-release-heading">Выпуск и откат</h2><form method="dialog"><button aria-label="Закрыть">×</button></form></header>
   {% if binding.adapter == "food.menu-steps.v1" %}
-  <p>Изменится порядок для новых черновиков меню. Оба шага обязательны, после них открывается выбор блюд. Оплата, фото и готовые заказы не меняются.</p>
+  <p>Изменится порядок тематики, оформления и загрузки двух фото. Только для новых взрослых меню. Оба фото обязательны. Согласие, проверка заказа и оплата остаются в Food_Porn; существующие черновики не меняются.</p>
   {% else %}
   <p>Изменится только подтверждение после сохранения заявки. Сбор данных и права доступа остаются в коде бота.</p>
   {% endif %}
   <p id="pc-release-state" role="status"></p>
-  <h3>Предпросмотр ответа</h3>
+  <h3>{{ "Предпросмотр маршрута" if binding.adapter == "food.menu-steps.v1" else "Предпросмотр ответа" }}</h3>
   <pre id="pc-release-preview" class="pc-release-preview"></pre>
   <button id="pc-release-publish" class="pc-primary" type="button">{{ "Опубликовать порядок шагов" if binding.adapter == "food.menu-steps.v1" else "Опубликовать подтверждение" }}</button>
   <hr>

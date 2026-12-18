@@ -38,6 +38,8 @@ FOOD_MENU = ScenarioBinding(
 )
 BINDINGS = {entry.key: entry for entry in (SUPPORT_CONFIRMATION, FOOD_MENU)}
 FOOD_ORDERS = (("mood", "appearance", "dishes"), ("appearance", "mood", "dishes"))
+PHOTO_CHAINS = (("cover", "spread", "review"), ("spread", "cover", "review"))
+FOOD_INTAKE_ORDERS = tuple(prefix + photos for prefix in FOOD_ORDERS for photos in PHOTO_CHAINS)
 
 
 class ManagedBotGraph(Base):
@@ -58,14 +60,16 @@ class ManagedBotGraphRelease(Base):
     actor: Mapped[str] = mapped_column(String(36), nullable=False)
 
 
-def source_canvas(binding: ScenarioBinding) -> Canvas:
+def source_canvas(binding: ScenarioBinding, *, legacy_food: bool = False) -> Canvas:
     if binding.adapter == FOOD_MENU.adapter:
+        chain = ("event", *(FOOD_ORDERS[0] if legacy_food else FOOD_INTAKE_ORDERS[0]), "done")
         return Canvas(name=binding.title, blocks=[
-            Block(id="event", kind="trigger", value="telegram", x=22, y=110, links={"next": "mood"}),
-            Block(id="mood", kind="operation", value="mood", x=246, y=110, links={"next": "appearance"}),
-            Block(id="appearance", kind="operation", value="appearance", x=470, y=110, links={"next": "dishes"}),
-            Block(id="dishes", kind="operation", value="dishes", x=694, y=110, links={"next": "done"}),
-            Block(id="done", kind="end", value="Дальше: заказ в Food_Porn", x=918, y=110, links={}),
+            Block(
+                id=key, kind={"event": "trigger", "done": "end"}.get(key, "operation"),
+                value={"event": "telegram", "done": "Дальше: заказ в Food_Porn"}.get(key, key),
+                x=22 + i * 224, y=110, links={"next": chain[i + 1]} if key != "done" else {},
+            )
+            for i, key in enumerate(chain)
         ])
     return Canvas(name=binding.title, blocks=[
         Block(id="event", kind="trigger", value="telegram", x=24, y=110, links={"next": "reply"}),
@@ -97,18 +101,34 @@ def render_reply(template: str, number: str, promise: str) -> str:
 
 
 def compile_food_steps(canvas: Canvas) -> tuple[str, ...]:
-    expected = {n.id: n for n in source_canvas(FOOD_MENU).blocks}
+    legacy = len(canvas.blocks) == 5
+    expected = {n.id: n for n in source_canvas(FOOD_MENU, legacy_food=legacy).blocks}
     actual = {n.id: n for n in canvas.blocks}
     if set(actual) == set(expected) and all(
         actual[key].kind == node.kind and actual[key].value == node.value for key, node in expected.items()
     ):
-        for ordered in FOOD_ORDERS:
+        for ordered in (FOOD_ORDERS if legacy else FOOD_INTAKE_ORDERS):
             chain = ("event", *ordered, "done")
             if not actual["done"].links and all(
                 actual[src].links == {"next": dst} for src, dst in pairwise(chain)
             ):
                 return ordered
-    raise ValueError("Свяжите все шаги: после типа меню идут тематика и оформление в любом порядке, затем блюда.")
+    raise ValueError("Соедините тематику и оформление, затем блюда, два фото и проверку заказа. Шаги нельзя пропускать.")
+
+
+def food_editor_canvas(canvas: Canvas) -> Canvas:
+    """Show the expanded graph without changing old releases or stored revisions."""
+    steps = compile_food_steps(canvas)
+    if steps in FOOD_INTAKE_ORDERS:
+        return canvas
+    expanded = source_canvas(FOOD_MENU)
+    expanded.name = canvas.name
+    nodes = {node.id: node for node in expanded.blocks}
+    chain = ("event", *steps, *PHOTO_CHAINS[0], "done")
+    for i, key in enumerate(chain):
+        nodes[key].x = 22 + i * 224
+        nodes[key].links = {"next": chain[i + 1]} if key != "done" else {}
+    return expanded
 
 
 def validate_binding(binding: ScenarioBinding, canvas: Canvas) -> None:
@@ -122,7 +142,9 @@ def preview(binding: ScenarioBinding, canvas: Canvas, promise: str) -> dict:
     if binding.adapter == FOOD_MENU.adapter:
         path = ("event", *compile_food_steps(canvas), "done")
         labels = {"event": "Клиент выбрал тип меню", "mood": "Выбрать тематику",
-                  "appearance": "Выбрать оформление", "dishes": "Открыть выбор блюд", "done": "Продолжить заказ"}
+                  "appearance": "Выбрать оформление", "dishes": "Открыть выбор блюд",
+                  "cover": "Принять фото обложки", "spread": "Принять фото разворота",
+                  "review": "Открыть проверку заказа", "done": "Продолжить заказ"}
         steps = [{"node": src, "port": "next", "target": dst, "output": {"Шаг": labels[src]}}
                  for src, dst in pairwise(path)]
         steps.append({"node": "done", "output": {"Шаг": labels["done"]}})
@@ -143,8 +165,11 @@ def get_state(db, binding: ScenarioBinding) -> dict:
     ).order_by(ManagedBotGraphRelease.version.desc()).limit(30))) if row else []
     if row and row.active and row.active not in history:
         history.append(row.active)
+    canvas = Canvas.model_validate_json(row.draft_json) if row else source_canvas(binding)
+    if binding == FOOD_MENU:
+        canvas = food_editor_canvas(canvas)
     return {
-        "canvas": (Canvas.model_validate_json(row.draft_json) if row else source_canvas(binding)).model_dump(),
+        "canvas": canvas.model_dump(),
         "revision": row.revision if row else 0, "active": row.active if row else 0, "history": history,
     }
 
@@ -180,6 +205,8 @@ def switch(db, binding: ScenarioBinding, *, actor: str, revision: int, to_versio
         raise ConcurrentEdit("Черновик или рабочая версия изменились. Обновите страницу.")
     if to_version is None:
         canvas = Canvas.model_validate_json(row.draft_json)
+        if binding == FOOD_MENU:
+            canvas = food_editor_canvas(canvas)
         validate_binding(binding, canvas)
         number = row.latest + 1
         changes = {"active": number, "latest": number}

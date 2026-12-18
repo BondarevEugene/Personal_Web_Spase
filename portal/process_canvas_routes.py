@@ -95,7 +95,7 @@ def _render_canvas(request, user, *, binding=None, state=None, management_ready=
     catalog = dict(CATALOG)
     if binding and binding.adapter == managed.FOOD_MENU.adapter:
         catalog["trigger"] = ("Тип меню выбран", "Вход · Food_Porn", "channel", {"telegram": "Telegram"})
-        catalog["end"] = ("Продолжить заказ", "Завершение", "label", {})
+        catalog["end"] = ("Дальше: согласие и оплата", "Защищённые шаги", "label", {})
     elif binding:
         catalog["trigger"] = ("Заявка записана", "Вход · рабочий бот", "channel", {"telegram": "Telegram"})
         catalog["reply"] = ("Подтверждение клиенту", "Ответ · Telegram", "message", {})
@@ -130,7 +130,7 @@ def canvas_page(request: Request):
 
 def _managed_ready(binding, db):
     if binding.adapter == managed.FOOD_MENU.adapter:
-        return menu_graph_ready(db)
+        return menu_graph_ready(db, extended=True)
     return all(support_settings())
 
 
@@ -193,7 +193,9 @@ async def preview_managed_draft(request: Request, ident: str):
         require_operator(request, db)
         csrf(request)
         try:
-            return _data(managed.preview(_binding(ident), payload.canvas, confirmation_promise()))
+            binding = _binding(ident)
+            canvas = managed.food_editor_canvas(payload.canvas) if binding == managed.FOOD_MENU else payload.canvas
+            return _data(managed.preview(binding, canvas, confirmation_promise()))
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
 
