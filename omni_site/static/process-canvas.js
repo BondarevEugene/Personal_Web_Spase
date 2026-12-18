@@ -684,6 +684,11 @@
       $("release-publish").disabled = true;
       $("release-rollback").disabled = true;
       $("release-state").textContent = "Рабочая версия изменилась в другой вкладке. Обновите страницу.";
+    } else {
+      $("release-state").textContent = !result.ready
+        ? "Сейчас бот не подтвердил поддержку публикации маршрута."
+        : dirty || !managementState.revision ? "Сначала сохраните черновик."
+          : "Можно опубликовать сохранённый черновик.";
     }
     return result.active === managementState.active;
   }
@@ -717,9 +722,6 @@
         $("release-changes").textContent = "Сохраните черновик, чтобы увидеть разницу.";
         $("runtime-proof").textContent = "Проверяем последнее подтверждение…";
         if (!(await refreshReceipt())) return;
-        $("release-state").textContent = !management.ready
-          ? "Сейчас бот не подтвердил поддержку публикации маршрута."
-          : dirty || !managementState.revision ? "Сначала сохраните черновик." : "Можно опубликовать сохранённый черновик.";
       }
       if (!managementState.revision || dirty) return;
       const result = await api(`managed/${management.key}/preview`, "POST",

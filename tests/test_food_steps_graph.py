@@ -155,6 +155,8 @@ def test_food_steps_select_is_usable_on_mobile(db_ready, monkeypatch):  # noqa: 
                 assert receipt(remote, 0).status_code == 204
                 page.get_by_role("button", name="Обновить статус бота").click()
                 playwright.expect(page.locator("#pc-runtime-proof")).to_contain_text("Бот принял: встроенный порядок")
+                playwright.expect(page.locator("#pc-release-state")).to_contain_text("Можно опубликовать")
+                playwright.expect(page.get_by_role("button", name="Опубликовать порядок шагов")).to_be_enabled()
                 if shot := os.getenv("OMNI_MENU_INTAKE_SCREENSHOT"):
                     page.screenshot(path=shot)
                 page.get_by_role("button", name="Посмотреть версию").click()

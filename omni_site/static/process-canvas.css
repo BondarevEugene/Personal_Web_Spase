@@ -115,7 +115,7 @@ button,summary{cursor:pointer}button:hover{background:#2c3551}:focus-visible{out
 }
 .pc-receipt h3 { margin: 0; }
 #pc-runtime-proof { overflow-wrap: anywhere; }
-#pc-runtime-proof[data-state="confirmed"] { color: #4ba77e; }
+#pc-runtime-proof[data-state="confirmed"] { color: #75d2a9; }
 #pc-runtime-proof[data-state="different"],
 #pc-runtime-proof[data-state="stale"] { border-inline-start: 3px solid #c78236; padding-inline-start: .65rem; }
 .pc-version-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0; }
