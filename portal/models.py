@@ -921,3 +921,17 @@ class FleetMembership(Base):
     swarm_id: Mapped[str] = mapped_column(
         ForeignKey("portal_fleet_swarms.id", ondelete="CASCADE"), nullable=False, index=True
     )
+
+
+class ProcessPilotRun(Base):
+    """A private run with its own ticket, canvas snapshot and optimistic turn."""
+    __tablename__ = "portal_process_pilot_runs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid)
+    customer_id: Mapped[str] = mapped_column(
+        ForeignKey("portal_customers.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    turn: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    canvas_json: Mapped[str] = mapped_column(Text, nullable=False)
+    state_json: Mapped[str] = mapped_column(Text, nullable=False)
+    file_data: Mapped[bytes | None] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utcnow)

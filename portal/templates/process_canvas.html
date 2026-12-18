@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Полотно процессов · OmniFactory</title>
-<link rel="stylesheet" href="/studio-assets/process-canvas.css?v=2">
-<script src="/studio-assets/process-canvas.js?v=2" defer></script>
+<link rel="stylesheet" href="/studio-assets/process-canvas.css?v=3">
+<script src="/studio-assets/process-canvas.js?v=3" defer></script>
 </head><body><main class="pc-app">
 <div id="process-bootstrap" hidden data-csrf="{{ csrf_token }}" data-initial='{{ initial|tojson }}'></div>
 <header class="pc-top">
@@ -18,6 +18,10 @@
 <button id="pc-load" type="button">Открыть</button><button id="pc-new" type="button">Шаблон заявки</button>
 <a href="/automation/studio">Automation Studio</a><a href="/account">Кабинет</a>
 </div></details></header>
+<nav class="pc-workspace-tools" aria-label="Режимы процесса">
+  <button id="pc-integrations" type="button">Интеграции <small>{{ providers|length }}</small></button>
+  <button id="pc-open-pilot" type="button">Закрытый пилот</button>
+</nav>
 <section class="pc-frame" aria-label="Редактор процесса">
   <div class="pc-view" id="pc-view" aria-label="Схема процесса" tabindex="0">
     <div id="pc-board" class="pc-board">
@@ -56,4 +60,58 @@
     <ol id="pc-history"></ol>
   </section>
   <p class="pc-status" role="status" id="pc-status">Тестовый режим · данные не отправляются</p>
-</section></main></body></html>
+</section>
+<dialog id="pc-integration-modal" class="pc-modal" aria-labelledby="pc-integration-title">
+  <header><h2 id="pc-integration-title">Каталог интеграций</h2><form method="dialog"><button aria-label="Закрыть каталог">×</button></form></header>
+  <p>В пилоте работают веб-чат и отдельный реестр заявок. Ниже каталог внешних приложений: события, действия и библиотеки для адаптеров. Подключение из полотна пока недоступно.</p>
+  <label>Найти приложение <input id="pc-integration-search" type="search" placeholder="Например, Telegram"></label>
+  <p id="pc-integration-empty" hidden>Ничего не найдено.</p>
+  <div id="pc-integration-list" class="pc-provider-list">
+  {% for provider in providers %}
+    <details class="pc-provider" data-search="{{ provider.title }} {{ provider.group }}">
+      <summary><strong>{{ provider.title }}</strong><small>{{ provider.group }} · Не подключено</small></summary>
+      <div class="pc-provider-body">
+        <p>Доступ: {{ provider.auth }}<br>Python: <code>{{ provider.python }}</code></p>
+        {% for component in provider.components %}
+          <div class="pc-component"><small>{{ component.direction }} · {{ component.resource }}</small>
+          <strong>{{ component.operation }}</strong><span>Поля: {{ component.fields|join(', ') }}</span></div>
+        {% endfor %}
+      </div>
+    </details>
+  {% endfor %}
+  </div>
+</dialog>
+<dialog id="pc-pilot-modal" class="pc-modal" aria-labelledby="pc-pilot-title">
+  <header><h2 id="pc-pilot-title">Закрытый пилот</h2><form method="dialog"><button aria-label="Закрыть пилот">×</button></form></header>
+  <p>Запускает текущую схему в веб-чате. Используйте вымышленные данные: Telegram и рабочая CRM не затрагиваются.</p>
+  <div class="pc-pilot-actions">
+    <button id="pc-pilot-template" type="button">Загрузить сценарий поддержки на полотно</button>
+    <label>Сохранённые прогоны <select id="pc-pilot-list"><option value="">Новый прогон</option></select></label>
+  </div>
+  <form id="pc-pilot-event" class="pc-pilot-form">
+    <div id="pc-pilot-start-fields">
+      <label>Отправитель <select id="pc-pilot-contact"><option value="known">client@example.test · Студия Демо</option>
+        <option value="guest">Неизвестный клиент</option></select></label>
+      <label class="pc-check"><input id="pc-pilot-fail" type="checkbox"> Имитировать однократный отказ CRM</label>
+    </div>
+    <label>Событие <select id="pc-pilot-type" aria-label="Событие"><option value="message">Сообщение</option>
+      <option value="document">Документ</option><option value="button">Нажатие кнопки</option></select></label>
+    <label id="pc-pilot-upload" hidden>Файл (TXT, PDF, PNG, JPEG; до 256 КиБ)
+      <input id="pc-pilot-file" type="file" accept=".txt,.pdf,.png,.jpg,.jpeg"></label>
+    <label>Текст <textarea id="pc-pilot-text" maxlength="1200" rows="2" placeholder="Нужна помощь с заказом"></textarea></label>
+    <button id="pc-pilot-send" class="pc-primary" type="submit">Запустить с текущей схемой</button>
+  </form>
+  <p id="pc-pilot-note" role="status"></p>
+  <div id="pc-pilot-run" hidden>
+    <div class="pc-pilot-actions">
+      <button id="pc-pilot-retry" type="button" hidden>Повторить шаг CRM</button>
+      <button id="pc-pilot-check" type="button" hidden>Обновить ожидание</button>
+      <button id="pc-pilot-delete" type="button">Удалить тестовый прогон</button>
+    </div>
+    <div id="pc-pilot-ticket" class="pc-component"></div>
+    <div id="pc-pilot-chat"></div>
+    <details><summary>Трасса прогона</summary><ol id="pc-pilot-trace"></ol></details>
+  </div>
+  <p><small>Один файл в прогоне. Прогоны доступны 7 дней. Срок ожидания проверяется при открытии прогона, нажатии «Обновить» или при ответе.</small></p>
+</dialog>
+</main></body></html>

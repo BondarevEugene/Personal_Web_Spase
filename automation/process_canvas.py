@@ -15,18 +15,31 @@ CATALOG = {
     "create": ("Создать обращение", "CRM", "queue", {"support": "Поддержка", "sales": "Продажи"}),
     "reply": ("Ответить клиенту", "Сообщение", "message", {}),
     "notify": ("Уведомить оператора", "Сообщение", "message", {}),
+    "event_type": ("Тип события?", "Правило", "event", {
+        "message": "Сообщение", "document": "Документ", "button": "Кнопка",
+    }),
+    "attach": ("Прикрепить файл", "CRM · Пилот", "source", {"incoming": "Из входящего события"}),
+    "wait": ("Дождаться ответа", "Диалог · Пилот", "minutes", {
+        "1": "1 минута", "15": "15 минут", "60": "1 час",
+    }),
+    "update": ("Дополнить заявку", "CRM · Пилот", "source", {"incoming": "Из входящего события"}),
+    "send_file": ("Отправить файл", "Диалог · Пилот", "source", {"attachment": "Вложение заявки"}),
     "end": ("Завершить", "Контроль", "label", {}),
 }
 PORTS = {
     "trigger": {"next": "Получено"}, "lookup": {"next": "Далее"},
     "condition": {"true_target": "Да", "false_target": "Нет"},
     "create": {"next": "Создано", "false_target": "Ошибка"},
+    "event_type": {"true_target": "Совпало", "false_target": "Другое"},
+    "attach": {"next": "Далее"}, "wait": {"next": "Ответ", "false_target": "Истёк срок"},
+    "update": {"next": "Далее"}, "send_file": {"next": "Далее"},
     "reply": {"next": "Далее"}, "notify": {"next": "Далее"}, "end": {},
 }
 DEFAULTS = {
     "trigger": "telegram", "lookup": "sender", "condition": "organization", "create": "support",
     "reply": "Заявка {{ticket}} принята.", "notify": "Не удалось создать обращение.",
-    "end": "Процесс завершён",
+    "event_type": "document", "attach": "incoming", "wait": "15",
+    "update": "incoming", "send_file": "attachment", "end": "Процесс завершён",
 }
 FIXTURES = {
     "known": ("Известный клиент", {"organization": "Студия Демо", "fail_crm": False}),
@@ -38,7 +51,8 @@ FIXTURES = {
 class Block(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str = Field(pattern=IDENT.pattern, max_length=40)
-    kind: Literal["trigger", "lookup", "condition", "create", "reply", "notify", "end"]
+    kind: Literal["trigger", "lookup", "condition", "create", "reply", "notify", "end",
+                  "event_type", "attach", "wait", "update", "send_file"]
     value: str = Field(min_length=1, max_length=240)
     x: int = Field(ge=0, le=3500)
     y: int = Field(ge=0, le=2100)
@@ -154,6 +168,11 @@ def step(node, variables):
         text = value.replace("{{ticket}}", str(variables.get("ticket", "—"))[:80])
         inputs = {"Кому": "Клиент" if block == "reply" else "Оператор"}
         outputs = {"Текст": text, "Доставка": "Не отправлено"}
+    elif block == "event_type":
+        port = "false_target"
+        outputs = {"Ветка": routes[port], "Режим": "Для файлов запустите закрытый пилот"}
+    elif block in {"attach", "wait", "update", "send_file"}:
+        outputs = {"Режим": "Поддерживается в закрытом пилоте"}
     else:
         return None, {"outcome": "completed", "input": {}, "output": {"Итог": value}}
     return getattr(node, port), {

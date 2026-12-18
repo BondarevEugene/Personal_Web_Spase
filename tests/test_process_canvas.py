@@ -150,7 +150,7 @@ def test_process_canvas_browser(db_ready):  # noqa: F811
                 page.get_by_label("Закрыть настройки").click()
 
                 viewport = page.locator("#pc-view").bounding_box()
-                assert viewport["height"] > 720
+                assert viewport["height"] > 680
                 transform = page.locator("#pc-board").evaluate("(el) => el.style.transform")
                 page.mouse.move(viewport["x"] + 40, viewport["y"] + 115)
                 page.mouse.down()
@@ -180,7 +180,7 @@ def test_process_canvas_browser(db_ready):  # noqa: F811
                 page.set_viewport_size({"width": 320, "height": 740})
                 page.get_by_label("Показать всю схему").click()
                 assert page.evaluate("document.documentElement.scrollWidth") <= 320
-                assert page.locator("#pc-view").bounding_box()["height"] > 660
+                assert page.locator("#pc-view").bounding_box()["height"] > 625
                 playwright.expect(page.locator("#pc-drawer")).to_be_hidden()
                 card.click()
                 playwright.expect(page.locator("#pc-inspector").get_by_label("Выход «Получено»")).to_be_visible()
@@ -195,7 +195,7 @@ def test_process_canvas_browser(db_ready):  # noqa: F811
                 phone = browser.new_page(viewport={"width": 320, "height": 740}, is_mobile=True, has_touch=True)
                 phone.goto(origin + "/architect")
                 launcher = phone.get_by_role("navigation", name="Инструменты конструктора")
-                entry = launcher.get_by_role("link", name="Полотно процессов")
+                entry = launcher.get_by_role("link", name="Открыть редактор процессов")
                 playwright.expect(entry).to_be_in_viewport()
                 entry.tap()
                 playwright.expect(phone).to_have_url(origin + "/account/login?next=/automation/canvas")
@@ -209,6 +209,29 @@ def test_process_canvas_browser(db_ready):  # noqa: F811
                 playwright.expect(phone.get_by_role("status")).to_contain_text("Стрелка соединена")
                 phone.locator('[data-id="event"] .pc-card').tap()
                 playwright.expect(phone.get_by_role("complementary", name="Настройки блока")).to_be_visible()
+                phone.get_by_label("Закрыть настройки").tap()
+                phone.get_by_role("button", name="Интеграции").tap()
+                modal = phone.get_by_role("dialog", name="Каталог интеграций")
+                playwright.expect(modal.locator(".pc-provider")).to_have_count(20)
+                modal.get_by_role("searchbox").fill("telegram")
+                modal.get_by_text("Telegram", exact=True).tap()
+                playwright.expect(modal.get_by_text("aiogram")).to_be_visible()
+                modal.get_by_label("Закрыть каталог").tap()
+                phone.get_by_role("button", name="Закрытый пилот", exact=True).tap()
+                phone.once("dialog", lambda dialog: dialog.accept())
+                phone.get_by_role("button", name="Загрузить сценарий поддержки на полотно").tap()
+                phone.get_by_role("button", name="Закрытый пилот", exact=True).tap()
+                phone.get_by_role("combobox", name="Событие", exact=True).select_option("document")
+                phone.locator("#pc-pilot-file").set_input_files({
+                    "name": "demo.txt", "mimeType": "text/plain", "buffer": b"Example attachment",
+                })
+                phone.get_by_role("button", name="Запустить с текущей схемой").tap()
+                playwright.expect(phone.locator("#pc-pilot-note")).to_contain_text("Ожидает ответа")
+                playwright.expect(phone.get_by_role("link", name="demo.txt")).to_be_visible()
+                phone.get_by_label("Текст", exact=True).fill("После обеда")
+                phone.get_by_role("button", name="Передать ответ").tap()
+                playwright.expect(phone.locator("#pc-pilot-note")).to_have_text("Завершён")
+                playwright.expect(phone.locator("#pc-pilot-ticket")).to_contain_text("Уточнений: 1")
         finally:
             server.should_exit = True
             thread.join(timeout=5)
