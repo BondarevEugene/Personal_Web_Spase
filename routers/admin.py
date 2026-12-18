@@ -26,7 +26,11 @@ from portal.fleet_gateway import configuration as fleet_configuration
 from portal.fleet_gateway import fleet_observations
 from portal.growth_admin import ACTIVE_STATUSES, _queue_today
 from portal.growth_records import PRIORITIES, priority_order
-from portal.managed_bot_graphs import FOOD_MENU, SUPPORT_CONFIRMATION, food_release_number
+from portal.managed_bot_graphs import (
+    FOOD_MENU,
+    SUPPORT_CONFIRMATION,
+    food_release_number,
+)
 from portal.models import (
     BuilderProject,
     CloudDeployment,
