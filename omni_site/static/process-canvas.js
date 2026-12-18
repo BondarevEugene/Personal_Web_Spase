@@ -2,7 +2,7 @@
 (() => {
   const $ = (id) => document.getElementById(`pc-${id}`);
   const boot = document.getElementById("process-bootstrap");
-  const {canvas: example, catalog, ports, defaults, fixtures} = JSON.parse(boot.dataset.initial);
+  const {canvas: example, pilot_canvas: pilotExample, catalog, ports, defaults, fixtures} = JSON.parse(boot.dataset.initial);
   const copy = (value) => JSON.parse(JSON.stringify(value));
   const svg = "http://www.w3.org/2000/svg";
   const view = $("board").parentElement;
@@ -229,6 +229,9 @@
       if (kind === "trigger" || edge && (Object.keys(ports[kind]).length !== 1 || !("next" in ports[kind]))) continue;
       list.append(btn(catalog[kind][0], () => addBlock(kind)));
     }
+    if (!edge) list.append(btn("Каталог внешних приложений", () => {
+      closePalette(); $("integration-modal").showModal();
+    }));
     list.querySelector("button")?.focus({preventScroll:true});
   }
 
@@ -458,6 +461,144 @@
     if (!mobile()) showHistory(true);
     notice(result.status === "completed" ? "Прогон завершён. Ничего не отправлено." :
       "Прогон остановлен. Посмотрите последний шаг.");
+  }));
+
+  $("integrations").addEventListener("click", () => $("integration-modal").showModal());
+  $("integration-search").addEventListener("input", () => {
+    const query = $("integration-search").value.trim().toLowerCase();
+    let matched = 0;
+    for (const card of $("integration-list").children) {
+      card.hidden = !card.dataset.search.toLowerCase().includes(query);
+      if (!card.hidden) matched++;
+    }
+    $("integration-empty").hidden = matched > 0;
+  });
+  const pilotStates = {
+    waiting:"Ожидает ответа", failed:"Ошибка CRM", completed:"Завершён",
+    timed_out:"Истёк срок ожидания", blocked:"Проверьте порядок блоков",
+  };
+  let run = null, pilotBusy = false;
+  async function pilotAction(action) {
+    if (pilotBusy) return;
+    pilotBusy = true;
+    const controls = ["pilot-list", "pilot-template", "pilot-send", "pilot-retry", "pilot-check", "pilot-delete"];
+    controls.forEach(id => { $(id).disabled = true; });
+    try { await action(); }
+    catch (error) { $("pilot-note").textContent = error.message || "Ошибка пилота."; }
+    finally {
+      controls.forEach(id => { $(id).disabled = false; });
+      pilotBusy = false;
+    }
+  }
+  function drawPilot() {
+    const waiting = run?.status === "waiting";
+    $("pilot-event").hidden = Boolean(run) && !waiting;
+    $("pilot-start-fields").hidden = Boolean(run);
+    $("pilot-retry").hidden = !run?.retry;
+    $("pilot-check").hidden = !waiting;
+    $("pilot-run").hidden = !run;
+    $("pilot-send").textContent = run ? "Передать ответ" : "Запустить с текущей схемой";
+    $("pilot-note").textContent = run
+      ? (pilotStates[run.status] || run.status) + (run.until ? " до " + new Date(run.until).toLocaleTimeString() : "")
+      : "Новый прогон использует схему, открытую на полотне.";
+    if (!run) return;
+    const ticket = $("pilot-ticket"), chat = $("pilot-chat"), history = $("pilot-trace");
+    ticket.replaceChildren(el("strong", run.ticket ? `Заявка ${run.ticket.id.slice(0, 14)}` : "Заявка ещё не создана"));
+    chat.replaceChildren(); history.replaceChildren();
+    function attachment(label) {
+      const link = el("a", label);
+      link.href = `/automation/canvas/pilot/${run.id}/attachment`;
+      return link;
+    }
+    if (run.ticket) {
+      ticket.append(el("span", [run.ticket.organization || "Без организации",
+        run.ticket.queue === "support" ? "Поддержка" : "Продажи",
+        `Уточнений: ${run.ticket.notes.length}`].join(" · ")));
+      if (run.ticket.subject) ticket.append(el("span", run.ticket.subject));
+      for (const note of run.ticket.notes) if (note.text) ticket.append(el("span", note.text));
+      if (run.ticket.attachment) ticket.append(attachment(run.ticket.attachment));
+    }
+    for (const message of run.messages) {
+      const line = el("p", message.text);
+      if (message.file) line.append(" ", attachment("Скачать"));
+      chat.append(line);
+    }
+    for (const alert of run.operator) chat.append(el("p", "Оператору: " + alert));
+    for (const step of run.trace) history.append(el("li", step.node + " → " + step.result));
+  }
+  async function refreshRuns() {
+    const records = (await api("pilot")).runs;
+    $("pilot-list").replaceChildren(option("Новый прогон", ""));
+    for (const r of records) $("pilot-list").append(option(`${r.name} · ${r.id.slice(0, 6)}`, r.id));
+    $("pilot-list").value = run?.id || "";
+  }
+  function uploadVisibility() { $("pilot-upload").hidden = $("pilot-type").value !== "document"; }
+  $("pilot-type").addEventListener("change", uploadVisibility);
+  function clearEntry() { $("pilot-file").value = ""; $("pilot-text").value = ""; }
+  function newEntry() { clearEntry(); $("pilot-type").value = "message"; uploadVisibility(); }
+  async function eventData() {
+    const type = $("pilot-type").value, text = $("pilot-text").value.trim();
+    if (type !== "document") {
+      if (!text) throw new Error("Введите текст сообщения или название кнопки.");
+      return {type, text};
+    }
+    const file = $("pilot-file").files[0];
+    if (!file || !file.size || file.size > 256 * 1024) throw new Error("Выберите файл до 256 КиБ.");
+    const data = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Не удалось прочитать файл."));
+      reader.onload = () => resolve(String(reader.result).split(",", 2)[1]);
+      reader.readAsDataURL(file);
+    });
+    return {type, text, filename:file.name, file_b64:data};
+  }
+  $("open-pilot").addEventListener("click", () => {
+    $("pilot-modal").showModal(); drawPilot();
+    pilotAction(async () => {
+      if (run?.status === "waiting") {
+        run = await api(`pilot/${run.id}`);
+        if (run.status === "waiting") await transition("check");
+        else drawPilot();
+      }
+      await refreshRuns();
+    });
+  });
+  $("pilot-template").addEventListener("click", () => {
+    if (dirty && !window.confirm("Загрузить шаблон и отбросить несохранённые правки?")) return;
+    setCanvas(pilotExample, null);
+    $("pilot-modal").close();
+    notice("Сценарий поддержки загружен. Откройте «Закрытый пилот» для прогона.");
+  });
+  $("pilot-list").addEventListener("change", () => pilotAction(async () => {
+    const selected = $("pilot-list").value;
+    run = selected ? await api(`pilot/${selected}`) : null;
+    if (run?.status === "waiting") await transition("check");
+    newEntry(); drawPilot();
+  }));
+  async function transition(action, event) {
+    run = await api(`pilot/${run.id}`, "POST", {turn:run.turn, action, event});
+    if (action === "answer") newEntry();
+    drawPilot();
+  }
+  $("pilot-event").addEventListener("submit", e => {
+    e.preventDefault();
+    pilotAction(async () => {
+      const event = await eventData();
+      if (run) await transition("answer", event);
+      else {
+        run = await api("pilot", "POST", {
+          canvas, event, contact:$("pilot-contact").value, fail_once:$("pilot-fail").checked,
+        });
+        newEntry(); drawPilot(); await refreshRuns();
+      }
+    });
+  });
+  $("pilot-retry").addEventListener("click", () => pilotAction(() => transition("retry")));
+  $("pilot-check").addEventListener("click", () => pilotAction(() => transition("check")));
+  $("pilot-delete").addEventListener("click", () => pilotAction(async () => {
+    if (!window.confirm("Удалить этот тестовый прогон вместе с файлом?")) return;
+    await api(`pilot/${run.id}`, "DELETE");
+    run = null; newEntry(); drawPilot(); await refreshRuns();
   }));
   setCanvas(example, null);
   refreshDrafts().catch((error) => notice(error.message));

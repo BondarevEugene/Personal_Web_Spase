@@ -55,3 +55,28 @@ button,summary{cursor:pointer}button:hover{background:#2c3551}:focus-visible{out
  .pc-console{left:.45rem;max-width:calc(100% - .9rem);gap:.25rem}.pc-console :is(button,select){padding-inline:.4rem}
  .pc-canvas-tools{left:.45rem}
 }
+.pc-app{grid-template-rows:auto auto minmax(0,1fr)}
+.pc-workspace-tools{padding:.35rem .85rem;display:flex;gap:.5rem;background:#151a28;border-bottom:1px solid var(--line)}
+.pc-workspace-tools button{min-height:36px}.pc-workspace-tools small{margin-left:.25rem;color:#8ff2d9}
+.pc-modal{width:min(43rem,calc(100vw - 1rem));max-height:calc(100dvh - 1rem);padding:1rem;
+  border:1px solid #4d5873;border-radius:.85rem;background:#171c2b;color:#f1f2fa;overflow:auto;overscroll-behavior:contain}
+.pc-modal::backdrop{background:#080b15b8}
+.pc-modal header{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+.pc-modal h2,.pc-modal p{margin:.35rem 0 .75rem}
+.pc-modal p,.pc-modal label,.pc-component span{color:#b9c3da}
+.pc-modal :is(label,.pc-pilot-form,.pc-provider-list){display:grid;gap:.35rem}
+.pc-modal button:disabled{opacity:.6;cursor:progress}
+.pc-provider{border:1px solid var(--line);border-radius:.65rem;background:#1c2233}
+.pc-provider summary{padding:.6rem .75rem;display:grid}.pc-provider summary small{color:#c0b4fa}
+.pc-provider-body{padding:0 .75rem .65rem}
+.pc-component{display:grid;gap:.2rem;padding:.6rem .7rem;margin:.4rem 0;background:#111724;border-radius:.55rem;overflow-wrap:anywhere}
+.pc-component small{color:#82eccc}.pc-pilot-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0}
+.pc-pilot-actions label,.pc-pilot-form label,.pc-pilot-form textarea{width:100%;min-width:0}
+.pc-modal .pc-check{display:flex;align-items:center;gap:.45rem}
+.pc-modal input[type=checkbox]{min-height:auto}
+#pc-pilot-note{color:#8fecdb}
+#pc-pilot-chat p,#pc-pilot-trace li{overflow-wrap:anywhere}
+@media(max-width:640px){
+  .pc-workspace-tools{padding:.25rem .45rem}.pc-workspace-tools button{min-height:42px}
+  .pc-modal{padding:.7rem}.pc-modal :is(button,input,select){min-height:44px}
+}

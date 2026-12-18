@@ -1,15 +1,23 @@
 """Private visual editing and sandbox attached to existing workflow storage."""
 from __future__ import annotations
 
+import base64
+import binascii
+import json
+import re
+from datetime import datetime, timedelta
 from typing import Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse
-from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select, update
+from fastapi.responses import JSONResponse, RedirectResponse, Response
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlalchemy import delete, func, select, update
+from starlette.concurrency import run_in_threadpool
 
 from api.automation import csrf, require_user, row_for
 from automation.engine import WorkflowDefinition
+from automation.integration_catalog import PROVIDERS
 from automation.process_canvas import (
     CATALOG,
     DEFAULTS,
@@ -21,8 +29,17 @@ from automation.process_canvas import (
     template,
     to_workflow,
 )
+from automation.process_pilot import (
+    MAX_FILE,
+    MAX_RUNS,
+    RETENTION_DAYS,
+    Event,
+    pilot_template,
+    resume,
+    start,
+)
 from portal.db import lead_intake_configured, session_factory
-from portal.models import AutomationWorkflow, utcnow
+from portal.models import AutomationWorkflow, Customer, ProcessPilotRun, utcnow, uuid
 from portal.routes import current_customer, form_page
 from portal.security import secure_request
 
@@ -63,8 +80,9 @@ def canvas_page(request: Request):
             return RedirectResponse("/account/login?next=/automation/canvas", status_code=303)
         response = form_page(request, "process_canvas.html", user=user, initial={
             "canvas": template().model_dump(), "catalog": CATALOG, "ports": PORTS,
+            "pilot_canvas": pilot_template().model_dump(),
             "defaults": DEFAULTS, "fixtures": {key: label for key, (label, _) in FIXTURES.items()},
-        })
+        }, providers=PROVIDERS)
     response.headers.update({
         "Cache-Control": "no-store", "X-Robots-Tag": "noindex",
         "Content-Security-Policy": (
@@ -139,3 +157,203 @@ def run_sandbox(request: Request, data: SandboxRun):
         csrf(request)
     result = run_canvas(data.canvas, data.fixture)
     return _data({"status": result["status"], "trace": result["trace"], "external_calls": False})
+
+
+class PilotStart(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    canvas: Canvas
+    contact: Literal["known", "guest"]
+    fail_once: bool = False
+    event: Event
+
+
+class PilotContinue(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    turn: int = Field(ge=1)
+    action: Literal["answer", "retry", "check"]
+    event: Event | None = None
+
+
+async def _bounded_payload(request, model):
+    # FastAPI's default JSON parser reads the whole payload before validation.
+    limit = 400_000
+    chunks = bytearray()
+    async for chunk in request.stream():
+        if len(chunks) + len(chunk) > limit:
+            raise HTTPException(413, "Размер запроса превышен")
+        chunks.extend(chunk)
+    try:
+        return model.model_validate_json(chunks)
+    except ValidationError:
+        raise HTTPException(422, "Проверьте поля пилота, текст и файл") from None
+
+
+def _event(event):
+    if event.type != "document":
+        return event.model_dump(exclude={"file_b64"}), None
+    try:
+        raw = base64.b64decode(event.file_b64, validate=True)
+    except (ValueError, binascii.Error):
+        raise HTTPException(422, "Файл не удалось прочитать") from None
+    if not 0 < len(raw) <= MAX_FILE:
+        raise HTTPException(422, "Файл должен быть не больше 256 КиБ")
+    filename = event.filename
+    if not re.fullmatch(r"[\w .()\-]{1,100}", filename) or filename.startswith("."):
+        raise HTTPException(422, "Переименуйте файл: допустимы буквы, цифры, пробел, точка, скобки и дефис")
+    ext = filename.rsplit(".", 1)[-1].lower()
+    signatures = {"pdf": b"%PDF-", "png": b"\x89PNG\r\n\x1a\n", "jpg": b"\xff\xd8\xff", "jpeg": b"\xff\xd8\xff"}
+    if ext == "txt":
+        try:
+            if "\0" in raw.decode("utf-8"):
+                raise ValueError
+        except ValueError:
+            raise HTTPException(422, "Поддерживаются текстовые файлы в UTF-8") from None
+    elif ext not in signatures or not raw.startswith(signatures[ext]):
+        raise HTTPException(422, "Выберите TXT, PDF, PNG или JPEG")
+    return event.model_dump(exclude={"file_b64"}), raw
+
+
+def _recent():
+    return utcnow() - timedelta(days=RETENTION_DAYS)
+
+
+def _pilot_row(db, customer_id, ident):
+    row = db.scalar(select(ProcessPilotRun).where(
+        ProcessPilotRun.id == ident, ProcessPilotRun.customer_id == customer_id,
+        ProcessPilotRun.created_at >= _recent(),
+    ))
+    if row is None:
+        raise HTTPException(404, "Пилот не найден или истёк срок хранения")
+    return row
+
+
+def _pilot_public(row, state=None, turn=None):
+    state = state or json.loads(row.state_json)
+    return {
+        "id": row.id, "turn": row.turn if turn is None else turn, "status": state["status"],
+        "trace": state["trace"], "messages": state["messages"], "operator": state["operator"],
+        "ticket": state["ticket"], "until": state["waiting"]["until"] + "Z" if state["waiting"] else None,
+        "retry": bool(state["retry"]) and state["status"] == "failed",
+    }
+
+
+@router.get("/pilot")
+def list_pilot(request: Request):
+    with session_factory()() as db:
+        user = require_user(request, db)
+        if not lead_intake_configured():
+            raise HTTPException(503, "Постоянная база портала недоступна")
+        rows = db.scalars(select(ProcessPilotRun).where(
+            ProcessPilotRun.customer_id == user.id, ProcessPilotRun.created_at >= _recent(),
+        ).order_by(ProcessPilotRun.created_at.desc()).limit(MAX_RUNS))
+        return _data({"runs": [
+            {"id": row.id, "name": json.loads(row.canvas_json)["name"],
+             "status": json.loads(row.state_json)["status"]} for row in rows
+        ]})
+
+
+@router.post("/pilot")
+async def launch_pilot(request: Request):
+    csrf(request)
+    data = await _bounded_payload(request, PilotStart)
+    return await run_in_threadpool(_launch_pilot, request, data)
+
+
+def _launch_pilot(request, data):
+    with session_factory()() as db:
+        user = require_user(request, db)
+        if not lead_intake_configured():
+            raise HTTPException(503, "Постоянная база портала недоступна")
+        event, raw = _event(data.event)
+        ident = uuid()
+        try:
+            state = start(data.canvas, event, known=data.contact == "known", fail_once=data.fail_once,
+                          now=utcnow(), ident=ident)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        db.execute(select(Customer.id).where(Customer.id == user.id).with_for_update())
+        db.execute(delete(ProcessPilotRun).where(
+            ProcessPilotRun.customer_id == user.id, ProcessPilotRun.created_at < _recent(),
+        ))
+        count = db.scalar(select(func.count()).select_from(ProcessPilotRun)
+                          .where(ProcessPilotRun.customer_id == user.id))
+        if count >= MAX_RUNS:
+            raise HTTPException(409, "Удалите старый прогон. Лимит: 20 прогонов на аккаунт.")
+        row = ProcessPilotRun(id=ident, customer_id=user.id, canvas_json=data.canvas.model_dump_json(),
+                              state_json=json.dumps(state, ensure_ascii=False), file_data=raw)
+        db.add(row)
+        db.commit()
+        return _data(_pilot_public(row, state))
+
+
+@router.get("/pilot/{ident}")
+def get_pilot(request: Request, ident: str):
+    with session_factory()() as db:
+        user = require_user(request, db)
+        row = _pilot_row(db, user.id, ident)
+        return _data(_pilot_public(row))
+
+
+@router.post("/pilot/{ident}")
+async def continue_pilot(request: Request, ident: str):
+    csrf(request)
+    data = await _bounded_payload(request, PilotContinue)
+    return await run_in_threadpool(_continue_pilot, request, ident, data)
+
+
+def _continue_pilot(request, ident, data):
+    with session_factory()() as db:
+        user = require_user(request, db)
+        row = _pilot_row(db, user.id, ident)
+        if row.turn != data.turn:
+            raise HTTPException(409, "Прогон уже обновлён. Откройте его заново.")
+        if (data.action == "answer") != bool(data.event):
+            raise HTTPException(422, "Для ответа требуется событие")
+        state = json.loads(row.state_json)
+        now = utcnow()
+        event, raw = None, None
+        waiting = state["waiting"]
+        if data.event and waiting and now < datetime.fromisoformat(waiting["until"]):
+            event, raw = _event(data.event)
+            if row.file_data is not None and raw is not None:
+                raise HTTPException(422, "В пилоте поддерживается один файл на заявку")
+        canvas = Canvas.model_validate_json(row.canvas_json)
+        if not resume(canvas, state, data.action, event, now=now, ident=row.id):
+            if data.action == "check":
+                return _data(_pilot_public(row, state))
+            raise HTTPException(409, "Прогон сейчас не принимает это действие")
+        values = {"state_json": json.dumps(state, ensure_ascii=False), "turn": row.turn + 1}
+        if raw is not None:
+            values["file_data"] = raw
+        changed = db.execute(update(ProcessPilotRun).where(
+            ProcessPilotRun.id == row.id, ProcessPilotRun.customer_id == user.id, ProcessPilotRun.turn == data.turn,
+        ).values(**values).execution_options(synchronize_session=False))
+        if changed.rowcount != 1:
+            raise HTTPException(409, "Прогон уже обновлён. Откройте его заново.")
+        db.commit()
+        return _data(_pilot_public(row, state, values["turn"]))
+
+
+@router.delete("/pilot/{ident}")
+def delete_pilot(request: Request, ident: str):
+    with session_factory()() as db:
+        user = require_user(request, db)
+        csrf(request)
+        row = _pilot_row(db, user.id, ident)
+        db.delete(row)
+        db.commit()
+        return _data({"deleted": True})
+
+
+@router.get("/pilot/{ident}/attachment")
+def download_pilot(request: Request, ident: str):
+    with session_factory()() as db:
+        user = require_user(request, db)
+        row = _pilot_row(db, user.id, ident)
+        ticket = json.loads(row.state_json)["ticket"]
+        if not ticket or not ticket["attachment"] or row.file_data is None:
+            raise HTTPException(404, "Вложение не найдено")
+        return Response(row.file_data, media_type="application/octet-stream", headers={
+            "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex",
+            "Content-Disposition": "attachment; filename*=UTF-8''" + quote(ticket["attachment"], safe=""),
+        })
