@@ -1,8 +1,64 @@
-{% extends "platform_shell.html" %}{% block title %}Swarm Manager — OmniFactory{% endblock %}{% block content %}
-<p><a href="/admin/fleet">Bot Fleet</a> / Swarm Manager</p><h1>Swarm Manager</h1>
-<p>Operator-managed project groups. Telegram bot identity is not verified by membership.</p>
-<form method="post" action="/admin/swarms/create"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><label>Group name <input name="name" maxlength="100" required></label> <button>Create swarm</button></form>
-<div class="grid">{% for g in groups %}<article class="tile"><b>{{ g.name }}</b></article>{% else %}<p>No swarms yet.</p>{% endfor %}</div>
-<h2>Project assignments</h2><p>First 200 projects. Single means no group assignment.</p>
-{% for p in projects %}<article class="tile"><b>{{ p.name }}</b><form method="post" action="/admin/swarms/assign"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="project_id" value="{{ p.id }}"><select name="swarm_id" aria-label="Swarm"><option value="">Single</option>{% for g in groups %}<option value="{{ g.id }}" {% if p.swarm_id == g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select> <button>Save assignment</button></form></article>{% else %}<p>No projects.</p>{% endfor %}
+{% extends "operator_console.html" %}
+{% block section_key %}fleet{% endblock %}
+{% block title %}Группы проектов · OmniFactory{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/admin-swarms.css?v=1">{% endblock %}
+{% block content %}
+<div class="ops-service ops-swarms">
+  <a class="swarms-back" href="/admin/fleet">← К карте ботов</a>
+  <header class="operator-head">
+    <h1>Группы проектов</h1>
+  </header>
+  <p class="swarms-intro">Объединяйте проекты конструктора по клиенту или продукту. Группы помогают навести порядок в списке, но не подключают Telegram-бота и не меняют его сценарии.</p>
+
+  <div class="swarms-panels">
+    <section class="ops-module" aria-labelledby="swarm-list-heading">
+      <h2 id="swarm-list-heading">Группы</h2>
+      <form class="swarms-form" method="post" action="/admin/swarms/create">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label for="swarm-name">Название группы</label>
+        <input id="swarm-name" name="name" maxlength="100" placeholder="Например: Сервисные боты" required>
+        <button class="swarms-primary" type="submit">Создать группу</button>
+      </form>
+      {% if groups %}
+      <ul class="swarms-group-list">
+        {% for g in groups %}<li>{{ g.name }}</li>{% endfor %}
+      </ul>
+      {% else %}
+      <p class="swarms-empty"><strong>Групп пока нет.</strong> Создайте первую, затем выберите для неё проекты.</p>
+      {% endif %}
+    </section>
+
+    <section class="ops-module" aria-labelledby="swarm-projects-heading">
+      <h2 id="swarm-projects-heading">Проекты конструктора</h2>
+      {% if projects %}
+      {% if groups %}
+      <p class="swarms-note">Выберите группу для проекта. «Без группы» убирает его из текущей группы.</p>
+      <ul class="swarms-project-list">
+        {% for p in projects %}
+        <li class="swarms-project">
+          <h3>{{ p.name }}</h3>
+          <form class="swarms-form" method="post" action="/admin/swarms/assign">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="project_id" value="{{ p.id }}">
+            <label for="swarm-for-{{ loop.index }}">Группа проекта «{{ p.name }}»</label>
+            <select id="swarm-for-{{ loop.index }}" name="swarm_id">
+              <option value=""{% if not p.swarm_id %} selected{% endif %}>Без группы</option>
+              {% for g in groups %}<option value="{{ g.id }}"{% if p.swarm_id == g.id %} selected{% endif %}>{{ g.name }}</option>{% endfor %}
+            </select>
+            <button type="submit">Сохранить</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="swarms-empty">Проекты уже есть. Создайте группу, чтобы распределить их.</p>
+      {% endif %}
+      {% if projects|length == 200 %}<p class="swarms-note">Показаны первые 200 проектов по названию.</p>{% endif %}
+      {% else %}
+      <p class="swarms-empty"><strong>Проектов пока нет.</strong> Когда появится проект конструктора, его можно будет добавить в группу.</p>
+      <a class="swarms-link" href="/architect">Открыть конструктор ↗</a>
+      {% endif %}
+    </section>
+  </div>
+</div>
 {% endblock %}

@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Полотно процессов · OmniFactory</title>
-<link rel="stylesheet" href="/studio-assets/process-canvas.css?v=5">
-<script src="/studio-assets/process-canvas.js?v=5" defer></script>
+<link rel="stylesheet" href="/studio-assets/process-canvas.css?v=6">
+<script src="/studio-assets/process-canvas.js?v=6" defer></script>
 </head><body><main class="pc-app">
 <div id="process-bootstrap" hidden data-csrf="{{ csrf_token }}" data-initial='{{ initial|tojson }}'></div>
 <header class="pc-top">
@@ -19,6 +19,14 @@
 <a href="/automation/studio">Automation Studio</a><a href="/account">Кабинет</a>
 </div></details></header>
 <nav class="pc-workspace-tools" aria-label="Режимы процесса">
+  {% if binding and binding.adapter == "food.menu-steps.v1" %}
+  <label class="pc-menu-order">Порядок шагов
+    <select id="pc-menu-order" aria-label="Порядок шагов">
+      <option value="mood">Тематика → оформление</option>
+      <option value="appearance">Оформление → тематика</option>
+    </select>
+  </label>
+  {% endif %}
   <button id="pc-integrations" type="button"{% if binding %} hidden{% endif %}>Интеграции <small>{{ providers|length }}</small></button>
   <button id="pc-open-pilot" type="button"{% if binding %} hidden{% endif %}>Закрытый пилот</button>
   {% if binding %}
@@ -70,11 +78,15 @@
 {% if binding %}
 <dialog id="pc-release-modal" class="pc-modal" aria-labelledby="pc-release-heading">
   <header><h2 id="pc-release-heading">Выпуск и откат</h2><form method="dialog"><button aria-label="Закрыть">×</button></form></header>
+  {% if binding.adapter == "food.menu-steps.v1" %}
+  <p>Изменится порядок для новых черновиков меню. Оба шага обязательны, после них открывается выбор блюд. Оплата, фото и готовые заказы не меняются.</p>
+  {% else %}
   <p>Изменится только подтверждение после сохранения заявки. Сбор данных и права доступа остаются в коде бота.</p>
+  {% endif %}
   <p id="pc-release-state" role="status"></p>
   <h3>Предпросмотр ответа</h3>
   <pre id="pc-release-preview" class="pc-release-preview"></pre>
-  <button id="pc-release-publish" class="pc-primary" type="button">Опубликовать подтверждение</button>
+  <button id="pc-release-publish" class="pc-primary" type="button">{{ "Опубликовать порядок шагов" if binding.adapter == "food.menu-steps.v1" else "Опубликовать подтверждение" }}</button>
   <hr>
   <label>Восстановить рабочую версию <select id="pc-release-history"></select></label>
   <button id="pc-release-rollback" type="button">Восстановить</button>
