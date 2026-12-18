@@ -232,6 +232,16 @@ def test_process_canvas_browser(db_ready):  # noqa: F811
                 phone.get_by_role("button", name="Передать ответ").tap()
                 playwright.expect(phone.locator("#pc-pilot-note")).to_have_text("Завершён")
                 playwright.expect(phone.locator("#pc-pilot-ticket")).to_contain_text("Уточнений: 1")
+                phone.get_by_role("button", name="Загрузить сценарий с Google Sheets").tap()
+                phone.get_by_role("button", name="Закрытый пилот", exact=True).tap()
+                phone.get_by_label("Текст", exact=True).fill("Тестовая заявка Google Sheets")
+                phone.get_by_role("button", name="Запустить с текущей схемой").tap()
+                playwright.expect(phone.locator("#pc-pilot-note")).to_contain_text("Ожидает ответа")
+                phone.get_by_label("Текст", exact=True).fill("После обеда")
+                phone.get_by_role("button", name="Передать ответ").tap()
+                playwright.expect(phone.locator("#pc-pilot-note")).to_have_text("Ожидает подтверждения Google Sheets")
+                playwright.expect(phone.get_by_role("button", name="Подтвердить тестовую выгрузку")).to_be_disabled()
+                playwright.expect(phone.locator("#pc-sheets-result")).to_contain_text("не подключил")
         finally:
             server.should_exit = True
             thread.join(timeout=5)

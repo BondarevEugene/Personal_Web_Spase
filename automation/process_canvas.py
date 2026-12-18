@@ -24,6 +24,7 @@ CATALOG = {
     }),
     "update": ("Дополнить заявку", "CRM · Пилот", "source", {"incoming": "Из входящего события"}),
     "send_file": ("Отправить файл", "Диалог · Пилот", "source", {"attachment": "Вложение заявки"}),
+    "sheets": ("Записать в Google Sheets", "Интеграция · Пилот", "record", {"test_ticket": "Карточка тестовой заявки"}),
     "end": ("Завершить", "Контроль", "label", {}),
 }
 PORTS = {
@@ -33,13 +34,14 @@ PORTS = {
     "event_type": {"true_target": "Совпало", "false_target": "Другое"},
     "attach": {"next": "Далее"}, "wait": {"next": "Ответ", "false_target": "Истёк срок"},
     "update": {"next": "Далее"}, "send_file": {"next": "Далее"},
+    "sheets": {"next": "Записано", "false_target": "Ошибка"},
     "reply": {"next": "Далее"}, "notify": {"next": "Далее"}, "end": {},
 }
 DEFAULTS = {
     "trigger": "telegram", "lookup": "sender", "condition": "organization", "create": "support",
     "reply": "Заявка {{ticket}} принята.", "notify": "Не удалось создать обращение.",
     "event_type": "document", "attach": "incoming", "wait": "15",
-    "update": "incoming", "send_file": "attachment", "end": "Процесс завершён",
+    "update": "incoming", "send_file": "attachment", "sheets": "test_ticket", "end": "Процесс завершён",
 }
 FIXTURES = {
     "known": ("Известный клиент", {"organization": "Студия Демо", "fail_crm": False}),
@@ -52,7 +54,7 @@ class Block(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str = Field(pattern=IDENT.pattern, max_length=40)
     kind: Literal["trigger", "lookup", "condition", "create", "reply", "notify", "end",
-                  "event_type", "attach", "wait", "update", "send_file"]
+                  "event_type", "attach", "wait", "update", "send_file", "sheets"]
     value: str = Field(min_length=1, max_length=240)
     x: int = Field(ge=0, le=3500)
     y: int = Field(ge=0, le=2100)
@@ -171,7 +173,7 @@ def step(node, variables):
     elif block == "event_type":
         port = "false_target"
         outputs = {"Ветка": routes[port], "Режим": "Для файлов запустите закрытый пилот"}
-    elif block in {"attach", "wait", "update", "send_file"}:
+    elif block in {"attach", "wait", "update", "send_file", "sheets"}:
         outputs = {"Режим": "Поддерживается в закрытом пилоте"}
     else:
         return None, {"outcome": "completed", "input": {}, "output": {"Итог": value}}

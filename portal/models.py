@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
+from typing import ClassVar
 from uuid import uuid4
 
 from sqlalchemy import (
@@ -935,3 +936,12 @@ class ProcessPilotRun(Base):
     state_json: Mapped[str] = mapped_column(Text, nullable=False)
     file_data: Mapped[bytes | None] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False, default=utcnow)
+
+
+class ProcessSheetsExport(Base):
+    """Reserve a stable test row before talking to Google; never reuse it."""
+    __tablename__ = "portal_process_sheets_exports"
+    __table_args__: ClassVar = {"sqlite_autoincrement": True}
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(String(36), nullable=False, unique=True)
+    target_hash: Mapped[str] = mapped_column(String(64), nullable=False)

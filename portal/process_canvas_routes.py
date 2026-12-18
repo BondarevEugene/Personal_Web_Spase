@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from starlette.concurrency import run_in_threadpool
 
 from api.automation import csrf, require_user, row_for
@@ -34,12 +35,26 @@ from automation.process_pilot import (
     MAX_RUNS,
     RETENTION_DAYS,
     Event,
+    finish_export,
     pilot_template,
     resume,
     start,
 )
+from automation.process_sheets import (
+    MAX_ROW,
+    SheetsExportError,
+    configured_target,
+    export_row,
+)
 from portal.db import lead_intake_configured, session_factory
-from portal.models import AutomationWorkflow, Customer, ProcessPilotRun, utcnow, uuid
+from portal.models import (
+    AutomationWorkflow,
+    Customer,
+    ProcessPilotRun,
+    ProcessSheetsExport,
+    utcnow,
+    uuid,
+)
 from portal.routes import current_customer, form_page
 from portal.security import secure_request
 
@@ -81,6 +96,8 @@ def canvas_page(request: Request):
         response = form_page(request, "process_canvas.html", user=user, initial={
             "canvas": template().model_dump(), "catalog": CATALOG, "ports": PORTS,
             "pilot_canvas": pilot_template().model_dump(),
+            "sheets_canvas": pilot_template(sheets=True).model_dump(),
+            "sheets_ready": bool(configured_target(user.id)),
             "defaults": DEFAULTS, "fixtures": {key: label for key, (label, _) in FIXTURES.items()},
         }, providers=PROVIDERS)
     response.headers.update({
@@ -234,6 +251,9 @@ def _pilot_public(row, state=None, turn=None):
         "trace": state["trace"], "messages": state["messages"], "operator": state["operator"],
         "ticket": state["ticket"], "until": state["waiting"]["until"] + "Z" if state["waiting"] else None,
         "retry": bool(state["retry"]) and state["status"] == "failed",
+        "export_pending": state["status"] in {"export_ready", "export_failed"},
+        "export_address": state.get("export_address"),
+
     }
 
 
@@ -357,3 +377,72 @@ def download_pilot(request: Request, ident: str):
             "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex",
             "Content-Disposition": "attachment; filename*=UTF-8''" + quote(ticket["attachment"], safe=""),
         })
+
+
+
+class SheetsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    turn: int = Field(ge=1)
+    confirm: Literal[True]
+
+
+@router.post("/pilot/{ident}/sheets")
+async def confirm_sheets(request: Request, ident: str):
+    csrf(request)
+    data = await _bounded_payload(request, SheetsRequest)
+    return await run_in_threadpool(_export_sheets, request, ident, data)
+
+
+def _export_sheets(request, ident, data):
+    with session_factory()() as db:
+        user = require_user(request, db)
+        row = _pilot_row(db, user.id, ident)
+        target = configured_target(user.id)
+        if target is None or not lead_intake_configured():
+            raise HTTPException(409, "Тестовая таблица Google Sheets не подключена")
+        state = json.loads(row.state_json)
+        if state.get("export_address"):
+            return _data(_pilot_public(row, state))
+        if row.turn != data.turn or state["status"] not in {"export_ready", "export_failed"}:
+            raise HTTPException(409, "Нет шага Google Sheets, ожидающего выгрузки")
+        canvas = Canvas.model_validate_json(row.canvas_json)
+        if not any(b.kind == "sheets" and b.id == state.get("export_node") for b in canvas.blocks):
+            raise HTTPException(409, "Шаг выгрузки не найден в сохранённой схеме")
+        ticket = state["ticket"]
+        if not ticket or ticket["id"] != f"PILOT-{row.id}":
+            raise HTTPException(409, "Выгружать можно только тестовую заявку этого прогона")
+        reservation = db.scalar(select(ProcessSheetsExport).where(ProcessSheetsExport.run_id == row.id))
+        if reservation is None:
+            reservation = ProcessSheetsExport(run_id=row.id, target_hash=target.fingerprint)
+            db.add(reservation)
+            try:
+                db.commit()
+            except IntegrityError:
+                db.rollback()
+                raise HTTPException(409, "Выгрузка уже запущена. Обновите состояние прогона.") from None
+        if reservation.target_hash != target.fingerprint:
+            raise HTTPException(409, "Назначение изменилось. Запустите новый тестовый прогон.")
+        index = reservation.id + 1
+        if index > MAX_ROW:
+            raise HTTPException(409, "Исчерпан лимит тестовых строк")
+        # Never export user input, messages, identities, filenames or attachments.
+        values = [ticket["id"], "TEST", "sales" if ticket["queue"] == "sales" else "support",
+                  row.created_at.isoformat(timespec="seconds") + "Z"]
+        address, error = None, None
+        try:
+            address = export_row(target, index, values)
+        except SheetsExportError as exc:
+            error = str(exc)
+        state["trace"] = state["trace"][-75:]
+        state["operator"] = state["operator"][-15:]
+        state["messages"] = state["messages"][-25:]
+        state["waiting"] = None
+        finish_export(canvas, state, address=address, error=error, now=utcnow(), ident=row.id)
+        changed = db.execute(update(ProcessPilotRun).where(
+            ProcessPilotRun.id == row.id, ProcessPilotRun.customer_id == user.id, ProcessPilotRun.turn == data.turn,
+        ).values(state_json=json.dumps(state, ensure_ascii=False), turn=data.turn + 1)
+            .execution_options(synchronize_session=False))
+        if changed.rowcount != 1:
+            raise HTTPException(409, "Прогон уже обновлён. Откройте его заново.")
+        db.commit()
+        return _data(_pilot_public(row, state, data.turn + 1))

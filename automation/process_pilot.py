@@ -28,7 +28,7 @@ class Event(BaseModel):
         return self
 
 
-def pilot_template():
+def pilot_template(sheets=False):
     nodes = [
         ("entry", "trigger", "web", 40, 230, {"next": "org"}),
         ("org", "lookup", "email", 240, 230, {"next": "known"}),
@@ -46,13 +46,24 @@ def pilot_template():
         ("timeout", "notify", "Уточнение не поступило. Заявка остаётся открытой.", 1550, 410, {"next": "done"}),
         ("done", "end", "Готово", 1990, 230, {}),
     ]
-    return Canvas(name="Поддержка · Закрытый пилот", blocks=[
+    if sheets:
+        next(node for node in nodes if node[0] == "confirm")[5]["next"] = "sheets"
+        nodes[-1] = ("done", "end", "Готово", 2410, 230, {})
+        nodes.extend([
+            ("sheets", "sheets", "test_ticket", 1990, 230, {"next": "done", "false_target": "sheet_error"}),
+            ("sheet_error", "notify", "Тестовая запись не подтверждена. Можно повторить.", 2190, 420,
+             {"next": "done"}),
+        ])
+    name = "Поддержка → Google Sheets" if sheets else "Поддержка · Закрытый пилот"
+    return Canvas(name=name, blocks=[
         Block(id=i, kind=k, value=v, x=x, y=y, links=links) for i, k, v, x, y, links in nodes
     ])
 
 
 def validate_pilot(canvas: Canvas):
     nodes = {b.id: b for b in canvas.blocks}
+    if sum(b.kind == "sheets" for b in canvas.blocks) > 1:
+        raise ValueError("В пилоте разрешён один блок Google Sheets")
     entry = next(b for b in canvas.blocks if b.kind == "trigger")
     if entry.value != "web":
         raise ValueError("Закрытый пилот принимает только события веб-чата")
@@ -158,6 +169,15 @@ def advance(canvas, state, cursor, now, ident):
             }
             state["trace"].append({"node": cursor, "result": "Ожидает ответа"})
             return
+        elif kind == "sheets":
+            if ticket is None:
+                state["status"] = "blocked"
+                state["trace"].append({"node": cursor, "result": "Сначала создайте заявку"})
+                return
+            state["export_node"] = cursor
+            state["status"] = "export_ready"
+            state["trace"].append({"node": cursor, "result": "Ожидает подтверждения выгрузки"})
+            return
         elif kind == "end":
             state["status"] = "failed" if state["retry"] else "timed_out" if state["timed_out"] else "completed"
             state["trace"].append({"node": cursor, "result": value})
@@ -187,3 +207,16 @@ def resume(canvas, state, action, event, *, now, ident):
         advance(canvas, state, waiting["answer"], now, ident)
         return True
     return False
+
+
+def finish_export(canvas, state, *, address, error, now, ident):
+    cursor = state.pop("export_node")
+    node = next(b for b in canvas.blocks if b.id == cursor and b.kind == "sheets")
+    port = "next" if address else "false_target"
+    state["trace"].append({"node": cursor, "result": address or error})
+    advance(canvas, state, node.links[port], now, ident)
+    if not address:
+        state["export_node"] = cursor
+        state["status"] = "export_failed"
+    else:
+        state["export_address"] = address
