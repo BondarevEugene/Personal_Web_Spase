@@ -25,9 +25,10 @@ CATALOG = {
     "update": ("Дополнить заявку", "CRM · Пилот", "source", {"incoming": "Из входящего события"}),
     "send_file": ("Отправить файл", "Диалог · Пилот", "source", {"attachment": "Вложение заявки"}),
     "sheets": ("Записать в Google Sheets", "Интеграция · Пилот", "record", {"test_ticket": "Карточка тестовой заявки"}),
+    "menu_route": ("Завтрак или ужин?", "Развилка · Food_Porn", "selector", {"meal": "Выбор клиента"}),
     "operation": ("Действие бота", "Родной обработчик", "handler", {
         "mood": "Тематика", "appearance": "Оформление", "dishes": "Выбор блюд",
-        "cover": "Фото обложки", "spread": "Фото разворота", "review": "Проверка заказа",
+        "cuisine": "Кухня мира", "cover": "Фото обложки", "spread": "Фото разворота", "review": "Проверка заказа",
     }),
     "end": ("Завершить", "Контроль", "label", {}),
 }
@@ -39,6 +40,7 @@ PORTS = {
     "attach": {"next": "Далее"}, "wait": {"next": "Ответ", "false_target": "Истёк срок"},
     "update": {"next": "Далее"}, "send_file": {"next": "Далее"},
     "sheets": {"next": "Записано", "false_target": "Ошибка"},
+    "menu_route": {"true_target": "Завтрак", "false_target": "Ужин"},
     "operation": {"next": "Далее"},
     "reply": {"next": "Далее"}, "notify": {"next": "Далее"}, "end": {},
 }
@@ -60,7 +62,7 @@ class Block(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str = Field(pattern=IDENT.pattern, max_length=40)
     kind: Literal["trigger", "lookup", "condition", "create", "reply", "notify", "end",
-                  "event_type", "attach", "wait", "update", "send_file", "sheets", "operation"]
+                  "event_type", "attach", "wait", "update", "send_file", "sheets", "operation", "menu_route"]
     value: str = Field(min_length=1, max_length=240)
     x: int = Field(ge=0, le=3500)
     y: int = Field(ge=0, le=2100)
@@ -110,6 +112,8 @@ def template():
 
 
 def to_workflow(canvas: Canvas) -> WorkflowDefinition:
+    if any(block.kind == "menu_route" for block in canvas.blocks):
+        raise ValueError("Развилка по типу меню доступна только в сценарии Food_Porn")
     start = next(b.id for b in canvas.blocks if b.kind == "trigger")
     return WorkflowDefinition.model_validate({
         "name": canvas.name, "start": start, "nodes": [

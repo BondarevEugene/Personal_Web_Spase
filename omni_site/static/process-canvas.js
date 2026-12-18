@@ -8,6 +8,7 @@
   const view = $("board").parentElement;
   let canvas = copy(example), selection = null, arm = null, trace = [], dirty = false, busy = false;
   let managementState = management?.state;
+  let routeMeal = "breakfast", mealTraces = null;
   const foodSteps = management?.mode === "food.menu-steps.v1";
   let saved = null, drafts = [], insert = null, pan = null;
   const camera = {x: 0, y: 0, scale: 1};
@@ -32,6 +33,9 @@
   };
   const titleOf = (b) => b.kind === "operation" ? catalog.operation[3][b.value] : catalog[b.kind][0];
   const find = (id) => canvas.blocks.find((b) => b.id === id);
+  const routePrefix = () => routeMeal === "dinner" ? "d_" : "b_";
+  const routePort = () => routeMeal === "dinner" ? "false_target" : "true_target";
+  const lane = (key) => find(routePrefix() + key);
   const mayLink = (target, source) => target.id !== source.id && target.kind !== "trigger";
 
   function paintCamera() {
@@ -176,8 +180,9 @@
 
   function render() {
     if (foodSteps) {
-      $("menu-order").value = find("event").links.next;
-      $("photo-order").value = find("dishes").links.next;
+      $("menu-order").value = find("meal").links[routePort()].slice(2);
+      $("photo-order").value = lane("dishes").links.next.slice(2);
+      $("dish-entry").value = lane("dishes").value;
     }
     $("blocks").replaceChildren();
     for (const block of canvas.blocks) {
@@ -185,11 +190,16 @@
       const node = el("div");
       node.className = trace.some((t) => t.node === block.id) ? "pc-node active" : "pc-node";
       node.dataset.id = block.id; node.dataset.kind = block.kind;
+      if (foodSteps && /^[bd]_/.test(block.id)) {
+        node.dataset.meal = block.id.startsWith("b_") ? "breakfast" : "dinner";
+        node.classList.toggle("branch-selected", block.id.startsWith(routePrefix()));
+      }
       const card = btn("", () => { if (!dragged) activate(block); dragged = false; });
       card.className = "pc-card";
       card.setAttribute("aria-label", titleOf(block));
       card.setAttribute("aria-pressed", String(selection === block.id));
-      const type = el("span", catalog[block.kind][1]); type.className = "pc-type";
+      const type = el("span", node.dataset.meal ?
+        (node.dataset.meal === "breakfast" ? "ЗАВТРАК" : "УЖИН") : catalog[block.kind][1]); type.className = "pc-type";
       const options = catalog[block.kind][3];
       card.append(type, el("strong", titleOf(block)), el("small", options[block.value] || block.value));
       node.append(card);
@@ -233,7 +243,7 @@
     $("palette-title").textContent = edge ? "Вставить в стрелку" : "Добавить блок";
     const list = $("palette-items"); list.replaceChildren();
     for (const kind of Object.keys(catalog)) {
-      if (kind === "trigger" || kind === "operation" || edge && (Object.keys(ports[kind]).length !== 1 || !("next" in ports[kind]))) continue;
+      if (["trigger", "operation", "menu_route"].includes(kind) || edge && (Object.keys(ports[kind]).length !== 1 || !("next" in ports[kind]))) continue;
       list.append(btn(catalog[kind][0], () => addBlock(kind)));
     }
     if (!edge) list.append(btn("Каталог внешних приложений", () => {
@@ -329,7 +339,7 @@
     else if (!$("history-panel").hidden) showHistory(false);
   });
 
-  function markEdited() { dirty = true; trace = []; }
+  function markEdited() { dirty = true; trace = []; mealTraces = null; }
   function drawInspector() {
     const sink = $("inspector"); sink.replaceChildren();
     const block = find(selection);
@@ -337,7 +347,7 @@
     if (!block) return;
     $("node-title").textContent = titleOf(block);
     const kind = block.kind;
-    const labels = {trigger:"Источник события «Новая заявка»", lookup:"Искать по", condition:"Проверить",
+    const labels = {trigger:"Источник события", lookup:"Искать по", condition:"Проверить", menu_route:"Ветку определяет",
       create:"Очередь обращения", operation:"Рабочий обработчик", reply:"Текст клиенту", notify:"Текст оператору", end:"Итог"};
     const options = catalog[kind][3];
     const control = el(Object.keys(options).length ? "select" : "textarea");
@@ -475,12 +485,14 @@
         {canvas:JSON.parse(snapshot), revision:managementState.revision})
       : await api("run", "POST", {canvas:JSON.parse(snapshot), fixture:$("fixture").value});
     if (snapshot !== JSON.stringify(canvas)) { notice("Полотно изменилось. Запустите проверку снова."); return; }
-    trace = result.trace; arm = null; selection = trace.find((t) => t.error)?.node || trace[0]?.node || null;
-    if (management && result.reply) selection = foodSteps ? find("event")?.links.next : "reply";
+    mealTraces = result.branches || null;
+    trace = mealTraces?.[routeMeal] || result.trace;
+    arm = null; selection = trace.find((t) => t.error)?.node || trace[0]?.node || null;
+    if (management && result.reply) selection = foodSteps ? null : "reply";
     else if (mobile() && result.status === "completed") selection = null;
     render();
     if (!mobile()) showHistory(true);
-    notice(result.status === "completed" ? "Прогон завершён. Ничего не отправлено." :
+    notice(result.status === "completed" ? (mealTraces ? "Обе ветки проверены. Ничего не отправлено." : "Прогон завершён. Ничего не отправлено.") :
       "Прогон остановлен. Посмотрите последний шаг.");
   }));
 
@@ -649,6 +661,10 @@
   function drawReleaseState() {
     if (!management) return;
     const active = managementState.active;
+    if (foodSteps) {
+      $("live-routes").textContent = Object.entries(managementState.live_routes || {})
+        .map(([meal, path]) => `${meal}: ${path}`).join("\n\n");
+    }
     $("live-version").textContent = active ? `версия ${active} опубликована` : (foodSteps ? "встроенный порядок" : "встроенный ответ");
     if (!foodSteps && active) $("live-version").textContent = `версия ${active} работает`;
     const history = $("release-history");
@@ -693,22 +709,37 @@
   }
   setCanvas(example, null);
   if (foodSteps) {
-    for (const [controlId, prev, left, right, next] of [
-      ["menu-order", "event", "mood", "appearance", "dishes"],
-      ["photo-order", "dishes", "cover", "spread", "review"],
-    ]) {
-      const control = $(controlId);
-      control.value = find(prev).links.next;
-      control.addEventListener("change", () => {
-        const first = control.value, second = first === left ? right : left;
-        const a = find(first), b = find(second);
+    const moveToBranch = () => {
+      camera.scale = mobile() ? .76 : Math.max(.67, camera.scale);
+      const focus = find(find("meal").links[routePort()]);
+      camera.x = 26 - focus.x * camera.scale;
+      camera.y = 82 - focus.y * camera.scale;
+      paintCamera();
+    };
+    $("meal-route").addEventListener("change", (event) => {
+      routeMeal = event.target.value;
+      trace = mealTraces?.[routeMeal] || [];
+      selection = null; arm = null;
+      moveToBranch(); render();
+      notice(routeMeal === "breakfast" ? "Настройки завтрака." : "Настройки ужина.");
+    });
+    $("dish-entry").addEventListener("change", (event) => {
+      lane("dishes").value = event.target.value;
+      markEdited(); render(); notice("Первый шаг выбора блюд изменён для этой ветки.");
+    });
+    function reorder(controlId, source, port, left, right, next) {
+      $(controlId).addEventListener("change", (event) => {
+        const first = event.target.value, second = first === left ? right : left;
+        const a = lane(first), b = lane(second);
         if (a.x > b.x) [a.x, b.x] = [b.x, a.x];
-        find(prev).links.next = first;
-        a.links.next = second;
-        b.links.next = next;
-        markEdited(); render(); notice("Порядок изменён. Сохрани черновик и проверь прогон.");
+        source().links[port()] = a.id;
+        a.links.next = b.id;
+        b.links.next = lane(next).id;
+        markEdited(); render(); notice("Порядок ветки изменён. Сохраните и прогоните обе ветки.");
       });
     }
+    reorder("menu-order", () => find("meal"), routePort, "mood", "appearance", "dishes");
+    reorder("photo-order", () => lane("dishes"), () => "next", "cover", "spread", "review");
   }
   if (management) drawReleaseState();
   else refreshDrafts().catch((error) => notice(error.message));

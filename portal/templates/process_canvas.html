@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Полотно процессов · OmniFactory</title>
-<link rel="stylesheet" href="/studio-assets/process-canvas.css?v=7">
-<script src="/studio-assets/process-canvas.js?v=7" defer></script>
+<link rel="stylesheet" href="/studio-assets/process-canvas.css?v=8">
+<script src="/studio-assets/process-canvas.js?v=8" defer></script>
 </head><body><main class="pc-app">
 <div id="process-bootstrap" hidden data-csrf="{{ csrf_token }}" data-initial='{{ initial|tojson }}'></div>
 <header class="pc-top">
@@ -20,10 +20,23 @@
 </div></details></header>
 <nav class="pc-workspace-tools" aria-label="Режимы процесса">
   {% if binding and binding.adapter == "food.menu-steps.v1" %}
+  <div class="pc-route-controls" role="group" aria-label="Настройки ветки Food_Porn">
+  <label class="pc-menu-order">Ветка меню
+    <select id="pc-meal-route" aria-label="Ветка меню">
+      <option value="breakfast">Завтрак</option>
+      <option value="dinner">Ужин</option>
+    </select>
+  </label>
   <label class="pc-menu-order">Порядок шагов
     <select id="pc-menu-order" aria-label="Порядок шагов">
       <option value="mood">Тематика → оформление</option>
       <option value="appearance">Оформление → тематика</option>
+    </select>
+  </label>
+  <label class="pc-menu-order">Первый выбор блюд
+    <select id="pc-dish-entry" aria-label="Первый выбор блюд">
+      <option value="dishes">Свой список</option>
+      <option value="cuisine">Кухня мира</option>
     </select>
   </label>
   <label class="pc-menu-order">Порядок фото
@@ -32,6 +45,7 @@
       <option value="spread">Разворот → обложка</option>
     </select>
   </label>
+  </div>
   {% endif %}
   <button id="pc-integrations" type="button"{% if binding %} hidden{% endif %}>Интеграции <small>{{ providers|length }}</small></button>
   <button id="pc-open-pilot" type="button"{% if binding %} hidden{% endif %}>Закрытый пилот</button>
@@ -72,7 +86,7 @@
   </aside>
   <div class="pc-console">
     <label{% if binding %} hidden{% endif %}><span class="sr-only">Сценарий проверки</span><select id="pc-fixture"></select></label>
-    <button id="pc-run" type="button" class="pc-primary"><span aria-hidden="true">▶</span> Прогнать</button>
+    <button id="pc-run" type="button" class="pc-primary"><span aria-hidden="true">▶</span> {{ "Прогнать обе ветки" if binding and binding.adapter == "food.menu-steps.v1" else "Прогнать" }}</button>
     <button id="pc-toggle-history" type="button" aria-controls="pc-history-panel" aria-expanded="false">Шаги <span id="pc-steps"></span></button>
   </div>
   <section class="pc-panel pc-history" id="pc-history-panel" aria-label="Трасса прогона" hidden>
@@ -85,13 +99,19 @@
 <dialog id="pc-release-modal" class="pc-modal" aria-labelledby="pc-release-heading">
   <header><h2 id="pc-release-heading">Выпуск и откат</h2><form method="dialog"><button aria-label="Закрыть">×</button></form></header>
   {% if binding.adapter == "food.menu-steps.v1" %}
-  <p>Изменится порядок тематики, оформления и загрузки двух фото. Только для новых взрослых меню. Оба фото обязательны. Согласие, проверка заказа и оплата остаются в Food_Porn; существующие черновики не меняются.</p>
+  <p>Публикуются обе ветки: завтрак и ужин. Изменения действуют только для новых взрослых меню. Свой список блюд всегда доступен; оба фото обязательны. Согласие, проверка заказа и оплата остаются без изменений.</p>
   {% else %}
   <p>Изменится только подтверждение после сохранения заявки. Сбор данных и права доступа остаются в коде бота.</p>
   {% endif %}
   <p id="pc-release-state" role="status"></p>
   <h3>{{ "Предпросмотр маршрута" if binding.adapter == "food.menu-steps.v1" else "Предпросмотр ответа" }}</h3>
   <pre id="pc-release-preview" class="pc-release-preview"></pre>
+  {% if binding.adapter == "food.menu-steps.v1" %}
+  <details class="pc-release-live">
+    <summary>Что сейчас работает у клиентов</summary>
+    <pre id="pc-live-routes" class="pc-release-preview"></pre>
+  </details>
+  {% endif %}
   <button id="pc-release-publish" class="pc-primary" type="button">{{ "Опубликовать порядок шагов" if binding.adapter == "food.menu-steps.v1" else "Опубликовать подтверждение" }}</button>
   <hr>
   <label>Восстановить рабочую версию <select id="pc-release-history"></select></label>

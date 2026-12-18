@@ -8,7 +8,7 @@ from test_fleet_direct import SECRET, heartbeat, signed_raw
 
 from portal import managed_bot_graphs as managed
 from portal.db import session_factory
-from portal.fleet_direct import GRAPH_PATH, GRAPH_PATH_EXTENDED
+from portal.fleet_direct import GRAPH_PATH, GRAPH_PATH_EXTENDED, GRAPH_PATH_ROUTES
 from portal.managed_bot_graphs import FOOD_MENU, source_canvas
 from server import app
 
@@ -113,13 +113,23 @@ def test_food_steps_select_is_usable_on_mobile(db_ready, monkeypatch):  # noqa: 
                 page.goto(origin + "/admin/fleet")
                 page.get_by_role("link", name="Управлять шагами создания меню ↗").click()
                 page.wait_for_url("**" + PATH)
+                page.get_by_label("Ветка меню").select_option("dinner")
                 page.get_by_label("Порядок шагов").select_option("appearance")
+                page.get_by_label("Первый выбор блюд").select_option("cuisine")
                 page.get_by_label("Порядок фото").select_option("spread")
+                page.get_by_label("Ветка меню").select_option("breakfast")
+                assert page.get_by_label("Порядок шагов").input_value() == "mood"
+                assert page.get_by_label("Первый выбор блюд").input_value() == "dishes"
+                assert page.get_by_label("Порядок фото").input_value() == "cover"
+                page.get_by_label("Ветка меню").select_option("dinner")
+                assert page.get_by_label("Порядок фото").input_value() == "spread"
+                page.get_by_role("button", name="Прогнать обе ветки").click()
+                page.get_by_role("status").filter(has_text="Обе ветки проверены").wait_for()
                 page.get_by_role("button", name="Сохранить черновик").click()
                 page.get_by_role("status").filter(has_text="Черновик сохранён").wait_for()
                 page.get_by_role("button", name="Выпуск и откат").click()
                 playwright.expect(page.locator("#pc-release-preview")).to_contain_text(
-                    "Открыть выбор блюд → Принять фото разворота → Принять фото обложки → Открыть проверку заказа"
+                    "Предложить кухню мира → Принять фото разворота → Принять фото обложки → Открыть проверку заказа"
                 )
                 assert page.get_by_role("button", name="Опубликовать порядок шагов").is_disabled()
                 assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
@@ -148,3 +158,53 @@ def test_old_version_is_not_rewritten_and_can_be_restored(db_ready):  # noqa: F8
         assert managed.active_food_release(db) == (2, managed.FOOD_INTAKE_ORDERS[0])
         assert managed.switch(db, FOOD_MENU, actor="owner", revision=3, to_version=1)["active"] == 1
         assert managed.active_food_release(db) == (1, managed.FOOD_ORDERS[0])
+
+
+def test_independent_branches_signed_and_old_runtimes_fall_back(db_ready, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("OMNI_FLEET_DIRECT_FOOD_PORN_SECRET", SECRET)
+    owner = operator(monkeypatch)
+    headers = {"X-Omni-CSRF": owner.cookies["omni_portal_csrf"]}
+    remote = TestClient(app)
+    raw = heartbeat(456)
+    assert remote.post("/api/v1/events", content=raw, headers=signed_raw(raw)).status_code == 200
+    assert remote.get(GRAPH_PATH_EXTENDED, headers=pull_headers(path=GRAPH_PATH_EXTENDED)).status_code == 200
+    assert remote.get(GRAPH_PATH_ROUTES, headers=pull_headers(path=GRAPH_PATH_EXTENDED)).status_code == 403
+
+    canvas = managed.food_branch_canvas(source_canvas(FOOD_MENU)).model_dump()
+    nodes = {node["id"]: node for node in canvas["blocks"]}
+    nodes["meal"]["links"]["false_target"] = "d_appearance"
+    nodes["d_appearance"]["links"]["next"] = "d_mood"
+    nodes["d_mood"]["links"]["next"] = "d_dishes"
+    nodes["d_dishes"]["value"] = "cuisine"
+    nodes["d_dishes"]["links"]["next"] = "d_spread"
+    nodes["d_spread"]["links"]["next"] = "d_cover"
+    nodes["d_cover"]["links"]["next"] = "d_review"
+    assert owner.put(PATH + "/draft", headers=headers, json={"canvas": canvas, "revision": 0}).status_code == 200
+    preview = owner.post(PATH + "/preview", headers=headers, json={"canvas": canvas, "revision": 1}).json()
+    assert preview["external_calls"] is False
+    assert preview["branches"]["breakfast"][1]["port"] == "true_target"
+    assert preview["branches"]["dinner"][1]["port"] == "false_target"
+    version = {"revision": 1, "confirm": True}
+    assert owner.post(PATH + "/release", headers=headers, json=version).status_code == 409
+
+    assert remote.get(GRAPH_PATH_ROUTES, headers=pull_headers(path=GRAPH_PATH_ROUTES)).json()["version"] == 0
+    published = owner.post(PATH + "/release", headers=headers, json=version).json()
+    assert published["active"] == 1
+    assert "Предложить кухню мира" in published["live_routes"]["Ужин"]
+    assert "Предложить кухню мира" not in published["live_routes"]["Завтрак"]
+    reply = remote.get(GRAPH_PATH_ROUTES, headers=pull_headers(path=GRAPH_PATH_ROUTES))
+    assert reply.json() == {"version": 1, "routes": {
+        "breakfast": ["mood", "appearance", "dishes", "cover", "spread", "review"],
+        "dinner": ["appearance", "mood", "cuisine", "spread", "cover", "review"],
+    }}
+    signed = hmac.digest(SECRET.encode(), b"MENU-V3\n" + NONCE.encode() + b"\n" + reply.content, "sha256").hex()
+    assert reply.headers["X-Graph-Signature"] == signed
+    assert remote.get(GRAPH_PATH_EXTENDED, headers=pull_headers(path=GRAPH_PATH_EXTENDED)).json() == {
+        "version": 0, "steps": ["mood", "appearance", "dishes"],
+    }
+    nodes["d_spread"]["links"]["next"] = "b_cover"
+    assert owner.put(PATH + "/draft", headers=headers, json={"canvas": canvas, "revision": 2}).status_code == 422
+    assert owner.post(PATH + "/release", headers=headers, json={
+        "revision": 2, "confirm": True, "version": 0,
+    }).json()["active"] == 0
+    assert remote.get(GRAPH_PATH_ROUTES, headers=pull_headers(path=GRAPH_PATH_ROUTES)).json()["version"] == 0

@@ -128,9 +128,9 @@ def canvas_page(request: Request):
     return _render_canvas(request, user)
 
 
-def _managed_ready(binding, db):
+def _managed_ready(binding, db, *, route_graph=False):
     if binding.adapter == managed.FOOD_MENU.adapter:
-        return menu_graph_ready(db, extended=True)
+        return menu_graph_ready(db, extended=True, routes=route_graph)
     return all(support_settings())
 
 
@@ -163,7 +163,10 @@ def managed_page(request: Request, ident: str):
         user = require_operator(request, db)
         binding = _binding(ident)
         state = managed.get_state(db, binding)
-        ready = _managed_ready(binding, db)
+        food = binding == managed.FOOD_MENU
+        if food:
+            state["canvas"] = managed.food_branch_canvas(Canvas.model_validate(state["canvas"])).model_dump()
+        ready = _managed_ready(binding, db, route_graph=food)
     return _render_canvas(request, user, binding=binding, state=state, management_ready=ready)
 
 
@@ -210,8 +213,12 @@ def release_managed_draft(request: Request, ident: str, payload: ManagedSwitch):
             raise HTTPException(422, "Подтвердите изменение рабочего сценария.")
         if not lead_intake_configured():
             raise HTTPException(503, "Постоянная база портала недоступна.")
-        if payload.version is None and not _managed_ready(binding, db):
-            raise HTTPException(409, "Рабочий бот не подключён. Можно сохранить и проверить черновик.")
+        if payload.version is None:
+            route_graph = binding == managed.FOOD_MENU and managed.is_meal_graph(
+                Canvas.model_validate(managed.get_state(db, binding)["canvas"]),
+            )
+            if not _managed_ready(binding, db, route_graph=route_graph):
+                raise HTTPException(409, "Рабочий бот ещё не поддерживает эту схему. Можно проверить черновик.")
         try:
             return _data(managed.switch(db, binding, actor=user.id, revision=payload.revision,
                                         to_version=payload.version))
