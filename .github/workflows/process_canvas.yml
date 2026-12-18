@@ -17,6 +17,7 @@ on:
       - "portal/managed_bot_graphs.py"
       - "portal/fleet_direct.py"
       - "portal/migrations/versions/20261218_portal_45_food_steps.py"
+      - "portal/migrations/versions/20261218_portal_46_menu_intake.py"
       - "tests/test_food_steps_graph.py"
       - "tests/test_admin_swarms_ux.py"
       - "templates/admin_swarms.html"

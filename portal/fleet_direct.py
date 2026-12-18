@@ -28,6 +28,7 @@ SECRET_ENV = "OMNI_FLEET_DIRECT_FOOD_PORN_SECRET"
 MAX_BODY = 1024
 MAX_AGE = 90
 GRAPH_PATH = "/internal/owned-bots/food-porn/menu-steps/v1"
+GRAPH_PATH_EXTENDED = "/internal/owned-bots/food-porn/menu-steps/v2"
 router = APIRouter()
 
 signals = Table(
@@ -36,6 +37,7 @@ signals = Table(
     Column("telegram_bot_id", BigInteger, nullable=False),
     Column("observed_epoch", BigInteger, nullable=False),
     Column("menu_graph_epoch", BigInteger, nullable=True),
+    Column("menu_graph_v2_epoch", BigInteger, nullable=True),
 )
 
 
@@ -144,15 +146,20 @@ def observation(db, *, now: datetime | None = None) -> Observation | None:
     )
 
 
-def menu_graph_ready(db) -> bool:
+def menu_graph_ready(db, *, extended: bool = False) -> bool:
     if not configured_secret() or not lead_intake_configured():
         return False
-    last = db.scalar(select(signals.c.menu_graph_epoch).where(signals.c.bot_key == BOT_KEY))
+    field = signals.c.menu_graph_v2_epoch if extended else signals.c.menu_graph_epoch
+    last = db.scalar(select(field).where(signals.c.bot_key == BOT_KEY))
     return last is not None and 0 <= int(time.time()) - last <= int(STALE_AFTER.total_seconds())
 
 
 @router.get(GRAPH_PATH, include_in_schema=False)
+@router.get(GRAPH_PATH_EXTENDED, include_in_schema=False)
 def pull_food_menu_steps(request: Request):
+    path = request.url.path
+    extended = path == GRAPH_PATH_EXTENDED
+    domain = b"MENU-V2\n" if extended else b"MENU-V1\n"
     secret = configured_secret()
     if not secret or not lead_intake_configured():
         raise HTTPException(404)
@@ -164,7 +171,7 @@ def pull_food_menu_steps(request: Request):
             or not re.fullmatch(r"[a-f0-9]{32}", nonce) or not re.fullmatch(r"[1-9][0-9]{0,15}", ident)
             or not re.fullmatch(r"[a-f0-9]{64}", signature)):
         raise HTTPException(403)
-    intent = f"GET\n{GRAPH_PATH}\n{stamp}\n{nonce}\n{ident}".encode()
+    intent = f"GET\n{path}\n{stamp}\n{nonce}\n{ident}".encode()
     if not hmac.compare_digest(signature, hmac.digest(secret.encode(), intent, "sha256").hex()):
         raise HTTPException(403)
     try:
@@ -172,16 +179,19 @@ def pull_food_menu_steps(request: Request):
             result = db.execute(update(signals).where(
                 signals.c.bot_key == BOT_KEY, signals.c.telegram_bot_id == int(ident),
                 signals.c.observed_epoch >= now - int(STALE_AFTER.total_seconds()),
-            ).values(menu_graph_epoch=now))
+            ).values(**(
+                {"menu_graph_epoch": now, "menu_graph_v2_epoch": now}
+                if extended else {"menu_graph_epoch": now}
+            )))
             if result.rowcount != 1:
                 raise HTTPException(409, "Direct trusted heartbeat required")
             version, steps = active_food_release(db)
             db.commit()
     except (ValueError, SQLAlchemyError):
         raise HTTPException(503, "Graph unavailable") from None
-    raw = json.dumps({"version": version, "steps": steps}, separators=(",", ":")).encode()
+    raw = json.dumps({"version": version, "steps": steps if extended else steps[:3]}, separators=(",", ":")).encode()
     return Response(raw, media_type="application/json", headers={
         "Cache-Control": "no-store",
-        "X-Graph-Signature": hmac.digest(secret.encode(), b"MENU-V1\n" + nonce.encode() + b"\n" + raw,
+        "X-Graph-Signature": hmac.digest(secret.encode(), domain + nonce.encode() + b"\n" + raw,
                                         "sha256").hex(),
     })

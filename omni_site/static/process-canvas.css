@@ -90,4 +90,4 @@ button,summary{cursor:pointer}button:hover{background:#2c3551}:focus-visible{out
 
 .pc-menu-order{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;font-size:.8rem}
 .pc-menu-order select{min-height:2.6rem;max-width:100%;padding:.3rem .45rem}
-@media(max-width:640px){.pc-workspace-tools:has(.pc-menu-order){flex-wrap:wrap}.pc-menu-order{width:100%}}
+@media(max-width:640px){.pc-workspace-tools:has(.pc-menu-order){flex-wrap:wrap}.pc-menu-order{width:100%;display:grid;grid-template-columns:minmax(90px,auto) minmax(0,1fr)}}
