@@ -1,0 +1,29 @@
+.bp{width:min(100%,72rem);margin-inline:auto;display:grid;gap:.9rem;color:#edf4ff}
+.bp,.bp *{box-sizing:border-box}
+.bp a{color:#a2e8fa;text-underline-offset:.16em}
+.bp-back{display:inline-flex;min-height:2.75rem;align-items:center;justify-self:start}
+.bp-hero,.bp-section{min-width:0;padding:clamp(1rem,3vw,1.8rem);border:1px solid #344c68;border-radius:1.15rem;background:#172436}
+.bp-hero{background:radial-gradient(ellipse at 90% 0%,#244067,transparent 65%),#151f30}
+.bp-hero h1{margin:.25rem 0;font-size:clamp(2rem,6vw,3.1rem);overflow-wrap:anywhere}
+.bp-eyebrow,.bp-grid dt{font-weight:600;letter-spacing:.035em;color:#b8cae2}
+.bp-eyebrow{font-size:.78rem}
+.bp h2{margin:0 0 .8rem;font-size:clamp(1.18rem,4vw,1.45rem)}
+.bp p{line-height:1.55;color:#becde1;margin:.65rem 0}
+.bp .bp-badge{display:inline-block;border:1px solid #578581;background:#193739;color:#b5f8ef;border-radius:2rem;padding:.27rem .72rem;margin:.2rem 0 .65rem}
+.bp-actions{display:flex;gap:.55rem;flex-wrap:wrap}
+.bp-actions a{display:inline-flex;min-height:2.75rem;align-items:center;padding:.55rem 1rem;border:1px solid #527598;border-radius:.75rem;font-weight:650}
+.bp-actions .bp-primary{background:#85e0e5;color:#112334;border-color:#85e0e5;text-decoration:none}
+.bp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;margin:0}
+.bp-grid div{padding:.72rem;border-radius:.72rem;background:#1e2d43;overflow-wrap:anywhere}
+.bp-grid dd{margin:.22rem 0 0;font-weight:650}
+.bp small{display:block;color:#bfd0e6;margin-top:.28rem;line-height:1.4}
+.bp-stats dd{font-size:1.8rem;color:#96eef2}
+.bp-incidents{list-style:none;display:grid;gap:.5rem;padding:0}
+.bp-incidents li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.8rem;padding:.65rem .8rem;background:#1e2d43;border-radius:.65rem;border-inline-start:3px solid #6caf9d}
+.bp-incidents [data-level=urgent]{border-color:#ffa58f}
+.bp-incidents [data-level=warning]{border-color:#edbd74}
+.bp-incidents strong{font-size:1.25rem;min-width:1.25rem;text-align:center}
+@media(max-width:540px){.bp-grid:not(.bp-stats){grid-template-columns:1fr}.bp-actions a{width:100%;justify-content:center}}
+.bp-jumps{display:flex;gap:.25rem .9rem;flex-wrap:wrap}
+.bp-jumps a{display:inline-flex;min-height:2.75rem;align-items:center;font-size:.9rem}
+.bp h2[id]{scroll-margin-top:7rem}

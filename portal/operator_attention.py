@@ -123,7 +123,7 @@ def bot_rows(direct):
     return rows, bool(merged)
 
 
-def fetch_food_attention(secret: str, *, now: datetime | None = None, client=None):
+def fetch_food_report(secret: str, *, now: datetime | None = None, client=None, timeout=7):
     """Never follows redirects or accepts actions/URLs supplied by the remote service."""
     if not secret:
         return None
@@ -131,7 +131,7 @@ def fetch_food_attention(secret: str, *, now: datetime | None = None, client=Non
     stamp = str(int(now.timestamp()))
     sig = hmac.new(secret.encode(), f"{DOMAIN}.{stamp}.GET.{FOOD_PATH}".encode(), hashlib.sha256).hexdigest()
     headers = {"X-Omni-Timestamp": stamp, "X-Omni-Signature": sig}
-    transport = client or httpx.Client(timeout=7, follow_redirects=False, trust_env=False)
+    transport = client or httpx.Client(timeout=timeout, follow_redirects=False, trust_env=False)
     try:
         payload = bytearray()
         with transport.stream("GET", FOOD_ORIGIN + FOOD_PATH, headers=headers) as response:
@@ -152,12 +152,17 @@ def fetch_food_attention(secret: str, *, now: datetime | None = None, client=Non
         if (not isinstance(values, dict) or set(values) != set(FOOD_LABELS)
                 or any(type(v) is not int or not 0 <= v <= 1_000_000 for v in values.values())):
             return None
-        return values
+        return {"counts": values, "generated_at": generated, "passport": data.get("passport")}
     except (httpx.HTTPError, ValueError, RecursionError):
         return None
     finally:
         if client is None:
             transport.close()
+
+
+def fetch_food_attention(secret: str, *, now: datetime | None = None, client=None):
+    report = fetch_food_report(secret, now=now, client=client)
+    return report["counts"] if report is not None else None
 
 
 def delivery_rows(direct, *, show: bool):

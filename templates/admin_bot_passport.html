@@ -1,0 +1,111 @@
+{% extends "operator_console.html" %}
+{% block section_key %}fleet{% endblock %}
+{% block title %}Паспорт @{{ username }} · OmniFactory{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/bot-passport.css?v=1">{% endblock %}
+{% block content %}
+<div class="bp">
+  <a class="bp-back" href="/admin/fleet">← Все боты</a>
+  <header class="bp-hero">
+    <span class="bp-eyebrow">OMNIFACTORY / ПАСПОРТ БОТА</span>
+    <h1>{{ "Food_Porn" if food else "@" ~ username }}</h1>
+    {% if food %}<p>@{{ username }}</p>{% endif %}
+    <p class="bp-badge">{{ "Свой бот · управление" if identity else "Клиентский бот · только наблюдение" }}</p>
+    {% if identity %}
+    <nav class="bp-actions" aria-label="Управление ботом">
+      <a class="bp-primary" href="/automation/canvas/managed/{{ identity.binding.key }}">Открыть сценарий</a>
+      {% if food and bot and bot.mini_crm_url %}<a href="{{ bot.mini_crm_url }}" rel="noreferrer">Mini CRM ↗</a>{% endif %}
+    </nav>
+    {% endif %}
+  </header>
+  {% if food %}
+  <nav class="bp-jumps" aria-label="Разделы паспорта">
+    <a href="#bp-identity">Подключение</a>
+    <a href="#bp-release">Сценарий</a>
+    <a href="#bp-build">Деплой</a>
+    <a href="#bp-metrics">Статистика</a>
+  </nav>
+  {% endif %}
+
+  <section class="bp-section" aria-labelledby="bp-identity">
+    <h2 id="bp-identity">Подключение и регистрация</h2>
+    <dl class="bp-grid">
+      <div><dt>Канал</dt><dd>{{ identity.channel if identity else "Telegram" }}</dd></div>
+      <div><dt>Telegram ID бота</dt><dd>{{ bot.telegram_id if bot and bot.telegram_id else "Не подтверждён" }}</dd></div>
+      <div><dt>{{ "Доступ к Telegram API" if bot or food or not identity else "Входящий канал" }}</dt>
+        <dd>{% if bot %}{{ statuses.get(bot.status, bot.status) }}
+            {% elif food %}Нет прямого подключения
+            {% elif identity %}{{ "Настроен" if support_ready else "Не настроен" }}{% else %}Неизвестно{% endif %}</dd>
+        {% if bot and bot.heartbeat_utc %}<small>Последний сигнал: {{ bot.heartbeat_utc }}</small>{% endif %}</div>
+      {% if not identity %}<div><dt>Группа в реестре</dt><dd>{{ bot.swarm or "Без группы" }}</dd></div>{% endif %}
+    </dl>
+    {% if not identity %}
+      <p>Сведения поступают из реестра наблюдения. Это не доступ к коду, заказам или настройкам клиента.</p>
+    {% else %}
+      <p>{{ "Сигнал проверяет доступ бота к Telegram API, а не доставку клиентского сообщения." if food else "Настройка webhook не подтверждает последнюю обработанную заявку." }}</p>
+    {% endif %}
+  </section>
+
+  {% if identity %}
+  <section class="bp-section" aria-labelledby="bp-release">
+    <h2 id="bp-release">Рабочий сценарий</h2>
+    <dl class="bp-grid">
+      <div><dt>Выбран на портале</dt><dd>{{ "Версия " ~ identity.active if identity.active else "Встроенный сценарий" }}</dd></div>
+      {% if food %}
+      <div><dt>Подтверждение Food_Porn</dt><dd>
+        {% if identity.receipt and identity.receipt.state == "confirmed" %}Бот принял: {{ "версия " ~ identity.receipt.version if identity.receipt.version else "встроенный порядок" }}
+        {% elif identity.receipt and identity.receipt.state == "different" %}Бот принял другой маршрут: {{ "версия " ~ identity.receipt.version if identity.receipt.version else "встроенный порядок" }}
+        {% elif identity.receipt and identity.receipt.state == "stale" %}Подтверждение устарело
+        {% else %}Подтверждения пока нет{% endif %}
+      </dd>{% if identity.receipt_seen %}<small>{{ identity.receipt_seen }}</small>{% endif %}</div>
+      {% else %}
+      <div><dt>Адаптер</dt><dd>Ответ после сохранения заявки</dd></div>
+      {% endif %}
+    </dl>
+  </section>
+
+  <section class="bp-section" aria-labelledby="bp-build">
+    <h2 id="bp-build">Код и инфраструктура</h2>
+    <dl class="bp-grid">
+      <div><dt>Код</dt><dd><a href="{{ identity.repo }}" rel="noreferrer">Репозиторий GitHub ↗</a></dd></div>
+      {% if identity.railway %}<div><dt>Хостинг</dt><dd><a href="{{ identity.railway }}" rel="noreferrer">Railway · production ↗</a></dd></div>{% endif %}
+      {% if identity.origin %}<div><dt>Публичный адрес сервиса</dt><dd>{{ identity.origin }}</dd></div>{% endif %}
+      {% if food %}<div><dt>Код работающего сервиса</dt><dd>
+        {% if telemetry.build and telemetry.build.sha %}
+          <a href="{{ identity.repo }}/commit/{{ telemetry.build.sha }}" rel="noreferrer">{{ telemetry.build.sha[:12] }} ↗</a>
+        {% else %}Метаданные сборки недоступны{% endif %}
+      </dd>{% if telemetry.build and telemetry.build.deployment_id %}<small>Деплой: {{ telemetry.build.deployment_id }}</small>{% endif %}</div>{% endif %}
+    </dl>
+    <p>Токены, ключи, пароли и внутренние адреса здесь не хранятся и не показываются.</p>
+  </section>
+  {% endif %}
+
+  {% if food %}
+  <section class="bp-section" aria-labelledby="bp-metrics">
+    <h2 id="bp-metrics">Работа и сбои</h2>
+    {% if telemetry.state == "known" %}
+      <p class="bp-data-time">Снимок Food_Porn: {{ telemetry.seen }}</p>
+      {% if telemetry.menus %}
+      <dl class="bp-grid bp-stats">
+        <div><dt>Меню начато за 7 дней</dt><dd>{{ telemetry.menus.created }}</dd></div>
+        <div><dt>Из них готово</dt><dd>{{ telemetry.menus.ready }}</dd></div>
+      </dl>
+      <p>Включены черновики. «Готово» означает завершение сборки, а не факт доставки.</p>
+      {% else %}<p>Количество созданных и готовых меню пока не передаётся.</p>{% endif %}
+      <ul class="bp-incidents">
+      {% for incident in telemetry.incidents %}
+        <li data-level="{{ incident.severity if incident.count else 'clear' }}">
+          <strong>{{ incident.count }}</strong><div>{{ incident.title }}<small>{{ incident.details }}</small></div>
+        </li>
+      {% endfor %}
+      </ul>
+      <p>Показатели сбоев имеют разные периоды и могут пересекаться. Складывать их нельзя.</p>
+    {% elif telemetry.state == "unconfigured" %}
+      <p>Источник статистики не подключён. Значения неизвестны.</p>
+    {% else %}
+      <p>Food_Porn не вернул свежий снимок. Это не означает ноль заказов или сбоев.</p>
+    {% endif %}
+    <a class="bp-back" href="/admin/attention?area=delivery">Открыть очередь «Требует внимания» ↗</a>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

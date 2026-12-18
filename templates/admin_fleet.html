@@ -17,13 +17,21 @@
       <article class="fleet-map-node">
         <small>Свои · Python-адаптер</small><h4>@{{ studio.username }}</h4>
         <p>{{ "Подключение настроено в портале" if studio_ready else "Входящий канал ещё не настроен" }}.</p>
+        <p><a href="/admin/fleet/{{ studio.bot }}/passport">Паспорт @{{ studio.username }} ↗</a></p>
         <a href="/automation/canvas/managed/{{ studio.key }}">{{ studio.title }} ↗</a>
       </article>
+      {% if not direct %}
+      <article class="fleet-map-node">
+        <small>Свои · Food_Porn</small><h4>Прямое подключение не настроено</h4>
+        <a href="/admin/fleet/{{ food_graph.bot }}/passport">Паспорт Food_Porn ↗</a>
+      </article>
+      {% endif %}
       {% if direct %}
       <article class="fleet-map-node">
         <small>Свои · прямое подключение</small><h4>@{{ direct.username }}</h4>
         <p>{{ bot_statuses.get(direct.status, direct.status) }}</p>
         {% if direct.telegram_id %}<p>Telegram ID: {{ direct.telegram_id }}<br>Последний сигнал: {{ direct.heartbeat_utc }}</p>{% endif %}
+        <p><a href="/admin/fleet/{{ food_graph.bot }}/passport">Паспорт Food_Porn ↗</a></p>
         {% if direct.mini_crm_url %}<a href="{{ direct.mini_crm_url }}" rel="noreferrer">Открыть Mini CRM в Telegram ↗</a>{% endif %}
         <p><a href="/automation/canvas/managed/{{ food_graph.key }}">Управлять шагами создания меню ↗</a></p>
         <p>{{ "Бот получает опубликованные шаги" if food_graph_ready else "Черновик доступен; ждём сигнал адаптера Food_Porn" }}.</p>
@@ -37,6 +45,7 @@
       <article class="fleet-map-node">
         <small>Только наблюдение</small><h4>@{{ bot.username }}</h4>
         <p>{{ bot_statuses.get(bot.status, bot.status) }}{% if bot.swarm %} · {{ bot.swarm }}{% endif %}</p>
+        <p><a href="/admin/fleet/observed/{{ bot.key | urlencode }}/passport">Паспорт @{{ bot.username }} ↗</a></p>
         {% if bot.telegram_id %}<p>Telegram ID: {{ bot.telegram_id }}<br>Последний сигнал: {{ bot.heartbeat_utc }}</p>{% endif %}
       </article>
       {% else %}<p>Подключённых ботов для наблюдения нет.</p>{% endfor %}

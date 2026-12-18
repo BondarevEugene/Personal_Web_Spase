@@ -4,6 +4,10 @@ on:
     paths:
       - "portal/migrations/versions/20261217_portal_41_pilot.py"
       - 'portal/fleet_gateway.py'
+      - 'portal/bot_passport.py'
+      - 'templates/admin_bot_passport.html'
+      - 'omni_site/static/bot-passport.css'
+      - 'tests/test_bot_passport.py'
       - 'portal/fleet_direct.py'
       - 'portal/operator_attention.py'
       - 'omni_site/static/attention-queue.css'
@@ -39,9 +43,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install -r requirements.txt pytest ruff
-      - run: python -m ruff check portal/operator_attention.py tests/test_operator_attention_queue.py portal/fleet_gateway.py portal/fleet_direct.py portal/migrations/versions/20261217_portal_40_fleet.py tests/test_fleet_direct.py portal/support_attention.py portal/support_admin.py portal/growth_admin.py routers/admin.py tests/test_fleet_gateway.py tests/test_admin_attention.py tests/test_operator_console.py
-      - run: python -m pytest -q tests/test_operator_attention_queue.py tests/test_operator_console.py tests/test_fleet_gateway.py tests/test_fleet_direct.py tests/test_fleet_migration.py tests/test_railway_fleet_reconciliation.py tests/test_admin_attention.py tests/test_portal_support_operator.py tests/test_growth_board.py tests/test_growth_next_step.py
+      - run: python -m pip install -r requirements.txt pytest ruff playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m ruff check portal/bot_passport.py tests/test_bot_passport.py portal/operator_attention.py tests/test_operator_attention_queue.py portal/fleet_gateway.py portal/fleet_direct.py portal/migrations/versions/20261217_portal_40_fleet.py tests/test_fleet_direct.py portal/support_attention.py portal/support_admin.py portal/growth_admin.py routers/admin.py tests/test_fleet_gateway.py tests/test_admin_attention.py tests/test_operator_console.py
+      - run: python -m pytest -q tests/test_bot_passport.py tests/test_operator_attention_queue.py tests/test_operator_console.py tests/test_fleet_gateway.py tests/test_fleet_direct.py tests/test_fleet_migration.py tests/test_railway_fleet_reconciliation.py tests/test_admin_attention.py tests/test_portal_support_operator.py tests/test_growth_board.py tests/test_growth_next_step.py
+        env:
+          OMNI_REQUIRE_WEB_BROWSER: '1'
 
   postgres-migration:
     runs-on: ubuntu-latest
