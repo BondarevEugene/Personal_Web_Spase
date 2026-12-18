@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Полотно процессов · OmniFactory</title>
-<link rel="stylesheet" href="/studio-assets/process-canvas.css?v=3">
-<script src="/studio-assets/process-canvas.js?v=3" defer></script>
+<link rel="stylesheet" href="/studio-assets/process-canvas.css?v=4">
+<script src="/studio-assets/process-canvas.js?v=4" defer></script>
 </head><body><main class="pc-app">
 <div id="process-bootstrap" hidden data-csrf="{{ csrf_token }}" data-initial='{{ initial|tojson }}'></div>
 <header class="pc-top">
@@ -63,14 +63,20 @@
 </section>
 <dialog id="pc-integration-modal" class="pc-modal" aria-labelledby="pc-integration-title">
   <header><h2 id="pc-integration-title">Каталог интеграций</h2><form method="dialog"><button aria-label="Закрыть каталог">×</button></form></header>
-  <p>В пилоте работают веб-чат и отдельный реестр заявок. Ниже каталог внешних приложений: события, действия и библиотеки для адаптеров. Подключение из полотна пока недоступно.</p>
+  <p>В пилоте работают веб-чат и отдельный реестр заявок. Ниже каталог внешних приложений: события, действия и библиотеки для адаптеров. Google Sheets можно добавить как блок пилота; остальные внешние приложения пока в каталоге.</p>
   <label>Найти приложение <input id="pc-integration-search" type="search" placeholder="Например, Telegram"></label>
   <p id="pc-integration-empty" hidden>Ничего не найдено.</p>
   <div id="pc-integration-list" class="pc-provider-list">
   {% for provider in providers %}
     <details class="pc-provider" data-search="{{ provider.title }} {{ provider.group }}">
-      <summary><strong>{{ provider.title }}</strong><small>{{ provider.group }} · Не подключено</small></summary>
+      <summary><strong>{{ provider.title }}</strong><small>{{ provider.group }} ·
+        {% if provider.key == 'google_sheets' %}Исполняемый блок пилота{% else %}Не подключено{% endif %}
+      </small></summary>
       <div class="pc-provider-body">
+        {% if provider.key == 'google_sheets' %}
+          <p>Запись выполняется только после подтверждения в закрытом пилоте. {% if initial.sheets_ready %}Тестовая таблица настроена.{% else %}Тестовая таблица не настроена.{% endif %}</p>
+          <button id="pc-sheets-block" type="button">Добавить блок Google Sheets</button>
+        {% endif %}
         <p>Доступ: {{ provider.auth }}<br>Python: <code>{{ provider.python }}</code></p>
         {% for component in provider.components %}
           <div class="pc-component"><small>{{ component.direction }} · {{ component.resource }}</small>
@@ -83,9 +89,10 @@
 </dialog>
 <dialog id="pc-pilot-modal" class="pc-modal" aria-labelledby="pc-pilot-title">
   <header><h2 id="pc-pilot-title">Закрытый пилот</h2><form method="dialog"><button aria-label="Закрыть пилот">×</button></form></header>
-  <p>Запускает текущую схему в веб-чате. Используйте вымышленные данные: Telegram и рабочая CRM не затрагиваются.</p>
+  <p>Запускает текущую схему в веб-чате. Используйте вымышленные данные: Telegram и рабочая CRM не затрагиваются. Google Sheets требует отдельного подтверждения.</p>
   <div class="pc-pilot-actions">
     <button id="pc-pilot-template" type="button">Загрузить сценарий поддержки на полотно</button>
+    <button id="pc-sheets-template" type="button">Загрузить сценарий с Google Sheets</button>
     <label>Сохранённые прогоны <select id="pc-pilot-list"><option value="">Новый прогон</option></select></label>
   </div>
   <form id="pc-pilot-event" class="pc-pilot-form">
@@ -108,6 +115,12 @@
       <button id="pc-pilot-check" type="button" hidden>Обновить ожидание</button>
       <button id="pc-pilot-delete" type="button">Удалить тестовый прогон</button>
     </div>
+    <section id="pc-pilot-export" class="pc-component" hidden>
+      <strong>Google Sheets · Тестовая вкладка OmniPilot</strong>
+      <span>Выгружаются только номер тестовой заявки, режим, очередь и время. Имена, текст и файлы не передаются.</span>
+      <p id="pc-sheets-result"></p>
+      <button id="pc-pilot-to-sheets" type="button" class="pc-primary">Подтвердить тестовую выгрузку</button>
+    </section>
     <div id="pc-pilot-ticket" class="pc-component"></div>
     <div id="pc-pilot-chat"></div>
     <details><summary>Трасса прогона</summary><ol id="pc-pilot-trace"></ol></details>

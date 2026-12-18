@@ -2,7 +2,7 @@
 (() => {
   const $ = (id) => document.getElementById(`pc-${id}`);
   const boot = document.getElementById("process-bootstrap");
-  const {canvas: example, pilot_canvas: pilotExample, catalog, ports, defaults, fixtures} = JSON.parse(boot.dataset.initial);
+  const {canvas: example, pilot_canvas: pilotExample, sheets_canvas: sheetsExample, sheets_ready: sheetsReady, catalog, ports, defaults, fixtures} = JSON.parse(boot.dataset.initial);
   const copy = (value) => JSON.parse(JSON.stringify(value));
   const svg = "http://www.w3.org/2000/svg";
   const view = $("board").parentElement;
@@ -476,17 +476,20 @@
   const pilotStates = {
     waiting:"Ожидает ответа", failed:"Ошибка CRM", completed:"Завершён",
     timed_out:"Истёк срок ожидания", blocked:"Проверьте порядок блоков",
+    export_ready:"Ожидает подтверждения Google Sheets", export_failed:"Google Sheets не подтвердил запись",
   };
   let run = null, pilotBusy = false;
   async function pilotAction(action) {
     if (pilotBusy) return;
     pilotBusy = true;
-    const controls = ["pilot-list", "pilot-template", "pilot-send", "pilot-retry", "pilot-check", "pilot-delete"];
+    const controls = ["pilot-list", "pilot-template", "sheets-template", "pilot-send", "pilot-retry",
+      "pilot-check", "pilot-delete", "pilot-to-sheets"];
     controls.forEach(id => { $(id).disabled = true; });
     try { await action(); }
     catch (error) { $("pilot-note").textContent = error.message || "Ошибка пилота."; }
     finally {
       controls.forEach(id => { $(id).disabled = false; });
+      $("pilot-to-sheets").disabled = !sheetsReady;
       pilotBusy = false;
     }
   }
@@ -502,6 +505,12 @@
       ? (pilotStates[run.status] || run.status) + (run.until ? " до " + new Date(run.until).toLocaleTimeString() : "")
       : "Новый прогон использует схему, открытую на полотне.";
     if (!run) return;
+    $("pilot-export").hidden = !run.export_pending && !run.export_address;
+    $("pilot-to-sheets").hidden = !run.export_pending;
+    $("pilot-to-sheets").disabled = !sheetsReady;
+    $("sheets-result").textContent = run.export_address ? "Записано: " + run.export_address :
+      !sheetsReady ? "Администратор ещё не подключил отдельную тестовую таблицу." :
+      run.status === "export_failed" ? "Запись не подтверждена. Повтор использует ту же строку." : "";
     const ticket = $("pilot-ticket"), chat = $("pilot-chat"), history = $("pilot-trace");
     ticket.replaceChildren(el("strong", run.ticket ? `Заявка ${run.ticket.id.slice(0, 14)}` : "Заявка ещё не создана"));
     chat.replaceChildren(); history.replaceChildren();
@@ -566,9 +575,25 @@
   $("pilot-template").addEventListener("click", () => {
     if (dirty && !window.confirm("Загрузить шаблон и отбросить несохранённые правки?")) return;
     setCanvas(pilotExample, null);
+    run = null; newEntry();
     $("pilot-modal").close();
     notice("Сценарий поддержки загружен. Откройте «Закрытый пилот» для прогона.");
   });
+  $("sheets-template").addEventListener("click", () => {
+    if (dirty && !window.confirm("Загрузить шаблон и отбросить несохранённые правки?")) return;
+    setCanvas(sheetsExample, null);
+    run = null; newEntry();
+    $("pilot-modal").close();
+    notice("Шаблон Google Sheets открыт. В «Закрытом пилоте» пройдите диалог до выгрузки.");
+  });
+  $("sheets-block").addEventListener("click", () => {
+    $("integration-modal").close();
+    addBlock("sheets");
+  });
+  $("pilot-to-sheets").addEventListener("click", () => pilotAction(async () => {
+    run = await api(`pilot/${run.id}/sheets`, "POST", {turn:run.turn, confirm:true});
+    drawPilot();
+  }));
   $("pilot-list").addEventListener("change", () => pilotAction(async () => {
     const selected = $("pilot-list").value;
     run = selected ? await api(`pilot/${selected}`) : null;
