@@ -13,6 +13,7 @@ from test_creative_content_studio import db_ready, operator, registered  # noqa:
 
 from portal.db import session_factory
 from portal.models import Customer
+from portal.security import SESSION_COOKIE
 from server import app
 
 
@@ -41,6 +42,7 @@ def test_map_reveals_workspace_and_operator_links_according_to_existing_roles(db
         assert f'href="{link}"' in response.text
         assert client.get(link, follow_redirects=False).status_code == 200
     assert 'href="/admin/fleet"' not in response.text
+    assert "Шаги Food_Porn" not in response.text
     assert client.get("/admin/fleet").status_code == 403
 
     staff = operator(monkeypatch)
@@ -49,6 +51,11 @@ def test_map_reveals_workspace_and_operator_links_according_to_existing_roles(db
                  "/ops/telegram-support", "/admin/fleet", "/admin/swarms"):
         assert f'href="{link}"' in result.text
         assert staff.get(link, follow_redirects=False).status_code == 200
+    assert 'href="/sitemap"' in staff.get("/admin").text
+    managed = "/automation/canvas/managed/food-porn-menu-steps"
+    assert f'href="{managed}"' in result.text
+    assert staff.get(managed, follow_redirects=False).status_code == 200
+    assert client.get(managed, follow_redirects=False).status_code == 403
     assert 'href="/admin/finance"' not in result.text
     with session_factory()() as db:
         finance_id = db.scalar(select(Customer.id).where(Customer.username == "creativeowner"))
@@ -66,7 +73,7 @@ def test_html_map_does_not_change_xml_discovery(db_ready, monkeypatch):  # noqa:
     assert "/account/" not in response.text and "/admin" not in response.text
 
 
-def test_mobile_map_from_home_menu(db_ready):  # noqa: F811
+def test_mobile_map_from_home_menu(db_ready, monkeypatch):  # noqa: F811
     playwright = pytest.importorskip("playwright.sync_api")
     with socket.socket() as listener, playwright.sync_playwright() as browser_api:
         chromium = os.getenv("OMNI_TEST_CHROMIUM") or browser_api.chromium.executable_path
@@ -92,6 +99,27 @@ def test_mobile_map_from_home_menu(db_ready):  # noqa: F811
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 page.get_by_role("link", name="Войти в кабинет").click()
                 page.wait_for_url("**/account/login")
+
+                staff = operator(monkeypatch)
+                page.context.add_cookies([{"name": SESSION_COOKIE, "value": staff.cookies[SESSION_COOKIE],
+                                           "url": origin}])
+                page.goto(origin + "/admin")
+                page.get_by_role("link", name="Карта сайта").click()
+                page.wait_for_url("**/sitemap")
+                shortcuts = page.get_by_role("navigation", name="Быстрые переходы")
+                for title in ("Заявки и продажи", "Управление ботами", "Шаги Food_Porn", "Единая очередь"):
+                    link = shortcuts.get_by_role("link", name=title)
+                    box = link.bounding_box()
+                    assert box is not None and 0 <= box["y"] < box["y"] + box["height"] < 700
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                if screenshot := os.getenv("OMNI_MAP_SCREENSHOT"):
+                    page.screenshot(path=screenshot)
+                operators = page.locator("#operations")
+                assert not operators.get_by_role("link", name="Группы проектов").is_visible()
+                operators.locator("summary").get_by_text("Управление", exact=True).click()
+                assert operators.get_by_role("link", name="Группы проектов").is_visible()
+                shortcuts.get_by_role("link", name="Шаги Food_Porn").click()
+                page.wait_for_url("**/automation/canvas/managed/food-porn-menu-steps")
         finally:
             server.should_exit = True
             thread.join(5)
