@@ -80,3 +80,10 @@ button,summary{cursor:pointer}button:hover{background:#2c3551}:focus-visible{out
   .pc-workspace-tools{padding:.25rem .45rem}.pc-workspace-tools button{min-height:42px}
   .pc-modal{padding:.7rem}.pc-modal :is(button,input,select){min-height:44px}
 }
+
+.pc-managed{display:flex;align-items:center;gap:.7rem;justify-content:space-between;width:100%;font-size:.82rem}
+.pc-managed strong{display:inline-block;color:#d8faf4;margin-right:.35rem}
+.pc-managed #pc-live-version{color:#9ce8d4}
+.pc-release-preview{white-space:pre-wrap;overflow-wrap:anywhere;background:#1d2637;padding:.9rem;border-radius:.55rem;min-height:2.5rem}
+.pc-release-preview:empty{display:none}
+@media(max-width:640px){.pc-managed{gap:.35rem}.pc-managed button{flex-shrink:0}}

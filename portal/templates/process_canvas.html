@@ -1,17 +1,17 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Полотно процессов · OmniFactory</title>
-<link rel="stylesheet" href="/studio-assets/process-canvas.css?v=4">
-<script src="/studio-assets/process-canvas.js?v=4" defer></script>
+<link rel="stylesheet" href="/studio-assets/process-canvas.css?v=5">
+<script src="/studio-assets/process-canvas.js?v=5" defer></script>
 </head><body><main class="pc-app">
 <div id="process-bootstrap" hidden data-csrf="{{ csrf_token }}" data-initial='{{ initial|tojson }}'></div>
 <header class="pc-top">
-<a href="/architect" class="pc-brand" aria-label="Конструктор"><span aria-hidden="true">◈</span><span>Graph Studio</span></a>
+<a href="{{ '/admin/fleet' if binding else '/architect' }}" class="pc-brand" aria-label="{{ 'Карта ботов' if binding else 'Конструктор' }}"><span aria-hidden="true">◈</span><span>Graph Studio</span></a>
 <h1 class="sr-only">Полотно процессов</h1>
 <input id="pc-title" aria-label="Название процесса" maxlength="100">
-<span class="pc-badge">Песочница</span>
+<span class="pc-badge">{{ "Рабочий бот" if binding else "Песочница" }}</span>
 <button id="pc-save" type="button" aria-label="Сохранить черновик">Сохранить</button>
-<details class="pc-menu" id="pc-menu">
+<details class="pc-menu" id="pc-menu"{% if binding %} hidden{% endif %}>
 <summary>⋯<span class="sr-only">Меню черновиков</span></summary>
 <div class="pc-popover">
 <label>Черновики <select id="pc-drafts"><option value="">Выбрать…</option></select></label>
@@ -19,8 +19,14 @@
 <a href="/automation/studio">Automation Studio</a><a href="/account">Кабинет</a>
 </div></details></header>
 <nav class="pc-workspace-tools" aria-label="Режимы процесса">
-  <button id="pc-integrations" type="button">Интеграции <small>{{ providers|length }}</small></button>
-  <button id="pc-open-pilot" type="button">Закрытый пилот</button>
+  <button id="pc-integrations" type="button"{% if binding %} hidden{% endif %}>Интеграции <small>{{ providers|length }}</small></button>
+  <button id="pc-open-pilot" type="button"{% if binding %} hidden{% endif %}>Закрытый пилот</button>
+  {% if binding %}
+  <div class="pc-managed">
+    <span><strong>@{{ binding.username }}</strong> <span id="pc-live-version">Рабочая версия</span></span>
+    <button id="pc-release-settings" type="button">Выпуск и откат</button>
+  </div>
+  {% endif %}
 </nav>
 <section class="pc-frame" aria-label="Редактор процесса">
   <div class="pc-view" id="pc-view" aria-label="Схема процесса" tabindex="0">
@@ -34,7 +40,7 @@
     </div>
   </div>
   <div class="pc-canvas-tools" aria-label="Управление схемой">
-    <button id="pc-add" type="button" class="pc-add" aria-controls="pc-palette" aria-expanded="false"><span aria-hidden="true">＋</span> Блок</button>
+    <button id="pc-add"{% if binding %} hidden{% endif %} type="button" class="pc-add" aria-controls="pc-palette" aria-expanded="false"><span aria-hidden="true">＋</span> Блок</button>
     <div class="pc-zoom" aria-label="Масштаб">
       <button id="pc-zoom-out" type="button" aria-label="Уменьшить масштаб">−</button>
       <button id="pc-fit" type="button" aria-label="Показать всю схему">100%</button>
@@ -51,7 +57,7 @@
     <div id="pc-inspector"></div>
   </aside>
   <div class="pc-console">
-    <label><span class="sr-only">Сценарий проверки</span><select id="pc-fixture"></select></label>
+    <label{% if binding %} hidden{% endif %}><span class="sr-only">Сценарий проверки</span><select id="pc-fixture"></select></label>
     <button id="pc-run" type="button" class="pc-primary"><span aria-hidden="true">▶</span> Прогнать</button>
     <button id="pc-toggle-history" type="button" aria-controls="pc-history-panel" aria-expanded="false">Шаги <span id="pc-steps"></span></button>
   </div>
@@ -59,8 +65,21 @@
     <header><h2>Трасса прогона</h2><button type="button" id="pc-close-history" aria-label="Закрыть трассу">×</button></header>
     <ol id="pc-history"></ol>
   </section>
-  <p class="pc-status" role="status" id="pc-status">Тестовый режим · данные не отправляются</p>
+  <p class="pc-status" role="status" id="pc-status">{{ "Черновик · клиентам ничего не отправляется" if binding else "Тестовый режим · данные не отправляются" }}</p>
 </section>
+{% if binding %}
+<dialog id="pc-release-modal" class="pc-modal" aria-labelledby="pc-release-heading">
+  <header><h2 id="pc-release-heading">Выпуск и откат</h2><form method="dialog"><button aria-label="Закрыть">×</button></form></header>
+  <p>Изменится только подтверждение после сохранения заявки. Сбор данных и права доступа остаются в коде бота.</p>
+  <p id="pc-release-state" role="status"></p>
+  <h3>Предпросмотр ответа</h3>
+  <pre id="pc-release-preview" class="pc-release-preview"></pre>
+  <button id="pc-release-publish" class="pc-primary" type="button">Опубликовать подтверждение</button>
+  <hr>
+  <label>Восстановить рабочую версию <select id="pc-release-history"></select></label>
+  <button id="pc-release-rollback" type="button">Восстановить</button>
+</dialog>
+{% endif %}
 <dialog id="pc-integration-modal" class="pc-modal" aria-labelledby="pc-integration-title">
   <header><h2 id="pc-integration-title">Каталог интеграций</h2><form method="dialog"><button aria-label="Закрыть каталог">×</button></form></header>
   <p>В пилоте работают веб-чат и отдельный реестр заявок. Ниже каталог внешних приложений: события, действия и библиотеки для адаптеров. Google Sheets можно добавить как блок пилота; остальные внешние приложения пока в каталоге.</p>

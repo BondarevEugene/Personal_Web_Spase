@@ -25,6 +25,7 @@ from portal.fleet_gateway import configuration as fleet_configuration
 from portal.fleet_gateway import fleet_observations
 from portal.growth_admin import ACTIVE_STATUSES, _queue_today
 from portal.growth_records import PRIORITIES, priority_order
+from portal.managed_bot_graphs import SUPPORT_CONFIRMATION
 from portal.models import (
     BuilderProject,
     CloudDeployment,
@@ -38,6 +39,7 @@ from portal.models import (
 from portal.security import issue_csrf, new_csrf_token, verify_csrf
 from portal.support_admin import operator_ids, require_operator
 from portal.support_attention import support_reply_queue
+from portal.telegram_service import settings as studio_support_settings
 
 router = APIRouter(prefix="/admin", tags=["Administration"])
 PREVIEW_LIMIT = 5
@@ -190,15 +192,15 @@ def bot_fleet(request: Request, page: int = 1, q: str = ""):
             "Привязки Railway": db.scalar(select(func.count()).select_from(CloudRailwayBinding)),
         }
     bots, fleet_message = fleet_observations()
-    if direct:
-        bots = [direct, *[bot for bot in bots if bot.key != direct.key
-                          and bot.username.casefold() != direct.username.casefold()]]
-        if fleet_message == "OmniBotCRM gateway is not connected.":
-            fleet_message = ""
+    studio = SUPPORT_CONFIRMATION
+    observed = [bot for bot in bots if not (direct and (bot.key == direct.key
+                or bot.username.casefold() == direct.username.casefold()))]
+    if direct and fleet_message == "OmniBotCRM gateway is not connected.":
+        fleet_message = ""
     response = render(
         request, "admin_fleet.html", projects=projects[:50], services=services, metrics=metrics,
-        page_number=page, q=q, has_next=len(projects) > 50, bots=bots, fleet_message=fleet_message,
-        bot_statuses=BOT_SIGNALS, direct_bot_key=direct.key if direct else "",
+        page_number=page, q=q, has_next=len(projects) > 50, observed=observed, fleet_message=fleet_message,
+        bot_statuses=BOT_SIGNALS, direct=direct, studio=studio, studio_ready=all(studio_support_settings()),
         finance_enabled=finance_enabled,
     )
     response.headers["Cache-Control"] = "no-store"

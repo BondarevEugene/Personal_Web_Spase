@@ -18,6 +18,7 @@ from starlette.concurrency import run_in_threadpool
 
 from portal.db import lead_intake_configured, session_factory
 from portal.growth_admin import STATUS_NAMES as LEAD_STATUSES
+from portal.managed_bot_graphs import SUPPORT_CONFIRMATION, runtime_reply
 from portal.models import (
     Customer,
     GrowthLead,
@@ -129,6 +130,12 @@ def reset(state):
     state.kind = state.phone = state.email = None
 
 
+def confirmation_promise():
+    return ("Свяжемся с вами в течение часа."
+            if os.getenv("OMNI_STUDIO_SUPPORT_HOUR_PROMISE") == "1"
+            else "Команда ответит вам здесь, в Telegram.")
+
+
 def create_case(db, state, user, description):
     kind = state.kind
     number = uuid()
@@ -150,10 +157,8 @@ def create_case(db, state, user, description):
     db.add(case)
     state.last_request_at = utcnow()
     reset(state)
-    promise = ("Свяжемся с вами в течение часа."
-               if os.getenv("OMNI_STUDIO_SUPPORT_HOUR_PROMISE") == "1"
-               else "Команда ответит вам здесь, в Telegram.")
-    return menu(state.chat_id, bool(user), f"Заявка №{number[:8].upper()} принята. {promise}")
+    text = runtime_reply(db, SUPPORT_CONFIRMATION, number[:8].upper(), confirmation_promise())
+    return menu(state.chat_id, bool(user), text)
 
 
 def inbound_reply(db, chat, bot_id, text, reply_id, user):

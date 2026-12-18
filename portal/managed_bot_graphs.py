@@ -1,0 +1,174 @@
+"""Versioned graph bindings for our bots; monitoring never grants a write capability."""
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass
+
+from sqlalchemy import ForeignKey, Integer, String, Text, select, update
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import Mapped, mapped_column
+
+from automation.process_canvas import Block, Canvas
+from portal.db import Base
+
+logger = logging.getLogger(__name__)
+DEFAULT_REPLY = "Заявка №{{ticket}} принята. {{promise}}"
+
+
+@dataclass(frozen=True)
+class ScenarioBinding:
+    key: str
+    bot: str
+    username: str
+    title: str
+    adapter: str
+
+
+SUPPORT_CONFIRMATION = ScenarioBinding(
+    "web-factory-confirmation", "web_factory", "Web_FactoryBot",
+    "Подтверждение приёма заявки", "support.receipt.v1",
+)
+# The write-side registry is deployed with a trusted adapter. It is never inferred from
+# a username, a Bot Fleet heartbeat, a project name or an external registry response.
+BINDINGS = {SUPPORT_CONFIRMATION.key: SUPPORT_CONFIRMATION}
+
+
+class ManagedBotGraph(Base):
+    __tablename__ = "portal_managed_bot_graphs"
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    draft_json: Mapped[str] = mapped_column(Text, nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    active: Mapped[int] = mapped_column(Integer, nullable=False)
+    latest: Mapped[int] = mapped_column(Integer, nullable=False)
+    actor: Mapped[str] = mapped_column(String(36), nullable=False)
+
+
+class ManagedBotGraphRelease(Base):
+    __tablename__ = "portal_managed_bot_graph_releases"
+    key: Mapped[str] = mapped_column(ForeignKey("portal_managed_bot_graphs.key"), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    canvas_json: Mapped[str] = mapped_column(Text, nullable=False)
+    actor: Mapped[str] = mapped_column(String(36), nullable=False)
+
+
+def source_canvas(binding: ScenarioBinding) -> Canvas:
+    return Canvas(name=binding.title, blocks=[
+        Block(id="event", kind="trigger", value="telegram", x=24, y=110, links={"next": "reply"}),
+        Block(id="reply", kind="reply", value=DEFAULT_REPLY, x=255, y=110, links={"next": "done"}),
+        Block(id="done", kind="end", value="Вернуться в меню поддержки", x=505, y=110, links={}),
+    ])
+
+
+def compile_reply(binding: ScenarioBinding, canvas: Canvas) -> str:
+    if binding.adapter != "support.receipt.v1":
+        raise ValueError("Адаптер не поддерживает этот сценарий.")
+    expected = {n.id: n for n in source_canvas(binding).blocks}
+    actual = {n.id: n for n in canvas.blocks}
+    if set(actual) != set(expected) or any(
+        n.kind != expected[k].kind or n.links != expected[k].links
+        or (k != "reply" and n.value != expected[k].value)
+        for k, n in actual.items()
+    ):
+        raise ValueError("Этот адаптер разрешает менять текст, но не порядок обязательных шагов.")
+    text = actual["reply"].value.strip()
+    if (any(text.count(tag) != 1 for tag in ("{{ticket}}", "{{promise}}"))
+            or re.search(r"[{}\x00-\x08\x0b-\x1f\x7f]", text.replace("{{ticket}}", "").replace("{{promise}}", ""))):
+        raise ValueError("Оставьте {{ticket}} и {{promise}} по одному разу; используйте обычный текст.")
+    return text
+
+
+def render_reply(template: str, number: str, promise: str) -> str:
+    return template.replace("{{ticket}}", number).replace("{{promise}}", promise)
+
+
+def preview(binding: ScenarioBinding, canvas: Canvas, promise: str) -> dict:
+    text = render_reply(compile_reply(binding, canvas), "DEMO-001", promise)
+    return {"status": "completed", "external_calls": False, "reply": text, "trace": [
+        {"node": "event", "port": "next", "target": "reply", "output": {"Заявка": "DEMO-001"}},
+        {"node": "reply", "port": "next", "target": "done", "output": {"Текст": text, "Доставка": "Не отправлено"}},
+        {"node": "done", "output": {"Итог": "Возврат в меню поддержки"}},
+    ]}
+
+
+def get_state(db, binding: ScenarioBinding) -> dict:
+    row = db.get(ManagedBotGraph, binding.key)
+    history = list(db.scalars(select(ManagedBotGraphRelease.version).where(
+        ManagedBotGraphRelease.key == binding.key,
+    ).order_by(ManagedBotGraphRelease.version.desc()).limit(30))) if row else []
+    if row and row.active and row.active not in history:
+        history.append(row.active)
+    return {
+        "canvas": (Canvas.model_validate_json(row.draft_json) if row else source_canvas(binding)).model_dump(),
+        "revision": row.revision if row else 0, "active": row.active if row else 0, "history": history,
+    }
+
+
+class ConcurrentEdit(ValueError):
+    pass
+
+
+def save(db, binding: ScenarioBinding, *, actor: str, canvas: Canvas, revision: int) -> dict:
+    compile_reply(binding, canvas)
+    if revision == 0:
+        db.add(ManagedBotGraph(
+            key=binding.key, draft_json=canvas.model_dump_json(),
+            revision=1, active=0, latest=0, actor=actor,
+        ))
+    else:
+        result = db.execute(update(ManagedBotGraph).where(
+            ManagedBotGraph.key == binding.key, ManagedBotGraph.revision == revision,
+        ).values(draft_json=canvas.model_dump_json(), revision=revision + 1, actor=actor))
+        if result.rowcount != 1:
+            raise ConcurrentEdit("Черновик изменился. Обновите страницу.")
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise ConcurrentEdit("Черновик уже создан. Обновите страницу.") from exc
+    return get_state(db, binding)
+
+
+def switch(db, binding: ScenarioBinding, *, actor: str, revision: int, to_version: int | None) -> dict:
+    row = db.get(ManagedBotGraph, binding.key)
+    if row is None or row.revision != revision:
+        raise ConcurrentEdit("Черновик или рабочая версия изменились. Обновите страницу.")
+    if to_version is None:
+        canvas = Canvas.model_validate_json(row.draft_json)
+        compile_reply(binding, canvas)
+        number = row.latest + 1
+        changes = {"active": number, "latest": number}
+    else:
+        if to_version:
+            release = db.get(ManagedBotGraphRelease, (binding.key, to_version))
+            if release is None:
+                raise ValueError("Нет такой версии этого сценария.")
+            compile_reply(binding, Canvas.model_validate_json(release.canvas_json))
+        changes = {"active": to_version}
+    result = db.execute(update(ManagedBotGraph).where(
+        ManagedBotGraph.key == binding.key, ManagedBotGraph.revision == revision,
+    ).values(**changes, actor=actor, revision=revision + 1))
+    if result.rowcount != 1:
+        raise ConcurrentEdit("Рабочая версия изменилась. Обновите страницу.")
+    if to_version is None:
+        db.add(ManagedBotGraphRelease(
+            key=binding.key, version=number, canvas_json=canvas.model_dump_json(), actor=actor,
+        ))
+    db.commit()
+    return get_state(db, binding)
+
+
+def runtime_reply(db, binding: ScenarioBinding, number: str, promise: str) -> str:
+    # This adapter is pure. The existing authenticated Telegram handler retains
+    # routing, rate limits, permissions, idempotency and the single reply path.
+    try:
+        with db.begin_nested():
+            raw = db.scalar(select(ManagedBotGraphRelease.canvas_json).join(
+                ManagedBotGraph, (ManagedBotGraph.key == ManagedBotGraphRelease.key)
+                & (ManagedBotGraph.active == ManagedBotGraphRelease.version),
+            ).where(ManagedBotGraph.key == binding.key))
+        if raw:
+            return render_reply(compile_reply(binding, Canvas.model_validate_json(raw)), number, promise)
+    except (ValueError, SQLAlchemyError) as exc:
+        logger.warning("Managed confirmation unavailable (%s); using built-in text", type(exc).__name__)
+    return render_reply(DEFAULT_REPLY, number, promise)
