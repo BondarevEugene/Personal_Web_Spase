@@ -188,7 +188,7 @@ def bot_fleet(request: Request, page: int = 1, q: str = ""):
             ).order_by(CloudRailwayBinding.created_at.desc()).limit(200)
         ).all()
         direct = direct_fleet_observation(db)
-        food_graph_ready = bool(direct and menu_graph_ready(db, extended=True))
+        food_graph_ready = bool(direct and menu_graph_ready(db, routes=True))
         metrics = {
             "Проекты конструктора": db.scalar(select(func.count()).select_from(BuilderProject)),
             "Привязки Railway": db.scalar(select(func.count()).select_from(CloudRailwayBinding)),

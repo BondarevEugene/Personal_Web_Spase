@@ -91,3 +91,17 @@ button,summary{cursor:pointer}button:hover{background:#2c3551}:focus-visible{out
 .pc-menu-order{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;font-size:.8rem}
 .pc-menu-order select{min-height:2.6rem;max-width:100%;padding:.3rem .45rem}
 @media(max-width:640px){.pc-workspace-tools:has(.pc-menu-order){flex-wrap:wrap}.pc-menu-order{width:100%;display:grid;grid-template-columns:minmax(90px,auto) minmax(0,1fr)}}
+
+.pc-route-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.45rem;flex:1;min-width:0}
+.pc-route-controls .pc-menu-order{display:grid;grid-template-columns:minmax(0,1fr);gap:.15rem;align-content:start}
+.pc-route-controls select{width:100%;min-width:0}
+.pc-node[data-meal="breakfast"] .pc-type{color:#8ff2d9}
+.pc-node[data-meal="dinner"] .pc-type{color:#d2b9ff}
+.pc-node.branch-selected .pc-card{border-color:#7089b5}
+@media(max-width:720px){
+  .pc-route-controls{flex-basis:100%;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pc-route-controls .pc-menu-order{width:auto}
+  .pc-route-controls select{font-size:.8rem}
+}
+
+.pc-release-live{margin:.6rem 0}.pc-release-live summary{min-height:44px;align-content:center;color:#b8caff;cursor:pointer}

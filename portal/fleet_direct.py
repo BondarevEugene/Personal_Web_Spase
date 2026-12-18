@@ -20,7 +20,7 @@ from starlette.requests import ClientDisconnect
 
 from portal.db import Base, lead_intake_configured, session_factory
 from portal.fleet_gateway import STALE_AFTER, Observation
-from portal.managed_bot_graphs import active_food_release
+from portal.managed_bot_graphs import active_food_release, active_food_routes
 
 BOT_KEY = "food_porn"
 USERNAME = "MenuDishesForLove_bot"
@@ -29,6 +29,7 @@ MAX_BODY = 1024
 MAX_AGE = 90
 GRAPH_PATH = "/internal/owned-bots/food-porn/menu-steps/v1"
 GRAPH_PATH_EXTENDED = "/internal/owned-bots/food-porn/menu-steps/v2"
+GRAPH_PATH_ROUTES = "/internal/owned-bots/food-porn/menu-steps/v3"
 router = APIRouter()
 
 signals = Table(
@@ -38,6 +39,7 @@ signals = Table(
     Column("observed_epoch", BigInteger, nullable=False),
     Column("menu_graph_epoch", BigInteger, nullable=True),
     Column("menu_graph_v2_epoch", BigInteger, nullable=True),
+    Column("menu_graph_v3_epoch", BigInteger, nullable=True),
 )
 
 
@@ -146,20 +148,22 @@ def observation(db, *, now: datetime | None = None) -> Observation | None:
     )
 
 
-def menu_graph_ready(db, *, extended: bool = False) -> bool:
+def menu_graph_ready(db, *, extended: bool = False, routes: bool = False) -> bool:
     if not configured_secret() or not lead_intake_configured():
         return False
-    field = signals.c.menu_graph_v2_epoch if extended else signals.c.menu_graph_epoch
+    field = (signals.c.menu_graph_v3_epoch if routes else
+             signals.c.menu_graph_v2_epoch if extended else signals.c.menu_graph_epoch)
     last = db.scalar(select(field).where(signals.c.bot_key == BOT_KEY))
     return last is not None and 0 <= int(time.time()) - last <= int(STALE_AFTER.total_seconds())
 
 
 @router.get(GRAPH_PATH, include_in_schema=False)
 @router.get(GRAPH_PATH_EXTENDED, include_in_schema=False)
+@router.get(GRAPH_PATH_ROUTES, include_in_schema=False)
 def pull_food_menu_steps(request: Request):
     path = request.url.path
-    extended = path == GRAPH_PATH_EXTENDED
-    domain = b"MENU-V2\n" if extended else b"MENU-V1\n"
+    protocol = (GRAPH_PATH, GRAPH_PATH_EXTENDED, GRAPH_PATH_ROUTES).index(path) + 1
+    domain = f"MENU-V{protocol}\n".encode()
     secret = configured_secret()
     if not secret or not lead_intake_configured():
         raise HTTPException(404)
@@ -176,20 +180,27 @@ def pull_food_menu_steps(request: Request):
         raise HTTPException(403)
     try:
         with session_factory()() as db:
+            clocks = {"menu_graph_epoch": now}
+            if protocol >= 2:
+                clocks["menu_graph_v2_epoch"] = now
+            if protocol == 3:
+                clocks["menu_graph_v3_epoch"] = now
             result = db.execute(update(signals).where(
                 signals.c.bot_key == BOT_KEY, signals.c.telegram_bot_id == int(ident),
                 signals.c.observed_epoch >= now - int(STALE_AFTER.total_seconds()),
-            ).values(**(
-                {"menu_graph_epoch": now, "menu_graph_v2_epoch": now}
-                if extended else {"menu_graph_epoch": now}
-            )))
+            ).values(**clocks))
             if result.rowcount != 1:
                 raise HTTPException(409, "Direct trusted heartbeat required")
-            version, steps = active_food_release(db)
+            if protocol == 3:
+                version, routes = active_food_routes(db)
+                payload = {"version": version, "routes": routes}
+            else:
+                version, steps = active_food_release(db)
+                payload = {"version": version, "steps": steps if protocol == 2 else steps[:3]}
             db.commit()
     except (ValueError, SQLAlchemyError):
         raise HTTPException(503, "Graph unavailable") from None
-    raw = json.dumps({"version": version, "steps": steps if extended else steps[:3]}, separators=(",", ":")).encode()
+    raw = json.dumps(payload, separators=(",", ":")).encode()
     return Response(raw, media_type="application/json", headers={
         "Cache-Control": "no-store",
         "X-Graph-Signature": hmac.digest(secret.encode(), domain + nonce.encode() + b"\n" + raw,

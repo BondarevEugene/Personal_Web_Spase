@@ -40,6 +40,16 @@ BINDINGS = {entry.key: entry for entry in (SUPPORT_CONFIRMATION, FOOD_MENU)}
 FOOD_ORDERS = (("mood", "appearance", "dishes"), ("appearance", "mood", "dishes"))
 PHOTO_CHAINS = (("cover", "spread", "review"), ("spread", "cover", "review"))
 FOOD_INTAKE_ORDERS = tuple(prefix + photos for prefix in FOOD_ORDERS for photos in PHOTO_CHAINS)
+FOOD_BRANCH_ORDERS = FOOD_INTAKE_ORDERS + tuple(
+    steps[:2] + ("cuisine",) + steps[3:] for steps in FOOD_INTAKE_ORDERS
+)
+MEAL_ROUTES = {"breakfast": ("b", "true_target", "Завтрак"), "dinner": ("d", "false_target", "Ужин")}
+STEP_LABELS = {
+    "event": "Клиент выбрал тип меню", "mood": "Выбрать тематику",
+    "appearance": "Выбрать оформление", "dishes": "Открыть выбор блюд",
+    "cuisine": "Предложить кухню мира", "cover": "Принять фото обложки",
+    "spread": "Принять фото разворота", "review": "Открыть проверку заказа", "done": "Продолжить заказ",
+}
 
 
 class ManagedBotGraph(Base):
@@ -116,8 +126,74 @@ def compile_food_steps(canvas: Canvas) -> tuple[str, ...]:
     raise ValueError("Соедините тематику и оформление, затем блюда, два фото и проверку заказа. Шаги нельзя пропускать.")
 
 
+def is_meal_graph(canvas: Canvas) -> bool:
+    return any(block.kind == "menu_route" for block in canvas.blocks)
+
+
+def compile_food_routes(canvas: Canvas) -> dict[str, tuple[str, ...]]:
+    if not is_meal_graph(canvas):
+        steps = compile_food_steps(canvas)
+        return {meal: steps for meal in MEAL_ROUTES}
+
+    nodes = {block.id: block for block in canvas.blocks}
+    expected = {"event", "meal", "done"} | {
+        f"{prefix}_{step}"
+        for prefix, _, _ in MEAL_ROUTES.values()
+        for step in ("mood", "appearance", "dishes", "cover", "spread", "review")
+    }
+    error = ValueError("У завтрака и ужина должны быть свои полные маршруты. Нельзя пропускать или связывать шаги разных веток.")
+    if set(nodes) != expected:
+        raise error
+    for key, kind, value in (
+        ("event", "trigger", "telegram"), ("meal", "menu_route", "meal"),
+        ("done", "end", "Дальше: заказ в Food_Porn"),
+    ):
+        if (nodes[key].kind, nodes[key].value) != (kind, value):
+            raise error
+    if (nodes["event"].links != {"next": "meal"} or nodes["done"].links
+            or set(nodes["meal"].links) != {"true_target", "false_target"}):
+        raise error
+    routes = {}
+    for meal, (prefix, port, _) in MEAL_ROUTES.items():
+        for steps in FOOD_BRANCH_ORDERS:
+            lane = tuple(f"{prefix}_{'dishes' if step == 'cuisine' else step}" for step in steps)
+            if (nodes["meal"].links[port] == lane[0]
+                    and all(nodes[key].kind == "operation" and nodes[key].value == value
+                            for key, value in zip(lane, steps, strict=True))
+                    and all(nodes[a].links == {"next": b} for a, b in pairwise((*lane, "done")))):
+                routes[meal] = steps
+                break
+        else:
+            raise error
+    return routes
+
+
+def food_branch_canvas(canvas: Canvas) -> Canvas:
+    routes = compile_food_routes(canvas)
+    if is_meal_graph(canvas):
+        return canvas
+    branches = [
+        Block(id="event", kind="trigger", value="telegram", x=24, y=148, links={"next": "meal"}),
+        Block(id="meal", kind="menu_route", value="meal", x=245, y=148, links={}),
+    ]
+    for index, (meal, (prefix, port, _)) in enumerate(MEAL_ROUTES.items()):
+        steps = routes[meal] if len(routes[meal]) == 6 else routes[meal] + PHOTO_CHAINS[0]
+        ids = [f"{prefix}_{step}" for step in steps]
+        branches[1].links[port] = ids[0]
+        for i, (key, step) in enumerate(zip(ids, steps, strict=True)):
+            branches.append(Block(
+                id=key, kind="operation", value=step, x=466 + i * 220, y=50 + index * 196,
+                links={"next": ids[i + 1] if i + 1 < len(ids) else "done"},
+            ))
+    branches.append(Block(id="done", kind="end", value="Дальше: заказ в Food_Porn", x=1786, y=148))
+    return Canvas(name=canvas.name, blocks=branches)
+
+
 def food_editor_canvas(canvas: Canvas) -> Canvas:
-    """Show the expanded graph without changing old releases or stored revisions."""
+    """Show legacy drafts without changing releases or stored revisions."""
+    if is_meal_graph(canvas):
+        compile_food_routes(canvas)
+        return canvas
     steps = compile_food_steps(canvas)
     if steps in FOOD_INTAKE_ORDERS:
         return canvas
@@ -133,23 +209,35 @@ def food_editor_canvas(canvas: Canvas) -> Canvas:
 
 def validate_binding(binding: ScenarioBinding, canvas: Canvas) -> None:
     if binding.adapter == FOOD_MENU.adapter:
-        compile_food_steps(canvas)
+        compile_food_routes(canvas)
     else:
         compile_reply(binding, canvas)
 
 
 def preview(binding: ScenarioBinding, canvas: Canvas, promise: str) -> dict:
     if binding.adapter == FOOD_MENU.adapter:
-        path = ("event", *compile_food_steps(canvas), "done")
-        labels = {"event": "Клиент выбрал тип меню", "mood": "Выбрать тематику",
-                  "appearance": "Выбрать оформление", "dishes": "Открыть выбор блюд",
-                  "cover": "Принять фото обложки", "spread": "Принять фото разворота",
-                  "review": "Открыть проверку заказа", "done": "Продолжить заказ"}
-        steps = [{"node": src, "port": "next", "target": dst, "output": {"Шаг": labels[src]}}
+        routes = compile_food_routes(canvas)
+        if is_meal_graph(canvas):
+            traces, summaries = {}, []
+            for meal, (prefix, port, label) in MEAL_ROUTES.items():
+                ordered = routes[meal]
+                ids = [f"{prefix}_{'dishes' if step == 'cuisine' else step}" for step in ordered]
+                traces[meal] = [
+                    {"node": "event", "port": "next", "target": "meal", "output": {"Шаг": STEP_LABELS["event"]}},
+                    {"node": "meal", "port": port, "target": ids[0], "output": {"Ветка": label}},
+                    *({"node": src, "port": "next", "target": dst, "output": {"Шаг": STEP_LABELS[step]}}
+                      for (src, dst), step in zip(pairwise((*ids, "done")), ordered, strict=True)),
+                    {"node": "done", "output": {"Шаг": STEP_LABELS["done"]}},
+                ]
+                summaries.append(f"{label}: " + " → ".join(STEP_LABELS[step] for step in ordered))
+            return {"status": "completed", "external_calls": False, "reply": "\n\n".join(summaries),
+                    "trace": traces["breakfast"], "branches": traces}
+        path = ("event", *routes["breakfast"], "done")
+        steps = [{"node": src, "port": "next", "target": dst, "output": {"Шаг": STEP_LABELS[src]}}
                  for src, dst in pairwise(path)]
-        steps.append({"node": "done", "output": {"Шаг": labels["done"]}})
+        steps.append({"node": "done", "output": {"Шаг": STEP_LABELS["done"]}})
         return {"status": "completed", "external_calls": False,
-                "reply": " → ".join(labels[key] for key in path), "trace": steps}
+                "reply": " → ".join(STEP_LABELS[key] for key in path), "trace": steps}
     text = render_reply(compile_reply(binding, canvas), "DEMO-001", promise)
     return {"status": "completed", "external_calls": False, "reply": text, "trace": [
         {"node": "event", "port": "next", "target": "reply", "output": {"Заявка": "DEMO-001"}},
@@ -168,10 +256,17 @@ def get_state(db, binding: ScenarioBinding) -> dict:
     canvas = Canvas.model_validate_json(row.draft_json) if row else source_canvas(binding)
     if binding == FOOD_MENU:
         canvas = food_editor_canvas(canvas)
-    return {
+    state = {
         "canvas": canvas.model_dump(),
         "revision": row.revision if row else 0, "active": row.active if row else 0, "history": history,
     }
+    if binding == FOOD_MENU:
+        version, routes = active_food_routes(db)
+        state["live_routes"] = {
+            label: " → ".join(STEP_LABELS[step] for step in routes[meal]) if version else "Встроенный сценарий Food_Porn"
+            for meal, (_, _, label) in MEAL_ROUTES.items()
+        }
+    return state
 
 
 class ConcurrentEdit(ValueError):
@@ -246,11 +341,20 @@ def runtime_reply(db, binding: ScenarioBinding, number: str, promise: str) -> st
     return render_reply(DEFAULT_REPLY, number, promise)
 
 
-def active_food_release(db) -> tuple[int, tuple[str, ...]]:
+def active_food_routes(db) -> tuple[int, dict[str, tuple[str, ...]]]:
     state = db.get(ManagedBotGraph, FOOD_MENU.key)
     if state and state.active:
         release = db.get(ManagedBotGraphRelease, (FOOD_MENU.key, state.active))
         if release is None:
             raise ValueError("Active version is missing")
-        return state.active, compile_food_steps(Canvas.model_validate_json(release.canvas_json))
+        return state.active, compile_food_routes(Canvas.model_validate_json(release.canvas_json))
+    return 0, {meal: FOOD_ORDERS[0] for meal in MEAL_ROUTES}
+
+
+def active_food_release(db) -> tuple[int, tuple[str, ...]]:
+    """Old readers must never mistake one branch for the complete release."""
+    version, routes = active_food_routes(db)
+    steps = routes["breakfast"]
+    if steps == routes["dinner"] and steps in FOOD_ORDERS + FOOD_INTAKE_ORDERS:
+        return version, steps
     return 0, FOOD_ORDERS[0]
