@@ -68,8 +68,9 @@ def test_fleet_operator_page_keeps_existing_access_boundary(monkeypatch):
     assert user.get("/admin/fleet").status_code == 403
     result = operator(monkeypatch).get("/admin/fleet")
     assert result.status_code == 200 and result.headers["cache-control"] == "no-store"
-    for needle in ("123456789", "Kitchen", "Signal received", "start=fleet_crm"):
+    for needle in ("123456789", "Kitchen", "Signal received", "Только наблюдение"):
         assert needle in result.text
+    assert "start=fleet_crm" not in result.text
 
 
 def test_config_is_opt_in_and_contains_no_user_supplied_origins(monkeypatch):

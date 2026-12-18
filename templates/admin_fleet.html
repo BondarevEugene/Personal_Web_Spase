@@ -3,17 +3,45 @@
 <header class="operator-head"><h1>Боты</h1><a href="/admin/swarms">Группы ботов ↗</a></header>
 <section class="ops-module" aria-label="Обзор ботов">
 <div class="grid">{% for label,value in metrics.items() %}<article class="tile"><small>{{ label }}</small><strong>{{ value }}</strong></article>{% endfor %}</div>
-</section><section class="ops-module"><h2>Подключённые Telegram-боты</h2>
-<p>Сигнал подтверждает, что бот связался с Telegram API. Это не проверка обработки заказа.</p>
-{% if fleet_message %}<p>{{ fleet_message }}</p>{% endif %}
-<div class="grid">
-{% for bot in bots %}<article class="tile">
-  <h3>@{{ bot.username }}</h3>
-  <p>{{ bot_statuses.get(bot.status, bot.status) }}{% if bot.key == direct_bot_key %} · Прямое подключение{% endif %}</p>
-  {% if bot.telegram_id %}<p>Telegram ID: {{ bot.telegram_id }}<br>Последний сигнал: {{ bot.heartbeat_utc }}{% if bot.key != direct_bot_key %}<br>Группа: {{ bot.swarm or "Без группы" }}{% endif %}</p>{% endif %}
-  {% if bot.mini_crm_url %}<a href="{{ bot.mini_crm_url }}" rel="noreferrer">Открыть Mini CRM в Telegram</a>{% endif %}
-</article>{% endfor %}
-</div>
+</section>
+<link rel="stylesheet" href="/studio-assets/fleet-map.css?v=1">
+<section class="ops-module fleet-map" aria-labelledby="fleet-map-title">
+  <header class="fleet-map-hub">
+    <div><small>OMNIFACTORY / BOT FLEET</small><h2 id="fleet-map-title">Карта подключённых ботов</h2>
+      <p>Свои боты можно обслуживать. Клиентские подключения показывают только состояние.</p></div>
+    <a href="/automation/canvas">Открыть Graph Studio ↗</a>
+  </header>
+  <div class="fleet-map-branches">
+    <section class="fleet-map-branch fleet-owned" aria-label="Свои боты">
+      <h3>Свои боты · управление</h3>
+      <article class="fleet-map-node">
+        <small>Свои · Python-адаптер</small><h4>@{{ studio.username }}</h4>
+        <p>{{ "Подключение настроено в портале" if studio_ready else "Входящий канал ещё не настроен" }}.</p>
+        <a href="/automation/canvas/managed/{{ studio.key }}">{{ studio.title }} ↗</a>
+      </article>
+      {% if direct %}
+      <article class="fleet-map-node">
+        <small>Свои · прямое подключение</small><h4>@{{ direct.username }}</h4>
+        <p>{{ bot_statuses.get(direct.status, direct.status) }}</p>
+        {% if direct.telegram_id %}<p>Telegram ID: {{ direct.telegram_id }}<br>Последний сигнал: {{ direct.heartbeat_utc }}</p>{% endif %}
+        {% if direct.mini_crm_url %}<a href="{{ direct.mini_crm_url }}" rel="noreferrer">Открыть Mini CRM в Telegram ↗</a>{% endif %}
+        <p>Сценарии пока работают в коде Food_Porn.</p>
+      </article>
+      {% endif %}
+    </section>
+    <section class="fleet-map-branch fleet-observed" aria-label="Боты в наблюдении">
+      <h3>В наблюдении · без изменений</h3>
+      {% if fleet_message %}<p>{{ fleet_message }}</p>{% endif %}
+      {% for bot in observed %}
+      <article class="fleet-map-node">
+        <small>Только наблюдение</small><h4>@{{ bot.username }}</h4>
+        <p>{{ bot_statuses.get(bot.status, bot.status) }}{% if bot.swarm %} · {{ bot.swarm }}{% endif %}</p>
+        {% if bot.telegram_id %}<p>Telegram ID: {{ bot.telegram_id }}<br>Последний сигнал: {{ bot.heartbeat_utc }}</p>{% endif %}
+      </article>
+      {% else %}<p>Подключённых ботов для наблюдения нет.</p>{% endfor %}
+    </section>
+  </div>
+  <p>Последний сигнал показывает доступ бота к Telegram API, а не факт обработки заказа.</p>
 </section><section class="ops-module"><h2>Проекты конструктора</h2><p>Это сохранённые проекты, не список запущенных ботов.</p>
 <form method="get" action="/admin/fleet"><label>Project name <input name="q" value="{{ q }}" maxlength="100"></label> <button>Search</button></form>
 <div class="grid">{% for p in projects %}<article class="tile"><b>{{ p.name }}</b><p><small>Account: {{ p.customer_id }}</small></p><small>Project: {{ p.id }}</small><p>Group: {{ p.swarm_name or "Unassigned" }}</p></article>{% else %}<p>No projects registered.</p>{% endfor %}</div>

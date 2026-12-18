@@ -2,11 +2,12 @@
 (() => {
   const $ = (id) => document.getElementById(`pc-${id}`);
   const boot = document.getElementById("process-bootstrap");
-  const {canvas: example, pilot_canvas: pilotExample, sheets_canvas: sheetsExample, sheets_ready: sheetsReady, catalog, ports, defaults, fixtures} = JSON.parse(boot.dataset.initial);
+  const {canvas: example, pilot_canvas: pilotExample, sheets_canvas: sheetsExample, sheets_ready: sheetsReady, catalog, ports, defaults, fixtures, management} = JSON.parse(boot.dataset.initial);
   const copy = (value) => JSON.parse(JSON.stringify(value));
   const svg = "http://www.w3.org/2000/svg";
   const view = $("board").parentElement;
   let canvas = copy(example), selection = null, arm = null, trace = [], dirty = false, busy = false;
+  let managementState = management?.state;
   let saved = null, drafts = [], insert = null, pan = null;
   const camera = {x: 0, y: 0, scale: 1};
   const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
@@ -88,7 +89,7 @@
         add.className = "pc-insert"; add.dataset.from = block.id; add.dataset.port = port;
         add.style.left = `${midX}px`; add.style.top = `${midY}px`;
         add.setAttribute("aria-label", `Вставить блок в переход «${ports[block.kind][port]}» из «${titleOf(block)}»`);
-        actions.append(add);
+        if (!management) actions.append(add);
         if (Object.keys(ports[block.kind]).length > 1) {
           const label = document.createElementNS(svg, "text");
           label.setAttribute("class", "pc-edge-label");
@@ -137,6 +138,7 @@
     });
     control.className = "pc-port"; control.style.left = input ? "0px" : `${width}px`;
     control.style.top = `${input ? height/2 : portY(port)}px`;
+    if (management) control.disabled = true;
     control.setAttribute("aria-label", input ? `Вход: ${titleOf(block)}` : `Выход «${ports[block.kind][port]}»: ${titleOf(block)}`);
     if (input) return control;
     control.dataset.port = port;
@@ -340,12 +342,14 @@
       control.rows = 2; control.maxLength = 240;
     }
     control.value = block.value;
+    if (management && kind !== "reply") control.disabled = true;
     control.addEventListener("change", () => {
       if (!control.value.trim()) { control.value = block.value; notice("Настройка не может быть пустой."); return; }
       if (block.value !== control.value) { block.value = control.value; markEdited(); render(); }
     });
     sink.append(field(labels[kind], control));
-    for (const [port, label] of Object.entries(ports[kind])) {
+    if (management && kind === "reply") sink.append(el("p", "Сохраните {{ticket}} (номер заявки) и {{promise}} (срок ответа)."));
+    for (const [port, label] of Object.entries(management ? {} : ports[kind])) {
       const select = el("select"); select.append(option("Не соединено", ""));
       for (const target of canvas.blocks.filter((b) => mayLink(b, block))) {
         select.append(option(`${titleOf(target)} · ${target.value.slice(0, 24)}`, target.id));
@@ -363,7 +367,7 @@
         else drawInspector();
       }));
     }
-    if (kind !== "trigger") {
+    if (!management && kind !== "trigger") {
       sink.append(btn("Удалить блок", () => {
         canvas.blocks = canvas.blocks.filter((b) => b.id !== block.id);
         for (const source of canvas.blocks) {
@@ -446,6 +450,13 @@
   $("title").addEventListener("input", () => { canvas.name = $("title").value.trim(); markEdited(); drawEdges(); drawTrace(); });
   $("save").addEventListener("click", () => perform(async () => {
     const snapshot = copy(canvas);
+    if (management) {
+      managementState = await api(`managed/${management.key}/draft`, "PUT",
+        {canvas:snapshot, revision:managementState.revision});
+      dirty = JSON.stringify(snapshot) !== JSON.stringify(canvas);
+      drawReleaseState(); notice("Черновик сохранён. Ответ рабочего бота не изменён.");
+      return;
+    }
     const result = await api(saved ? `drafts/${saved.id}` : "drafts", saved ? "PUT" : "POST",
       {canvas:snapshot, revision:saved?.revision || null});
     saved = result; dirty = JSON.stringify(snapshot) !== JSON.stringify(canvas);
@@ -453,10 +464,14 @@
   }));
   $("run").addEventListener("click", () => perform(async () => {
     const snapshot = JSON.stringify(canvas);
-    const result = await api("run", "POST", {canvas:JSON.parse(snapshot), fixture:$("fixture").value});
+    const result = management
+      ? await api(`managed/${management.key}/preview`, "POST",
+        {canvas:JSON.parse(snapshot), revision:managementState.revision})
+      : await api("run", "POST", {canvas:JSON.parse(snapshot), fixture:$("fixture").value});
     if (snapshot !== JSON.stringify(canvas)) { notice("Полотно изменилось. Запустите проверку снова."); return; }
     trace = result.trace; arm = null; selection = trace.find((t) => t.error)?.node || trace[0]?.node || null;
-    if (mobile() && result.status === "completed") selection = null;
+    if (management && result.reply) selection = "reply";
+    else if (mobile() && result.status === "completed") selection = null;
     render();
     if (!mobile()) showHistory(true);
     notice(result.status === "completed" ? "Прогон завершён. Ничего не отправлено." :
@@ -625,6 +640,47 @@
     await api(`pilot/${run.id}`, "DELETE");
     run = null; newEntry(); drawPilot(); await refreshRuns();
   }));
+  function drawReleaseState() {
+    if (!management) return;
+    const active = managementState.active;
+    $("live-version").textContent = active ? `версия ${active} работает` : "встроенный ответ";
+    const history = $("release-history");
+    history.replaceChildren(option("Встроенный ответ", "0"));
+    for (const version of managementState.history) history.append(option(`Версия ${version}`, version));
+    history.value = active ? String(active) : "0";
+    $("release-rollback").disabled = !managementState.history.length;
+    $("release-publish").disabled = true;
+    $("release-state").textContent = !management.ready ? "Рабочий бот ещё не подключён." :
+      !managementState.revision || dirty ? "Сначала сохраните черновик." : "Рабочий ответ не изменён.";
+  }
+  if (management) {
+    $("release-settings").addEventListener("click", () => perform(async () => {
+      drawReleaseState();
+      $("release-modal").showModal();
+      $("release-preview").textContent = "";
+      if (!managementState.revision || dirty) return;
+      const result = await api(`managed/${management.key}/preview`, "POST",
+        {canvas:managementState.canvas, revision:managementState.revision});
+      $("release-preview").textContent = result.reply;
+      $("release-publish").disabled = !management.ready;
+    }));
+    const switchVersion = (version) => perform(async () => {
+      if (version === null && (dirty || !management.ready)) return;
+      if (!window.confirm(version === null ? "Применить этот ответ к новым заявкам в рабочем Telegram-боте?" :
+          "Восстановить выбранную рабочую версию для новых заявок?")) return;
+      managementState = await api(`managed/${management.key}/release`, "POST",
+        {revision:managementState.revision, confirm:true, version});
+      $("release-modal").close(); drawReleaseState();
+      notice(version === null ? "Подтверждение опубликовано. Оно применяется к новым заявкам." :
+        "Рабочая версия восстановлена. Черновик не изменён.");
+    });
+    $("release-publish").addEventListener("click", () => switchVersion(null));
+    $("release-rollback").addEventListener("click", () => {
+      const version = Number($("release-history").value);
+      if (Number.isSafeInteger(version) && version >= 0 && version !== managementState.active) switchVersion(version);
+    });
+  }
   setCanvas(example, null);
-  refreshDrafts().catch((error) => notice(error.message));
+  if (management) drawReleaseState();
+  else refreshDrafts().catch((error) => notice(error.message));
 })();

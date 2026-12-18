@@ -46,6 +46,7 @@ from automation.process_sheets import (
     configured_target,
     export_row,
 )
+from portal import managed_bot_graphs as managed
 from portal.db import lead_intake_configured, session_factory
 from portal.models import (
     AutomationWorkflow,
@@ -57,6 +58,9 @@ from portal.models import (
 )
 from portal.routes import current_customer, form_page
 from portal.security import secure_request
+from portal.support_admin import require_operator
+from portal.telegram_service import confirmation_promise
+from portal.telegram_service import settings as support_settings
 
 router = APIRouter(prefix="/automation/canvas", tags=["Process Canvas"])
 
@@ -86,20 +90,20 @@ def _saved(row):
     return {"id": row.id, "revision": row.revision, "canvas": canvas.model_dump()}
 
 
-@router.get("")
-def canvas_page(request: Request):
-    secure_request(request)
-    with session_factory()() as db:
-        user = current_customer(request, db)
-        if not user:
-            return RedirectResponse("/account/login?next=/automation/canvas", status_code=303)
-        response = form_page(request, "process_canvas.html", user=user, initial={
-            "canvas": template().model_dump(), "catalog": CATALOG, "ports": PORTS,
-            "pilot_canvas": pilot_template().model_dump(),
-            "sheets_canvas": pilot_template(sheets=True).model_dump(),
-            "sheets_ready": bool(configured_target(user.id)),
-            "defaults": DEFAULTS, "fixtures": {key: label for key, (label, _) in FIXTURES.items()},
-        }, providers=PROVIDERS)
+def _render_canvas(request, user, *, binding=None, state=None, management_ready=False):
+    catalog = dict(CATALOG)
+    if binding:
+        catalog["trigger"] = ("Заявка записана", "Вход · рабочий бот", "channel", {"telegram": "Telegram"})
+        catalog["reply"] = ("Подтверждение клиенту", "Ответ · Telegram", "message", {})
+        catalog["end"] = ("Меню поддержки", "Завершение", "label", {})
+    response = form_page(request, "process_canvas.html", user=user, initial={
+        "canvas": state["canvas"] if state else template().model_dump(), "catalog": catalog, "ports": PORTS,
+        "pilot_canvas": pilot_template().model_dump(),
+        "sheets_canvas": pilot_template(sheets=True).model_dump(),
+        "sheets_ready": bool(configured_target(user.id)) if not binding else False,
+        "defaults": DEFAULTS, "fixtures": {key: label for key, (label, _) in FIXTURES.items()},
+        "management": {"key": binding.key, "state": state, "ready": management_ready} if binding else None,
+    }, providers=PROVIDERS, binding=binding)
     response.headers.update({
         "Cache-Control": "no-store", "X-Robots-Tag": "noindex",
         "Content-Security-Policy": (
@@ -108,6 +112,101 @@ def canvas_page(request: Request):
         ),
     })
     return response
+
+
+@router.get("")
+def canvas_page(request: Request):
+    secure_request(request)
+    with session_factory()() as db:
+        user = current_customer(request, db)
+        if not user:
+            return RedirectResponse("/account/login?next=/automation/canvas", status_code=303)
+    return _render_canvas(request, user)
+
+
+def _binding(ident):
+    binding = managed.BINDINGS.get(ident)
+    if binding is None:
+        raise HTTPException(404, "Для этого бота нет управляемого сценария.")
+    return binding
+
+
+class ManagedSave(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    canvas: Canvas
+    revision: int = Field(strict=True, ge=0, le=2_000_000_000)
+
+
+class ManagedSwitch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: int = Field(strict=True, ge=1, le=2_000_000_000)
+    confirm: bool = Field(strict=True)
+    version: int | None = Field(None, strict=True, ge=0, le=2_000_000_000)
+
+
+@router.get("/managed/{ident}")
+def managed_page(request: Request, ident: str):
+    secure_request(request)
+    with session_factory()() as db:
+        if not current_customer(request, db):
+            return RedirectResponse("/account/login", status_code=303)
+        user = require_operator(request, db)
+        binding = _binding(ident)
+        state = managed.get_state(db, binding)
+    return _render_canvas(request, user, binding=binding, state=state,
+                          management_ready=all(support_settings()))
+
+
+@router.put("/managed/{ident}/draft")
+async def save_managed_draft(request: Request, ident: str):
+    # The same size cap as the closed pilot applies before JSON validation.
+    payload = await _bounded_payload(request, ManagedSave)
+    with session_factory()() as db:
+        user = require_operator(request, db)
+        csrf(request)
+        if not lead_intake_configured():
+            raise HTTPException(503, "Постоянная база портала недоступна.")
+        try:
+            state = managed.save(db, _binding(ident), actor=user.id,
+                                 canvas=payload.canvas, revision=payload.revision)
+        except managed.ConcurrentEdit as exc:
+            raise HTTPException(409, str(exc)) from None
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+    return _data(state)
+
+
+@router.post("/managed/{ident}/preview")
+async def preview_managed_draft(request: Request, ident: str):
+    payload = await _bounded_payload(request, ManagedSave)
+    with session_factory()() as db:
+        require_operator(request, db)
+        csrf(request)
+        try:
+            return _data(managed.preview(_binding(ident), payload.canvas, confirmation_promise()))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+
+
+@router.post("/managed/{ident}/release")
+def release_managed_draft(request: Request, ident: str, payload: ManagedSwitch):
+    with session_factory()() as db:
+        user = require_operator(request, db)
+        csrf(request)
+        binding = _binding(ident)
+        if not payload.confirm:
+            raise HTTPException(422, "Подтвердите изменение рабочего сценария.")
+        if not lead_intake_configured():
+            raise HTTPException(503, "Постоянная база портала недоступна.")
+        if payload.version is None and not all(support_settings()):
+            raise HTTPException(409, "Рабочий бот не подключён. Можно сохранить и проверить черновик.")
+        try:
+            return _data(managed.switch(db, binding, actor=user.id, revision=payload.revision,
+                                        to_version=payload.version))
+        except managed.ConcurrentEdit as exc:
+            raise HTTPException(409, str(exc)) from None
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
 
 
 @router.get("/drafts")
