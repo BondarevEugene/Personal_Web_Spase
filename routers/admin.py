@@ -20,12 +20,13 @@ from portal.bot_finance_view import (
     presentation,
 )
 from portal.db import session_factory
+from portal.fleet_direct import menu_graph_ready
 from portal.fleet_direct import observation as direct_fleet_observation
 from portal.fleet_gateway import configuration as fleet_configuration
 from portal.fleet_gateway import fleet_observations
 from portal.growth_admin import ACTIVE_STATUSES, _queue_today
 from portal.growth_records import PRIORITIES, priority_order
-from portal.managed_bot_graphs import SUPPORT_CONFIRMATION
+from portal.managed_bot_graphs import FOOD_MENU, SUPPORT_CONFIRMATION
 from portal.models import (
     BuilderProject,
     CloudDeployment,
@@ -187,6 +188,7 @@ def bot_fleet(request: Request, page: int = 1, q: str = ""):
             ).order_by(CloudRailwayBinding.created_at.desc()).limit(200)
         ).all()
         direct = direct_fleet_observation(db)
+        food_graph_ready = bool(direct and menu_graph_ready(db))
         metrics = {
             "Проекты конструктора": db.scalar(select(func.count()).select_from(BuilderProject)),
             "Привязки Railway": db.scalar(select(func.count()).select_from(CloudRailwayBinding)),
@@ -201,6 +203,7 @@ def bot_fleet(request: Request, page: int = 1, q: str = ""):
         request, "admin_fleet.html", projects=projects[:50], services=services, metrics=metrics,
         page_number=page, q=q, has_next=len(projects) > 50, observed=observed, fleet_message=fleet_message,
         bot_statuses=BOT_SIGNALS, direct=direct, studio=studio, studio_ready=all(studio_support_settings()),
+        food_graph=FOOD_MENU, food_graph_ready=food_graph_ready,
         finance_enabled=finance_enabled,
     )
     response.headers["Cache-Control"] = "no-store"

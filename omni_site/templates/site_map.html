@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Карта OmniFactory: публичный сайт, личный кабинет и рабочие инструменты.">
+  <meta name="robots" content="noindex,follow">
+  <title>Карта сайта · OmniFactory</title>
+  <link rel="stylesheet" href="/studio-assets/site.css?v=3">
+  <link rel="stylesheet" href="/studio-assets/journal.css?v=1">
+  <link rel="stylesheet" href="/studio-assets/public_shell.css?v=1">
+  <link rel="stylesheet" href="/studio-assets/site-map.css?v=1">
+</head>
+<body class="platform-app route-map-page">
+<a class="skip-link" href="#main">К содержанию</a>
+{% include "_public_header.html" %}
+<main class="container route-map" id="main">
+  <header class="route-map-intro">
+    <p class="route-map-label">OMNIFACTORY / НАВИГАЦИЯ</p>
+    <h1>Карта сайта</h1>
+    <p>Посмотреть работы студии, открыть свой проект или перейти к рабочим инструментам.</p>
+    <nav class="route-map-jump" aria-label="Разделы карты">
+      <a href="#public">Публичный сайт ↓</a>
+      <a href="#workspace">Личный кабинет ↓</a>
+      {% if map_operator %}<a href="#operations">Управление ↓</a>{% endif %}
+    </nav>
+  </header>
+
+  {% macro links(items) %}
+  <ul class="route-map-links">
+    {% for path, title, hint in items %}
+    <li><a href="{{ path }}">
+      <span><strong>{{ title }}</strong><small>{{ hint }}</small></span>
+      <span aria-hidden="true" class="route-map-arrow">↗</span>
+    </a></li>
+    {% endfor %}
+  </ul>
+  {% endmacro %}
+
+  <section class="route-map-group" id="public" aria-labelledby="public-title">
+    <header>
+      <p class="route-map-label">01 / БЕЗ ВХОДА</p>
+      <h2 id="public-title">Публичный сайт</h2>
+      <p>Студия, услуги, примеры работ и связь с командой.</p>
+    </header>
+    {{ links(public_links) }}
+  </section>
+
+  <section class="route-map-group" id="workspace" aria-labelledby="workspace-title">
+    <header>
+      <p class="route-map-label">02 / ЛИЧНОЕ ПРОСТРАНСТВО</p>
+      <h2 id="workspace-title">Личный кабинет</h2>
+      <p>Свои проекты, обращения и доступные инструменты конструктора.</p>
+    </header>
+    {% if map_signed_in %}
+      {{ links(workspace_links) }}
+    {% else %}
+      <div class="route-map-locked">
+        <p>Войдите, чтобы открыть проекты, поддержку, конструктор и Bot Lab. На карте появятся только доступные вам разделы.</p>
+        <div><a class="route-map-action" href="/account/login">Войти в кабинет ↗</a>
+          <a class="route-map-action is-secondary" href="/account/register">Зарегистрироваться</a></div>
+      </div>
+    {% endif %}
+  </section>
+
+  {% if map_operator %}
+  <section class="route-map-group" id="operations" aria-labelledby="operations-title">
+    <header>
+      <p class="route-map-label">03 / ОПЕРАТОРЫ</p>
+      <h2 id="operations-title">Управление</h2>
+      <p>Рабочие разделы команды. Доступ к каждому проверяется при переходе.</p>
+    </header>
+    {{ links(operator_links) }}
+  </section>
+  {% endif %}
+</main>
+{% include "_public_footer.html" %}
+</body>
+</html>

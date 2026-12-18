@@ -7,12 +7,17 @@ from fastapi.responses import Response
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from sqlalchemy.exc import SQLAlchemyError
 
 from omni_site.editorial import ARTICLES, ARTICLE_BY_SLUG
 from omni_site.inquiry_context import TOPICS, campaign, inquiry_url, known_source, topic_for
 from omni_site.search_discovery import canonical_origin
 from omni_site.content_store import public_articles, published_article
+from portal.bot_finance import finance_operator_ids
 from portal.db import lead_intake_configured, session_factory
+from portal.routes import current_customer
+from portal.security import LOCAL_HOSTS, SESSION_COOKIE
+from portal.support_admin import operator_ids
 from omni_site.case_library import CATEGORIES
 from omni_site.creative_store import public_items, public_item
 from omni_site.trust_content import PAGES, PAGE_BY_SLUG
@@ -29,6 +34,66 @@ from omni_site.blueprint_studio import (
 BASE = Path(__file__).resolve().parent
 router = APIRouter(tags=["Studio Website"])
 templates = Jinja2Templates(directory=str(BASE / "templates"))
+
+_MAP_PUBLIC = (
+    ("/", "Главная", "Войти в пространство OmniFactory"),
+    ("/studio", "О студии", "Команда и инженерный подход"),
+    ("/services", "Услуги", "CRM, Telegram-боты и автоматизация"),
+    ("/cases", "Кейсы", "Реальные работы и результаты"),
+    ("/demo", "Интерактивные демо", "Попробовать примеры решений"),
+    ("/journal", "Инженерный журнал", "Разборы и опыт команды"),
+    ("/trust", "Центр доверия", "Как устроена работа и поддержка"),
+    ("/studio#contact", "Обсудить проект", "Заполнить форму для команды"),
+)
+
+_MAP_WORKSPACE = (
+    ("/account", "Обзор кабинета", "Настройки и быстрые действия"),
+    ("/account/projects", "Мои проекты", "Этапы, задачи и приёмка"),
+    ("/account/tickets", "Мои обращения", "Создать заявку и прочитать ответы"),
+    ("/account/billing", "Тарифы и счета", "Посмотреть условия и документы"),
+    ("/automation/canvas", "Полотно процессов", "Собрать схему и проверить в песочнице"),
+    ("/bots/lab", "Bot Lab", "Проекты ботов и подготовка выпуска"),
+)
+
+_MAP_OPERATIONS = (
+    ("/admin", "Панель управления", "Обзор задач команды"),
+    ("/admin/attention", "Требует внимания", "Срочные и просроченные задачи"),
+    ("/support/growth", "Заявки и продажи", "Доска Growth CRM"),
+    ("/support/desk", "Поддержка", "Обращения клиентов из кабинета"),
+    ("/ops/telegram-support", "Поддержка в Telegram", "Заявки и ответы через бота"),
+    ("/admin/fleet", "Боты", "Карта подключений и доступных действий"),
+    ("/admin/swarms", "Группы проектов", "Правила группировки проектов ботов"),
+)
+
+_MAP_FINANCE = ("/admin/finance", "Финансы", "Отчёты по подключённым источникам")
+
+
+@router.get("/sitemap", response_class=HTMLResponse, include_in_schema=False)
+def site_map(request: Request):
+    """Show only the links available to the current navigator, not tenant data."""
+    identity = ""
+    can_read_session = request.url.scheme == "https" or request.url.hostname in LOCAL_HOSTS
+    if can_read_session and request.cookies.get(SESSION_COOKIE):
+        try:
+            with session_factory()() as db:
+                user = current_customer(request, db)
+                identity = user.id.lower() if user else ""
+        except SQLAlchemyError:
+            # The public map remains usable if the account database is unavailable.
+            pass
+    operator = identity in operator_ids()
+    operator_links = _MAP_OPERATIONS
+    if operator and identity in finance_operator_ids():
+        operator_links = (*operator_links, _MAP_FINANCE)
+    return templates.TemplateResponse(
+        request=request, name="site_map.html",
+        context={"map_signed_in": bool(identity), "map_operator": operator,
+                 "public_links": _MAP_PUBLIC, "workspace_links": _MAP_WORKSPACE,
+                 "operator_links": operator_links},
+        headers={"Cache-Control": "private, no-store", "Vary": "Cookie",
+                 "X-Robots-Tag": "noindex, follow"},
+    )
+
 
 @router.get('/studio', response_class=HTMLResponse, name='studio_home')
 def studio_home(request: Request):

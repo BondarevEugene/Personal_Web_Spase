@@ -8,6 +8,7 @@
   const view = $("board").parentElement;
   let canvas = copy(example), selection = null, arm = null, trace = [], dirty = false, busy = false;
   let managementState = management?.state;
+  const foodSteps = management?.mode === "food.menu-steps.v1";
   let saved = null, drafts = [], insert = null, pan = null;
   const camera = {x: 0, y: 0, scale: 1};
   const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
@@ -29,7 +30,7 @@
   const field = (title, control) => {
     const label = el("label", title); label.append(control); return label;
   };
-  const titleOf = (b) => catalog[b.kind][0];
+  const titleOf = (b) => b.kind === "operation" ? catalog.operation[3][b.value] : catalog[b.kind][0];
   const find = (id) => canvas.blocks.find((b) => b.id === id);
   const mayLink = (target, source) => target.id !== source.id && target.kind !== "trigger";
 
@@ -228,7 +229,7 @@
     $("palette-title").textContent = edge ? "Вставить в стрелку" : "Добавить блок";
     const list = $("palette-items"); list.replaceChildren();
     for (const kind of Object.keys(catalog)) {
-      if (kind === "trigger" || edge && (Object.keys(ports[kind]).length !== 1 || !("next" in ports[kind]))) continue;
+      if (kind === "trigger" || kind === "operation" || edge && (Object.keys(ports[kind]).length !== 1 || !("next" in ports[kind]))) continue;
       list.append(btn(catalog[kind][0], () => addBlock(kind)));
     }
     if (!edge) list.append(btn("Каталог внешних приложений", () => {
@@ -333,7 +334,7 @@
     $("node-title").textContent = titleOf(block);
     const kind = block.kind;
     const labels = {trigger:"Источник события «Новая заявка»", lookup:"Искать по", condition:"Проверить",
-      create:"Очередь обращения", reply:"Текст клиенту", notify:"Текст оператору", end:"Итог"};
+      create:"Очередь обращения", operation:"Рабочий обработчик", reply:"Текст клиенту", notify:"Текст оператору", end:"Итог"};
     const options = catalog[kind][3];
     const control = el(Object.keys(options).length ? "select" : "textarea");
     if (control.tagName === "SELECT") {
@@ -470,7 +471,7 @@
       : await api("run", "POST", {canvas:JSON.parse(snapshot), fixture:$("fixture").value});
     if (snapshot !== JSON.stringify(canvas)) { notice("Полотно изменилось. Запустите проверку снова."); return; }
     trace = result.trace; arm = null; selection = trace.find((t) => t.error)?.node || trace[0]?.node || null;
-    if (management && result.reply) selection = "reply";
+    if (management && result.reply) selection = foodSteps ? find("event")?.links.next : "reply";
     else if (mobile() && result.status === "completed") selection = null;
     render();
     if (!mobile()) showHistory(true);
@@ -643,9 +644,10 @@
   function drawReleaseState() {
     if (!management) return;
     const active = managementState.active;
-    $("live-version").textContent = active ? `версия ${active} работает` : "встроенный ответ";
+    $("live-version").textContent = active ? `версия ${active} опубликована` : (foodSteps ? "встроенный порядок" : "встроенный ответ");
+    if (!foodSteps && active) $("live-version").textContent = `версия ${active} работает`;
     const history = $("release-history");
-    history.replaceChildren(option("Встроенный ответ", "0"));
+    history.replaceChildren(option(foodSteps ? "Встроенный порядок" : "Встроенный ответ", "0"));
     for (const version of managementState.history) history.append(option(`Версия ${version}`, version));
     history.value = active ? String(active) : "0";
     $("release-rollback").disabled = !managementState.history.length;
@@ -666,12 +668,14 @@
     }));
     const switchVersion = (version) => perform(async () => {
       if (version === null && (dirty || !management.ready)) return;
-      if (!window.confirm(version === null ? "Применить этот ответ к новым заявкам в рабочем Telegram-боте?" :
+      if (!window.confirm(version === null ? (foodSteps ? "Применить порядок к новым меню в Food_Porn?" :
+          "Применить этот ответ к новым заявкам в рабочем Telegram-боте?") :
           "Восстановить выбранную рабочую версию для новых заявок?")) return;
       managementState = await api(`managed/${management.key}/release`, "POST",
         {revision:managementState.revision, confirm:true, version});
       $("release-modal").close(); drawReleaseState();
-      notice(version === null ? "Подтверждение опубликовано. Оно применяется к новым заявкам." :
+      notice(version === null ? (foodSteps ? "Порядок опубликован для новых меню." :
+        "Подтверждение опубликовано. Оно применяется к новым заявкам.") :
         "Рабочая версия восстановлена. Черновик не изменён.");
     });
     $("release-publish").addEventListener("click", () => switchVersion(null));
@@ -681,6 +685,19 @@
     });
   }
   setCanvas(example, null);
+  if (foodSteps) {
+    const control = $("menu-order");
+    control.value = find("event").links.next;
+    control.addEventListener("change", () => {
+      const first = control.value, second = first === "mood" ? "appearance" : "mood";
+      const a = find(first), b = find(second);
+      if (a.x > b.x) [a.x, b.x] = [b.x, a.x];
+      find("event").links.next = first;
+      a.links.next = second;
+      b.links.next = "dishes";
+      markEdited(); render(); notice("Порядок изменён. Сохрани черновик и проверь прогон.");
+    });
+  }
   if (management) drawReleaseState();
   else refreshDrafts().catch((error) => notice(error.message));
 })();

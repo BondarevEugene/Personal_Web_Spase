@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass
+from itertools import pairwise
 
 from sqlalchemy import ForeignKey, Integer, String, Text, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -31,7 +32,12 @@ SUPPORT_CONFIRMATION = ScenarioBinding(
 )
 # The write-side registry is deployed with a trusted adapter. It is never inferred from
 # a username, a Bot Fleet heartbeat, a project name or an external registry response.
-BINDINGS = {SUPPORT_CONFIRMATION.key: SUPPORT_CONFIRMATION}
+FOOD_MENU = ScenarioBinding(
+    "food-porn-menu-steps", "food_porn", "MenuDishesForLove_bot",
+    "Создание меню · шаги", "food.menu-steps.v1",
+)
+BINDINGS = {entry.key: entry for entry in (SUPPORT_CONFIRMATION, FOOD_MENU)}
+FOOD_ORDERS = (("mood", "appearance", "dishes"), ("appearance", "mood", "dishes"))
 
 
 class ManagedBotGraph(Base):
@@ -53,6 +59,14 @@ class ManagedBotGraphRelease(Base):
 
 
 def source_canvas(binding: ScenarioBinding) -> Canvas:
+    if binding.adapter == FOOD_MENU.adapter:
+        return Canvas(name=binding.title, blocks=[
+            Block(id="event", kind="trigger", value="telegram", x=22, y=110, links={"next": "mood"}),
+            Block(id="mood", kind="operation", value="mood", x=246, y=110, links={"next": "appearance"}),
+            Block(id="appearance", kind="operation", value="appearance", x=470, y=110, links={"next": "dishes"}),
+            Block(id="dishes", kind="operation", value="dishes", x=694, y=110, links={"next": "done"}),
+            Block(id="done", kind="end", value="Дальше: заказ в Food_Porn", x=918, y=110, links={}),
+        ])
     return Canvas(name=binding.title, blocks=[
         Block(id="event", kind="trigger", value="telegram", x=24, y=110, links={"next": "reply"}),
         Block(id="reply", kind="reply", value=DEFAULT_REPLY, x=255, y=110, links={"next": "done"}),
@@ -82,7 +96,38 @@ def render_reply(template: str, number: str, promise: str) -> str:
     return template.replace("{{ticket}}", number).replace("{{promise}}", promise)
 
 
+def compile_food_steps(canvas: Canvas) -> tuple[str, ...]:
+    expected = {n.id: n for n in source_canvas(FOOD_MENU).blocks}
+    actual = {n.id: n for n in canvas.blocks}
+    if set(actual) == set(expected) and all(
+        actual[key].kind == node.kind and actual[key].value == node.value for key, node in expected.items()
+    ):
+        for ordered in FOOD_ORDERS:
+            chain = ("event", *ordered, "done")
+            if not actual["done"].links and all(
+                actual[src].links == {"next": dst} for src, dst in pairwise(chain)
+            ):
+                return ordered
+    raise ValueError("Свяжите все шаги: после типа меню идут тематика и оформление в любом порядке, затем блюда.")
+
+
+def validate_binding(binding: ScenarioBinding, canvas: Canvas) -> None:
+    if binding.adapter == FOOD_MENU.adapter:
+        compile_food_steps(canvas)
+    else:
+        compile_reply(binding, canvas)
+
+
 def preview(binding: ScenarioBinding, canvas: Canvas, promise: str) -> dict:
+    if binding.adapter == FOOD_MENU.adapter:
+        path = ("event", *compile_food_steps(canvas), "done")
+        labels = {"event": "Клиент выбрал тип меню", "mood": "Выбрать тематику",
+                  "appearance": "Выбрать оформление", "dishes": "Открыть выбор блюд", "done": "Продолжить заказ"}
+        steps = [{"node": src, "port": "next", "target": dst, "output": {"Шаг": labels[src]}}
+                 for src, dst in pairwise(path)]
+        steps.append({"node": "done", "output": {"Шаг": labels["done"]}})
+        return {"status": "completed", "external_calls": False,
+                "reply": " → ".join(labels[key] for key in path), "trace": steps}
     text = render_reply(compile_reply(binding, canvas), "DEMO-001", promise)
     return {"status": "completed", "external_calls": False, "reply": text, "trace": [
         {"node": "event", "port": "next", "target": "reply", "output": {"Заявка": "DEMO-001"}},
@@ -109,7 +154,7 @@ class ConcurrentEdit(ValueError):
 
 
 def save(db, binding: ScenarioBinding, *, actor: str, canvas: Canvas, revision: int) -> dict:
-    compile_reply(binding, canvas)
+    validate_binding(binding, canvas)
     if revision == 0:
         db.add(ManagedBotGraph(
             key=binding.key, draft_json=canvas.model_dump_json(),
@@ -135,7 +180,7 @@ def switch(db, binding: ScenarioBinding, *, actor: str, revision: int, to_versio
         raise ConcurrentEdit("Черновик или рабочая версия изменились. Обновите страницу.")
     if to_version is None:
         canvas = Canvas.model_validate_json(row.draft_json)
-        compile_reply(binding, canvas)
+        validate_binding(binding, canvas)
         number = row.latest + 1
         changes = {"active": number, "latest": number}
     else:
@@ -143,7 +188,7 @@ def switch(db, binding: ScenarioBinding, *, actor: str, revision: int, to_versio
             release = db.get(ManagedBotGraphRelease, (binding.key, to_version))
             if release is None:
                 raise ValueError("Нет такой версии этого сценария.")
-            compile_reply(binding, Canvas.model_validate_json(release.canvas_json))
+            validate_binding(binding, Canvas.model_validate_json(release.canvas_json))
         changes = {"active": to_version}
     result = db.execute(update(ManagedBotGraph).where(
         ManagedBotGraph.key == binding.key, ManagedBotGraph.revision == revision,
@@ -172,3 +217,13 @@ def runtime_reply(db, binding: ScenarioBinding, number: str, promise: str) -> st
     except (ValueError, SQLAlchemyError) as exc:
         logger.warning("Managed confirmation unavailable (%s); using built-in text", type(exc).__name__)
     return render_reply(DEFAULT_REPLY, number, promise)
+
+
+def active_food_release(db) -> tuple[int, tuple[str, ...]]:
+    state = db.get(ManagedBotGraph, FOOD_MENU.key)
+    if state and state.active:
+        release = db.get(ManagedBotGraphRelease, (FOOD_MENU.key, state.active))
+        if release is None:
+            raise ValueError("Active version is missing")
+        return state.active, compile_food_steps(Canvas.model_validate_json(release.canvas_json))
+    return 0, FOOD_ORDERS[0]

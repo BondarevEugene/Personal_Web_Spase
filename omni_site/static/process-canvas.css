@@ -87,3 +87,7 @@ button,summary{cursor:pointer}button:hover{background:#2c3551}:focus-visible{out
 .pc-release-preview{white-space:pre-wrap;overflow-wrap:anywhere;background:#1d2637;padding:.9rem;border-radius:.55rem;min-height:2.5rem}
 .pc-release-preview:empty{display:none}
 @media(max-width:640px){.pc-managed{gap:.35rem}.pc-managed button{flex-shrink:0}}
+
+.pc-menu-order{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;font-size:.8rem}
+.pc-menu-order select{min-height:2.6rem;max-width:100%;padding:.3rem .45rem}
+@media(max-width:640px){.pc-workspace-tools:has(.pc-menu-order){flex-wrap:wrap}.pc-menu-order{width:100%}}

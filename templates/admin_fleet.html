@@ -1,6 +1,6 @@
 {% extends "operator_console.html" %}{% block section_key %}fleet{% endblock %}{% block title %}Bot Fleet — OmniFactory{% endblock %}{% block content %}
 <div class="ops-service">
-<header class="operator-head"><h1>Боты</h1><a href="/admin/swarms">Группы ботов ↗</a></header>
+<header class="operator-head"><h1>Боты</h1><a href="/admin/swarms">Группы проектов ↗</a></header>
 <section class="ops-module" aria-label="Обзор ботов">
 <div class="grid">{% for label,value in metrics.items() %}<article class="tile"><small>{{ label }}</small><strong>{{ value }}</strong></article>{% endfor %}</div>
 </section>
@@ -25,7 +25,8 @@
         <p>{{ bot_statuses.get(direct.status, direct.status) }}</p>
         {% if direct.telegram_id %}<p>Telegram ID: {{ direct.telegram_id }}<br>Последний сигнал: {{ direct.heartbeat_utc }}</p>{% endif %}
         {% if direct.mini_crm_url %}<a href="{{ direct.mini_crm_url }}" rel="noreferrer">Открыть Mini CRM в Telegram ↗</a>{% endif %}
-        <p>Сценарии пока работают в коде Food_Porn.</p>
+        <p><a href="/automation/canvas/managed/{{ food_graph.key }}">Управлять шагами создания меню ↗</a></p>
+        <p>{{ "Бот получает опубликованные шаги" if food_graph_ready else "Черновик доступен; ждём сигнал адаптера Food_Porn" }}.</p>
       </article>
       {% endif %}
     </section>

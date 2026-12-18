@@ -10,7 +10,8 @@ import time
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Request
-from sqlalchemy import BigInteger, Column, String, Table, select
+from fastapi.responses import Response
+from sqlalchemy import BigInteger, Column, String, Table, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import SQLAlchemyError
@@ -19,12 +20,14 @@ from starlette.requests import ClientDisconnect
 
 from portal.db import Base, lead_intake_configured, session_factory
 from portal.fleet_gateway import STALE_AFTER, Observation
+from portal.managed_bot_graphs import active_food_release
 
 BOT_KEY = "food_porn"
 USERNAME = "MenuDishesForLove_bot"
 SECRET_ENV = "OMNI_FLEET_DIRECT_FOOD_PORN_SECRET"
 MAX_BODY = 1024
 MAX_AGE = 90
+GRAPH_PATH = "/internal/owned-bots/food-porn/menu-steps/v1"
 router = APIRouter()
 
 signals = Table(
@@ -32,6 +35,7 @@ signals = Table(
     Column("bot_key", String(64), primary_key=True),
     Column("telegram_bot_id", BigInteger, nullable=False),
     Column("observed_epoch", BigInteger, nullable=False),
+    Column("menu_graph_epoch", BigInteger, nullable=True),
 )
 
 
@@ -138,3 +142,46 @@ def observation(db, *, now: datetime | None = None) -> Observation | None:
         heartbeat_utc=seen.strftime("%Y-%m-%d %H:%M:%S UTC"),
         mini_crm_url=f"https://t.me/{USERNAME}?start=fleet_crm",
     )
+
+
+def menu_graph_ready(db) -> bool:
+    if not configured_secret() or not lead_intake_configured():
+        return False
+    last = db.scalar(select(signals.c.menu_graph_epoch).where(signals.c.bot_key == BOT_KEY))
+    return last is not None and 0 <= int(time.time()) - last <= int(STALE_AFTER.total_seconds())
+
+
+@router.get(GRAPH_PATH, include_in_schema=False)
+def pull_food_menu_steps(request: Request):
+    secret = configured_secret()
+    if not secret or not lead_intake_configured():
+        raise HTTPException(404)
+    stamp, nonce = (request.headers.get(name, "") for name in ("X-Timestamp", "X-Nonce"))
+    ident = request.headers.get("X-Bot-Id", "")
+    signature = request.headers.get("X-Signature", "")
+    now = int(time.time())
+    if (not re.fullmatch(r"[0-9]{1,12}", stamp) or abs(now - int(stamp)) > MAX_AGE
+            or not re.fullmatch(r"[a-f0-9]{32}", nonce) or not re.fullmatch(r"[1-9][0-9]{0,15}", ident)
+            or not re.fullmatch(r"[a-f0-9]{64}", signature)):
+        raise HTTPException(403)
+    intent = f"GET\n{GRAPH_PATH}\n{stamp}\n{nonce}\n{ident}".encode()
+    if not hmac.compare_digest(signature, hmac.digest(secret.encode(), intent, "sha256").hex()):
+        raise HTTPException(403)
+    try:
+        with session_factory()() as db:
+            result = db.execute(update(signals).where(
+                signals.c.bot_key == BOT_KEY, signals.c.telegram_bot_id == int(ident),
+                signals.c.observed_epoch >= now - int(STALE_AFTER.total_seconds()),
+            ).values(menu_graph_epoch=now))
+            if result.rowcount != 1:
+                raise HTTPException(409, "Direct trusted heartbeat required")
+            version, steps = active_food_release(db)
+            db.commit()
+    except (ValueError, SQLAlchemyError):
+        raise HTTPException(503, "Graph unavailable") from None
+    raw = json.dumps({"version": version, "steps": steps}, separators=(",", ":")).encode()
+    return Response(raw, media_type="application/json", headers={
+        "Cache-Control": "no-store",
+        "X-Graph-Signature": hmac.digest(secret.encode(), b"MENU-V1\n" + nonce.encode() + b"\n" + raw,
+                                        "sha256").hex(),
+    })

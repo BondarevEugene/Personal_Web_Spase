@@ -48,6 +48,7 @@ from automation.process_sheets import (
 )
 from portal import managed_bot_graphs as managed
 from portal.db import lead_intake_configured, session_factory
+from portal.fleet_direct import menu_graph_ready
 from portal.models import (
     AutomationWorkflow,
     Customer,
@@ -92,7 +93,10 @@ def _saved(row):
 
 def _render_canvas(request, user, *, binding=None, state=None, management_ready=False):
     catalog = dict(CATALOG)
-    if binding:
+    if binding and binding.adapter == managed.FOOD_MENU.adapter:
+        catalog["trigger"] = ("Тип меню выбран", "Вход · Food_Porn", "channel", {"telegram": "Telegram"})
+        catalog["end"] = ("Продолжить заказ", "Завершение", "label", {})
+    elif binding:
         catalog["trigger"] = ("Заявка записана", "Вход · рабочий бот", "channel", {"telegram": "Telegram"})
         catalog["reply"] = ("Подтверждение клиенту", "Ответ · Telegram", "message", {})
         catalog["end"] = ("Меню поддержки", "Завершение", "label", {})
@@ -102,7 +106,7 @@ def _render_canvas(request, user, *, binding=None, state=None, management_ready=
         "sheets_canvas": pilot_template(sheets=True).model_dump(),
         "sheets_ready": bool(configured_target(user.id)) if not binding else False,
         "defaults": DEFAULTS, "fixtures": {key: label for key, (label, _) in FIXTURES.items()},
-        "management": {"key": binding.key, "state": state, "ready": management_ready} if binding else None,
+        "management": {"key": binding.key, "state": state, "ready": management_ready, "mode": binding.adapter} if binding else None,
     }, providers=PROVIDERS, binding=binding)
     response.headers.update({
         "Cache-Control": "no-store", "X-Robots-Tag": "noindex",
@@ -122,6 +126,12 @@ def canvas_page(request: Request):
         if not user:
             return RedirectResponse("/account/login?next=/automation/canvas", status_code=303)
     return _render_canvas(request, user)
+
+
+def _managed_ready(binding, db):
+    if binding.adapter == managed.FOOD_MENU.adapter:
+        return menu_graph_ready(db)
+    return all(support_settings())
 
 
 def _binding(ident):
@@ -153,8 +163,8 @@ def managed_page(request: Request, ident: str):
         user = require_operator(request, db)
         binding = _binding(ident)
         state = managed.get_state(db, binding)
-    return _render_canvas(request, user, binding=binding, state=state,
-                          management_ready=all(support_settings()))
+        ready = _managed_ready(binding, db)
+    return _render_canvas(request, user, binding=binding, state=state, management_ready=ready)
 
 
 @router.put("/managed/{ident}/draft")
@@ -198,7 +208,7 @@ def release_managed_draft(request: Request, ident: str, payload: ManagedSwitch):
             raise HTTPException(422, "Подтвердите изменение рабочего сценария.")
         if not lead_intake_configured():
             raise HTTPException(503, "Постоянная база портала недоступна.")
-        if payload.version is None and not all(support_settings()):
+        if payload.version is None and not _managed_ready(binding, db):
             raise HTTPException(409, "Рабочий бот не подключён. Можно сохранить и проверить черновик.")
         try:
             return _data(managed.switch(db, binding, actor=user.id, revision=payload.revision,
