@@ -1,5 +1,6 @@
 """Operator graph publication reaches only the authenticated Food_Porn adapter."""
 import hmac
+import json
 import time
 
 from fastapi.testclient import TestClient
@@ -8,7 +9,13 @@ from test_fleet_direct import SECRET, heartbeat, signed_raw
 
 from portal import managed_bot_graphs as managed
 from portal.db import session_factory
-from portal.fleet_direct import GRAPH_PATH, GRAPH_PATH_EXTENDED, GRAPH_PATH_ROUTES
+from portal.fleet_direct import (
+    GRAPH_PATH,
+    GRAPH_PATH_EXTENDED,
+    GRAPH_PATH_ROUTES,
+    RECEIPT_PATH,
+    menu_receipt,
+)
 from portal.managed_bot_graphs import FOOD_MENU, source_canvas
 from server import app
 
@@ -21,6 +28,14 @@ def pull_headers(ident=456, *, path=GRAPH_PATH):
     intent = f"GET\n{path}\n{stamp}\n{NONCE}\n{ident}".encode()
     return {"X-Timestamp": stamp, "X-Nonce": NONCE, "X-Bot-Id": str(ident),
             "X-Signature": hmac.digest(SECRET.encode(), intent, "sha256").hex()}
+
+
+def receipt(client, version, *, ident=456, stamp=None, secret=SECRET):
+    body = json.dumps({"bot_id": ident, "version": version}, separators=(",", ":")).encode()
+    stamp = str(int(time.time()) if stamp is None else stamp)
+    signature = hmac.digest(secret.encode(), b"MENU-RECEIPT-V1\n" + stamp.encode() + b"\n" + body,
+                            "sha256").hex()
+    return client.post(RECEIPT_PATH, content=body, headers={"X-Timestamp": stamp, "X-Signature": signature})
 
 
 def test_publish_food_steps_then_fetch_and_rollback(db_ready, monkeypatch):  # noqa: F811
@@ -132,9 +147,26 @@ def test_food_steps_select_is_usable_on_mobile(db_ready, monkeypatch):  # noqa: 
                     "Предложить кухню мира → Принять фото разворота → Принять фото обложки → Открыть проверку заказа"
                 )
                 assert page.get_by_role("button", name="Опубликовать порядок шагов").is_disabled()
-                assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+                playwright.expect(page.locator("#pc-runtime-proof")).to_contain_text("Подтверждения")
+                remote = TestClient(app)
+                raw = heartbeat()
+                assert remote.post("/api/v1/events", content=raw, headers=signed_raw(raw)).status_code == 200
+                assert remote.get(GRAPH_PATH_ROUTES, headers=pull_headers(path=GRAPH_PATH_ROUTES)).status_code == 200
+                assert receipt(remote, 0).status_code == 204
+                page.get_by_role("button", name="Обновить статус бота").click()
+                playwright.expect(page.locator("#pc-runtime-proof")).to_contain_text("Бот принял: встроенный порядок")
                 if shot := os.getenv("OMNI_MENU_INTAKE_SCREENSHOT"):
                     page.screenshot(path=shot)
+                page.get_by_role("button", name="Посмотреть версию").click()
+                playwright.expect(page.locator("#pc-archive-preview")).to_contain_text("Выбрать тематику")
+                page.get_by_role("button", name="Открыть как черновик").click()
+                playwright.expect(page.get_by_role("status").filter(has_text="Версия открыта")).to_be_visible()
+                assert page.get_by_label("Порядок фото").input_value() == "cover"
+                with session_factory()() as db:
+                    row = db.get(managed.ManagedBotGraph, FOOD_MENU.key)
+                    assert row.revision == 1 and row.active == 0
+                    assert "cuisine" in row.draft_json
+                assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
         finally:
             server.should_exit = True
             thread.join(5)
@@ -184,6 +216,8 @@ def test_independent_branches_signed_and_old_runtimes_fall_back(db_ready, monkey
     assert preview["external_calls"] is False
     assert preview["branches"]["breakfast"][1]["port"] == "true_target"
     assert preview["branches"]["dinner"][1]["port"] == "false_target"
+    assert [change["meal"] for change in preview["changes"]] == ["Завтрак", "Ужин"]
+    assert all(change["before"] == "Встроенный сценарий Food_Porn" for change in preview["changes"])
     version = {"revision": 1, "confirm": True}
     assert owner.post(PATH + "/release", headers=headers, json=version).status_code == 409
 
@@ -208,3 +242,44 @@ def test_independent_branches_signed_and_old_runtimes_fall_back(db_ready, monkey
         "revision": 2, "confirm": True, "version": 0,
     }).json()["active"] == 0
     assert remote.get(GRAPH_PATH_ROUTES, headers=pull_headers(path=GRAPH_PATH_ROUTES)).json()["version"] == 0
+
+
+def test_release_receipt_requires_runtime_ack_and_cannot_be_refreshed_by_replays(db_ready, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("OMNI_FLEET_DIRECT_FOOD_PORN_SECRET", SECRET)
+    owner = operator(monkeypatch)
+    visitor = registered("receiptvisitor")
+    auth = {"X-Omni-CSRF": owner.cookies["omni_portal_csrf"]}
+    status_path = PATH + "/runtime"
+    assert visitor.get(status_path).status_code == 403
+    assert visitor.get(PATH + "/versions/0").status_code == 403
+    remote = TestClient(app)
+    now = int(time.time())
+    assert receipt(remote, 0).status_code == 409
+    raw = heartbeat()
+    remote.post("/api/v1/events", content=raw, headers=signed_raw(raw))
+    assert remote.get(GRAPH_PATH_ROUTES, headers=pull_headers(path=GRAPH_PATH_ROUTES)).status_code == 200
+    assert owner.get(status_path).json()["receipt"]["state"] == "unreported"
+    assert receipt(remote, 0, ident=457).status_code == 409
+    assert receipt(remote, 0, secret="x" * 64).status_code == 403
+    assert receipt(remote, False).status_code == 422
+    assert receipt(remote, 0, stamp=now - 100).status_code == 403
+    assert receipt(remote, 0, stamp=now - 20).status_code == 204
+    assert owner.get(status_path).json()["receipt"]["state"] == "confirmed"
+    assert "встроенный порядок" in owner.get("/admin/fleet").text
+    canvas = managed.food_branch_canvas(source_canvas(FOOD_MENU)).model_dump()
+    assert owner.put(PATH + "/draft", headers=auth, json={"canvas": canvas, "revision": 0}).status_code == 200
+    release = owner.post(PATH + "/release", headers=auth, json={"revision": 1, "confirm": True})
+    assert release.json()["active"] == 1
+    assert owner.get(status_path).json()["receipt"]["state"] == "different"
+    response = owner.get(PATH + "/versions/1")
+    assert response.status_code == 200 and response.headers["Cache-Control"] == "no-store"
+    assert "Завтрак" in response.json()["preview"] and response.json()["canvas"] == canvas
+    assert owner.get(PATH + "/versions/2").status_code == 404
+    assert remote.get(GRAPH_PATH_ROUTES, headers=pull_headers(path=GRAPH_PATH_ROUTES)).json()["version"] == 1
+    assert owner.get(status_path).json()["receipt"]["state"] == "different"
+    assert receipt(remote, 1, stamp=now).status_code == 204
+    assert receipt(remote, 0, stamp=now - 20).status_code == 204
+    assert receipt(remote, 0, stamp=now).status_code == 204
+    assert owner.get(status_path).json()["receipt"] == {"state": "confirmed", "version": 1, "seen": now}
+    with session_factory()() as db:
+        assert menu_receipt(db, 1, now=now + 181)["state"] == "stale"

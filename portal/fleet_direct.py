@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
-from sqlalchemy import BigInteger, Column, String, Table, select, update
+from sqlalchemy import BigInteger, Column, Integer, String, Table, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import SQLAlchemyError
@@ -30,6 +30,9 @@ MAX_AGE = 90
 GRAPH_PATH = "/internal/owned-bots/food-porn/menu-steps/v1"
 GRAPH_PATH_EXTENDED = "/internal/owned-bots/food-porn/menu-steps/v2"
 GRAPH_PATH_ROUTES = "/internal/owned-bots/food-porn/menu-steps/v3"
+RECEIPT_PATH = GRAPH_PATH_ROUTES + "/receipt"
+RECEIPT_DOMAIN = b"MENU-RECEIPT-V1\n"
+RECEIPT_MAX_AGE = 180  # Same lifetime as Food_Porn's verified plan.
 router = APIRouter()
 
 signals = Table(
@@ -40,6 +43,8 @@ signals = Table(
     Column("menu_graph_epoch", BigInteger, nullable=True),
     Column("menu_graph_v2_epoch", BigInteger, nullable=True),
     Column("menu_graph_v3_epoch", BigInteger, nullable=True),
+    Column("menu_receipt_epoch", BigInteger, nullable=True),
+    Column("menu_receipt_version", Integer, nullable=True),
 )
 
 
@@ -206,3 +211,74 @@ def pull_food_menu_steps(request: Request):
         "X-Graph-Signature": hmac.digest(secret.encode(), domain + nonce.encode() + b"\n" + raw,
                                         "sha256").hex(),
     })
+
+
+def menu_receipt(db, active: int, *, now: int | None = None) -> dict:
+    result = {"state": "unreported", "version": None, "seen": None}
+    if not configured_secret() or not lead_intake_configured():
+        return result
+    now = int(time.time()) if now is None else now
+    row = db.execute(select(signals.c.menu_receipt_version, signals.c.menu_receipt_epoch)
+                     .where(signals.c.bot_key == BOT_KEY)).one_or_none()
+    if row and row.menu_receipt_version is not None and row.menu_receipt_epoch is not None:
+        version, seen = row
+        state = ("stale" if not 0 <= now - seen < RECEIPT_MAX_AGE
+                 else "confirmed" if version == active else "different")
+        result = {"state": state, "version": version, "seen": seen}
+    return result
+
+
+def _record_menu_receipt(ident: int, stamp: int, now: int, version: int) -> None:
+    seen = stamp
+    try:
+        with session_factory()() as db:
+            # An older or repeated receipt must not renew the proof. A receipt
+            # for a prior release is allowed: it explains a rollout mismatch.
+            trusted = (
+                (signals.c.bot_key == BOT_KEY) & (signals.c.telegram_bot_id == ident)
+                & (signals.c.observed_epoch >= now - int(STALE_AFTER.total_seconds()))
+                & (signals.c.menu_graph_v3_epoch >= now - MAX_AGE)
+            )
+            changed = db.execute(update(signals).where(
+                trusted, signals.c.menu_receipt_epoch.is_(None) | (signals.c.menu_receipt_epoch < seen),
+            ).values(menu_receipt_epoch=seen, menu_receipt_version=version))
+            if changed.rowcount != 1 and db.scalar(select(signals.c.bot_key).where(trusted)) is None:
+                raise HTTPException(409, "Direct trusted graph read required")
+            db.commit()
+    except SQLAlchemyError:
+        raise HTTPException(503, "Receipt storage unavailable") from None
+
+
+@router.post(RECEIPT_PATH, include_in_schema=False)
+async def receive_menu_receipt(request: Request):
+    secret = configured_secret()
+    if not secret or not lead_intake_configured():
+        raise HTTPException(404)
+    stamp = request.headers.get("X-Timestamp", "")
+    signature = request.headers.get("X-Signature", "")
+    now = int(time.time())
+    if (not re.fullmatch(r"[0-9]{1,12}", stamp) or not -5 <= now - int(stamp) <= MAX_AGE
+            or not re.fullmatch(r"[a-f0-9]{64}", signature)):
+        raise HTTPException(403)
+    raw = bytearray()
+    try:
+        async for chunk in request.stream():
+            if len(raw) + len(chunk) > MAX_BODY:
+                raise HTTPException(413, "Receipt too large")
+            raw.extend(chunk)
+    except ClientDisconnect:
+        raise HTTPException(400, "Incomplete receipt") from None
+    expected = hmac.digest(secret.encode(), RECEIPT_DOMAIN + stamp.encode() + b"\n" + raw, "sha256").hex()
+    if not hmac.compare_digest(signature, expected):
+        raise HTTPException(403)
+    try:
+        payload = json.loads(raw)
+        if not isinstance(payload, dict) or set(payload) != {"bot_id", "version"}:
+            raise ValueError
+        ident, version = payload["bot_id"], payload["version"]
+        if type(ident) is not int or not 0 < ident < 2**52 or type(version) is not int or not 0 <= version < 2**31:
+            raise ValueError
+    except (ValueError, UnicodeError, RecursionError):
+        raise HTTPException(422, "Invalid receipt") from None
+    await run_in_threadpool(_record_menu_receipt, ident, int(stamp), now, version)
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})

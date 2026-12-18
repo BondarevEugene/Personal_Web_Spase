@@ -435,7 +435,7 @@
     if (saved) $("drafts").value = saved.id;
   }
   function setCanvas(data, identity) {
-    canvas = copy(data); saved = identity; dirty = false; trace = []; selection = null; arm = null;
+    canvas = copy(data); saved = identity; dirty = false; trace = []; mealTraces = null; selection = null; arm = null;
     $("menu").open = false; closePalette(); showHistory(false);
     $("title").value = canvas.name; fit();
     if (mobile()) {
@@ -658,6 +658,35 @@
     await api(`pilot/${run.id}`, "DELETE");
     run = null; newEntry(); drawPilot(); await refreshRuns();
   }));
+  function drawReceipt(proof, active) {
+    const label = (version) => version ? `версия ${version}` : "встроенный порядок";
+    const node = $("runtime-proof");
+    node.dataset.state = proof?.state || "unreported";
+    if (!proof?.seen) {
+      node.textContent = "Подтверждения от Food_Porn ещё нет. Публикация на портале не означает, что бот принял схему.";
+      return;
+    }
+    const seen = new Date(proof.seen * 1000).toLocaleString("ru", {dateStyle:"short", timeStyle:"short"});
+    const last = `Последнее подтверждение: ${seen} (время устройства).`;
+    const current = `На портале: ${label(active)}.`;
+    node.textContent = proof.state === "confirmed"
+      ? `Бот принял: ${label(proof.version)}. ${last}`
+      : proof.state === "different"
+        ? `${current} Бот пока подтвердил другой маршрут: ${label(proof.version)}. ${last}`
+        : `${current} Подтверждение устарело. Последний известный маршрут: ${label(proof.version)}. ${last}`;
+  }
+  async function refreshReceipt() {
+    const result = await api(`managed/${management.key}/runtime`);
+    management.ready = result.ready;
+    $("release-publish").disabled = !result.ready || !$("release-preview").textContent || dirty;
+    drawReceipt(result.receipt, result.active);
+    if (result.active !== managementState.active) {
+      $("release-publish").disabled = true;
+      $("release-rollback").disabled = true;
+      $("release-state").textContent = "Рабочая версия изменилась в другой вкладке. Обновите страницу.";
+    }
+    return result.active === managementState.active;
+  }
   function drawReleaseState() {
     if (!management) return;
     const active = managementState.active;
@@ -671,7 +700,8 @@
     history.replaceChildren(option(foodSteps ? "Встроенный порядок" : "Встроенный ответ", "0"));
     for (const version of managementState.history) history.append(option(`Версия ${version}`, version));
     history.value = active ? String(active) : "0";
-    $("release-rollback").disabled = !managementState.history.length;
+    $("release-rollback").disabled = true;
+    $("archive-details").hidden = true;
     $("release-publish").disabled = true;
     $("release-state").textContent = !management.ready ?
       (foodSteps ? "Ждём, пока Food_Porn подтвердит поддержку нового маршрута." : "Рабочий бот ещё не подключён.") :
@@ -683,24 +713,61 @@
       drawReleaseState();
       $("release-modal").showModal();
       $("release-preview").textContent = "";
+      if (foodSteps) {
+        $("release-changes").textContent = "Сохраните черновик, чтобы увидеть разницу.";
+        $("runtime-proof").textContent = "Проверяем последнее подтверждение…";
+        if (!(await refreshReceipt())) return;
+        $("release-state").textContent = !management.ready
+          ? "Сейчас бот не подтвердил поддержку публикации маршрута."
+          : dirty || !managementState.revision ? "Сначала сохраните черновик." : "Можно опубликовать сохранённый черновик.";
+      }
       if (!managementState.revision || dirty) return;
       const result = await api(`managed/${management.key}/preview`, "POST",
         {canvas:managementState.canvas, revision:managementState.revision});
       $("release-preview").textContent = result.reply;
+      if (foodSteps) {
+        $("release-changes").textContent = (result.changes || []).map(
+          (change) => `${change.meal}\nБыло: ${change.before}\nСтанет: ${change.after}`
+        ).join("\n\n") || "Порядок шагов не меняется.";
+      }
       $("release-publish").disabled = !management.ready;
     }));
     const switchVersion = (version) => perform(async () => {
       if (version === null && (dirty || !management.ready)) return;
       if (!window.confirm(version === null ? (foodSteps ? "Применить порядок к новым меню в Food_Porn?" :
           "Применить этот ответ к новым заявкам в рабочем Telegram-боте?") :
-          "Восстановить выбранную рабочую версию для новых заявок?")) return;
+          (foodSteps ? "Восстановить маршрут для новых меню? Начатые заказы не изменятся." :
+            "Восстановить выбранную рабочую версию для новых заявок?"))) return;
       managementState = await api(`managed/${management.key}/release`, "POST",
         {revision:managementState.revision, confirm:true, version});
       $("release-modal").close(); drawReleaseState();
-      notice(version === null ? (foodSteps ? "Порядок опубликован для новых меню." :
+      notice(version === null ? (foodSteps ? "Маршрут опубликован. Подтверждение бота видно в окне «Выпуск и откат»." :
         "Подтверждение опубликовано. Оно применяется к новым заявкам.") :
         "Рабочая версия восстановлена. Черновик не изменён.");
     });
+    if (foodSteps) $("runtime-refresh").addEventListener("click", () => perform(refreshReceipt));
+    $("release-history").addEventListener("change", () => {
+      $("archive-details").hidden = true;
+      $("release-rollback").disabled = Number($("release-history").value) === managementState.active;
+    });
+    async function inspectVersion(asDraft) {
+      const version = Number($("release-history").value);
+      if (asDraft && dirty && !window.confirm("Заменить несохранённые правки выбранной версией?")) return;
+      const result = await api(`managed/${management.key}/versions/${version}`);
+      if (Number($("release-history").value) !== version || !$("release-modal").open) return;
+      if (asDraft) {
+        $("release-modal").close();
+        setCanvas(result.canvas, null);
+        markEdited();
+        notice("Версия открыта для редактирования. Рабочий сценарий не изменён.");
+        return;
+      }
+      $("archive-title").textContent = version ? `Версия ${version} · без применения` : "Встроенный сценарий";
+      $("archive-preview").textContent = result.preview;
+      $("archive-details").hidden = false;
+    }
+    $("release-inspect").addEventListener("click", () => perform(() => inspectVersion(false)));
+    $("release-copy").addEventListener("click", () => perform(() => inspectVersion(true)));
     $("release-publish").addEventListener("click", () => switchVersion(null));
     $("release-rollback").addEventListener("click", () => {
       const version = Number($("release-history").value);

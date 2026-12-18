@@ -325,6 +325,18 @@ def switch(db, binding: ScenarioBinding, *, actor: str, revision: int, to_versio
     return get_state(db, binding)
 
 
+def version_canvas(db, binding: ScenarioBinding, version: int) -> Canvas:
+    if version:
+        release = db.get(ManagedBotGraphRelease, (binding.key, version))
+        if release is None:
+            raise LookupError("Нет такой версии этого сценария.")
+        canvas = Canvas.model_validate_json(release.canvas_json)
+    else:
+        canvas = source_canvas(binding)
+    validate_binding(binding, canvas)
+    return canvas
+
+
 def runtime_reply(db, binding: ScenarioBinding, number: str, promise: str) -> str:
     # This adapter is pure. The existing authenticated Telegram handler retains
     # routing, rate limits, permissions, idempotency and the single reply path.
@@ -339,6 +351,10 @@ def runtime_reply(db, binding: ScenarioBinding, number: str, promise: str) -> st
     except (ValueError, SQLAlchemyError) as exc:
         logger.warning("Managed confirmation unavailable (%s); using built-in text", type(exc).__name__)
     return render_reply(DEFAULT_REPLY, number, promise)
+
+
+def food_release_number(db) -> int:
+    return db.scalar(select(ManagedBotGraph.active).where(ManagedBotGraph.key == FOOD_MENU.key)) or 0
 
 
 def active_food_routes(db) -> tuple[int, dict[str, tuple[str, ...]]]:

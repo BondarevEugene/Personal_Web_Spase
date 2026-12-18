@@ -11,3 +11,6 @@
 .fleet-map-node::before{content:"";position:absolute;left:-1.1rem;width:1.05rem;top:1.3rem;border-top:1px solid var(--branch-line)}
 .fleet-map-node h4{margin:.2rem 0;font-size:1.03rem}.fleet-observed .fleet-map-node small{color:#bfcde2}
 @media(max-width:690px){.fleet-map-hub{display:block;padding:.8rem}.fleet-map-branches{grid-template-columns:1fr;gap:.55rem;padding-top:.6rem}.fleet-map-branches::before{left:0;height:.6rem}}
+.fleet-map-node .fleet-receipt{border-inline-start:3px solid #8293a9;padding-inline-start:.65rem;margin-top:.7rem}
+.fleet-map-node .fleet-receipt[data-state=confirmed]{border-color:#75dacf;color:#bdf5ec}
+.fleet-map-node .fleet-receipt[data-state=different],.fleet-map-node .fleet-receipt[data-state=stale]{border-color:#f0ae67;color:#ffe0b3}
