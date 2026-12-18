@@ -4,7 +4,7 @@
 <section class="ops-module" aria-label="Обзор ботов">
 <div class="grid">{% for label,value in metrics.items() %}<article class="tile"><small>{{ label }}</small><strong>{{ value }}</strong></article>{% endfor %}</div>
 </section>
-<link rel="stylesheet" href="/studio-assets/fleet-map.css?v=1">
+<link rel="stylesheet" href="/studio-assets/fleet-map.css?v=2">
 <section class="ops-module fleet-map" aria-labelledby="fleet-map-title">
   <header class="fleet-map-hub">
     <div><small>OMNIFACTORY / BOT FLEET</small><h2 id="fleet-map-title">Карта подключённых ботов</h2>
@@ -26,7 +26,20 @@
         {% if direct.telegram_id %}<p>Telegram ID: {{ direct.telegram_id }}<br>Последний сигнал: {{ direct.heartbeat_utc }}</p>{% endif %}
         {% if direct.mini_crm_url %}<a href="{{ direct.mini_crm_url }}" rel="noreferrer">Открыть Mini CRM в Telegram ↗</a>{% endif %}
         <p><a href="/automation/canvas/managed/{{ food_graph.key }}">Управлять шагами создания меню ↗</a></p>
-        <p>{{ "Бот получает опубликованные шаги" if food_graph_ready else "Черновик доступен; ждём сигнал адаптера Food_Porn" }}.</p>
+        <p class="fleet-receipt" data-state="{{ food_receipt.state if food_receipt else 'unreported' }}">
+          {% if food_receipt and food_receipt.state == "confirmed" %}
+            Бот подтвердил: {{ "версия " ~ food_receipt.version if food_receipt.version else "встроенный порядок" }}.
+          {% elif food_receipt and food_receipt.state == "different" %}
+            Портал: {{ "версия " ~ food_active if food_active else "встроенный порядок" }}.
+            Бот: {{ "версия " ~ food_receipt.version if food_receipt.version else "встроенный порядок" }}.
+          {% elif food_receipt and food_receipt.state == "stale" %}
+            Подтверждение маршрута устарело.
+          {% elif food_graph_ready %}
+            Связь с редактором есть. Версия маршрута ещё не подтверждена.
+          {% else %}
+            Черновик доступен. Ждём сигнал адаптера Food_Porn.
+          {% endif %}
+        </p>
       </article>
       {% endif %}
     </section>

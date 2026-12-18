@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Полотно процессов · OmniFactory</title>
-<link rel="stylesheet" href="/studio-assets/process-canvas.css?v=8">
-<script src="/studio-assets/process-canvas.js?v=8" defer></script>
+<link rel="stylesheet" href="/studio-assets/process-canvas.css?v=9">
+<script src="/studio-assets/process-canvas.js?v=9" defer></script>
 </head><body><main class="pc-app">
 <div id="process-bootstrap" hidden data-csrf="{{ csrf_token }}" data-initial='{{ initial|tojson }}'></div>
 <header class="pc-top">
@@ -104,18 +104,37 @@
   <p>Изменится только подтверждение после сохранения заявки. Сбор данных и права доступа остаются в коде бота.</p>
   {% endif %}
   <p id="pc-release-state" role="status"></p>
+  {% if binding.adapter == "food.menu-steps.v1" %}
+  <section class="pc-receipt" aria-labelledby="pc-runtime-heading">
+    <h3 id="pc-runtime-heading">Что подтвердил бот</h3>
+    <p id="pc-runtime-proof" role="status"></p>
+    <button type="button" id="pc-runtime-refresh">Обновить статус бота</button>
+  </section>
+  {% endif %}
   <h3>{{ "Предпросмотр маршрута" if binding.adapter == "food.menu-steps.v1" else "Предпросмотр ответа" }}</h3>
   <pre id="pc-release-preview" class="pc-release-preview"></pre>
   {% if binding.adapter == "food.menu-steps.v1" %}
+  <section aria-labelledby="pc-release-changes-title">
+    <h3 id="pc-release-changes-title">Что изменится при публикации</h3>
+    <pre id="pc-release-changes" class="pc-release-preview"></pre>
+  </section>
   <details class="pc-release-live">
-    <summary>Что сейчас работает у клиентов</summary>
+    <summary>Маршрут, выбранный на портале</summary>
     <pre id="pc-live-routes" class="pc-release-preview"></pre>
   </details>
   {% endif %}
   <button id="pc-release-publish" class="pc-primary" type="button">{{ "Опубликовать порядок шагов" if binding.adapter == "food.menu-steps.v1" else "Опубликовать подтверждение" }}</button>
   <hr>
   <label>Восстановить рабочую версию <select id="pc-release-history"></select></label>
-  <button id="pc-release-rollback" type="button">Восстановить</button>
+  <div class="pc-version-actions">
+    <button id="pc-release-inspect" type="button">Посмотреть версию</button>
+    <button id="pc-release-copy" type="button">Открыть как черновик</button>
+    <button id="pc-release-rollback" type="button">Восстановить</button>
+  </div>
+  <div id="pc-archive-details" hidden>
+    <h3 id="pc-archive-title"></h3>
+    <pre id="pc-archive-preview" class="pc-release-preview"></pre>
+  </div>
 </dialog>
 {% endif %}
 <dialog id="pc-integration-modal" class="pc-modal" aria-labelledby="pc-integration-title">

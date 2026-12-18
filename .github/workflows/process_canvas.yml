@@ -19,6 +19,8 @@ on:
       - "portal/migrations/versions/20261218_portal_45_food_steps.py"
       - "portal/migrations/versions/20261218_portal_46_menu_intake.py"
       - "portal/migrations/versions/20261218_portal_47_meal_routes.py"
+      - "portal/migrations/versions/20261218_portal_48_menu_receipt.py"
+      - "tests/test_fleet_direct.py"
       - "tests/test_food_steps_graph.py"
       - "tests/test_admin_swarms_ux.py"
       - "templates/admin_swarms.html"
@@ -53,6 +55,7 @@ jobs:
       - run: python -m pip install -r requirements.txt "ruff>=0.9,<1" "pytest>=8,<10" "playwright>=1.50,<2"
       - run: python -m playwright install --with-deps chromium
       - run: python -m ruff check automation/engine.py automation/process_canvas.py automation/process_pilot.py automation/process_sheets.py automation/integration_catalog.py portal/process_canvas_routes.py portal/managed_bot_graphs.py portal/migrations/versions/20261218_portal_44_managed_bots.py tests/test_managed_bot_graphs.py tests/test_process_canvas.py tests/test_process_pilot.py tests/test_process_sheets.py
+      - run: python -m ruff check routers/admin.py portal/fleet_direct.py portal/migrations/versions/20261218_portal_48_menu_receipt.py tests/test_fleet_direct.py tests/test_food_steps_graph.py
       - run: node --check omni_site/static/process-canvas.js
       - run: python -m pytest -q tests/test_food_steps_graph.py tests/test_admin_swarms_ux.py tests/test_managed_bot_graphs.py tests/test_studio_telegram_support.py tests/test_fleet_direct.py tests/test_fleet_gateway.py tests/test_process_canvas.py tests/test_process_pilot.py tests/test_process_sheets.py tests/test_automation_engine.py tests/test_automation_api.py tests/test_automation_studio.py tests/test_automation_schedule.py tests/test_bot_lab.py tests/test_portal_route_contract.py tests/test_platform_navigation.py
         env:

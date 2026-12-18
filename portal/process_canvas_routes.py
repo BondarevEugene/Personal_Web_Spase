@@ -48,7 +48,7 @@ from automation.process_sheets import (
 )
 from portal import managed_bot_graphs as managed
 from portal.db import lead_intake_configured, session_factory
-from portal.fleet_direct import menu_graph_ready
+from portal.fleet_direct import menu_graph_ready, menu_receipt
 from portal.models import (
     AutomationWorkflow,
     Customer,
@@ -166,8 +166,40 @@ def managed_page(request: Request, ident: str):
         food = binding == managed.FOOD_MENU
         if food:
             state["canvas"] = managed.food_branch_canvas(Canvas.model_validate(state["canvas"])).model_dump()
+            state["receipt"] = menu_receipt(db, state["active"])
         ready = _managed_ready(binding, db, route_graph=food)
     return _render_canvas(request, user, binding=binding, state=state, management_ready=ready)
+
+
+@router.get("/managed/{ident}/runtime")
+def managed_runtime(request: Request, ident: str):
+    with session_factory()() as db:
+        require_operator(request, db)
+        binding = _binding(ident)
+        if binding != managed.FOOD_MENU:
+            raise HTTPException(404)
+        active = managed.food_release_number(db)
+        return _data({"active": active, "receipt": menu_receipt(db, active),
+                      "ready": _managed_ready(binding, db, route_graph=True)})
+
+
+@router.get("/managed/{ident}/versions/{version}")
+def inspect_managed_version(request: Request, ident: str, version: int):
+    with session_factory()() as db:
+        require_operator(request, db)
+        binding = _binding(ident)
+        if not 0 <= version < 2**31:
+            raise HTTPException(404)
+        try:
+            canvas = managed.version_canvas(db, binding, version)
+            preview = managed.preview(binding, canvas, confirmation_promise())
+            if binding == managed.FOOD_MENU:
+                canvas = managed.food_branch_canvas(canvas)
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from None
+        except ValueError:
+            raise HTTPException(422, "Не удалось прочитать архивную схему.") from None
+        return _data({"canvas": canvas.model_dump(), "preview": preview["reply"]})
 
 
 @router.put("/managed/{ident}/draft")
@@ -198,7 +230,17 @@ async def preview_managed_draft(request: Request, ident: str):
         try:
             binding = _binding(ident)
             canvas = managed.food_editor_canvas(payload.canvas) if binding == managed.FOOD_MENU else payload.canvas
-            return _data(managed.preview(binding, canvas, confirmation_promise()))
+            preview = managed.preview(binding, canvas, confirmation_promise())
+            if binding == managed.FOOD_MENU:
+                version, live = managed.active_food_routes(db)
+                draft = managed.compile_food_routes(canvas)
+                preview["changes"] = [
+                    {"meal": label, "before": (" → ".join(managed.STEP_LABELS[step] for step in live[meal])
+                                               if version else "Встроенный сценарий Food_Porn"),
+                     "after": " → ".join(managed.STEP_LABELS[step] for step in draft[meal])}
+                    for meal, (_, _, label) in managed.MEAL_ROUTES.items() if not version or draft[meal] != live[meal]
+                ]
+            return _data(preview)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
 
