@@ -1,0 +1,5 @@
+.ch-owner-body{margin:0;min-height:100vh;background:#111826;color:#edf4ff;font:1rem/1.5 system-ui,sans-serif}
+.ch-owner-body *{box-sizing:border-box}.ch-owner-body a{color:#a9d6ff}
+.ch-owner-body main,.ch-owner-top{width:min(100%,1168px);margin:auto;padding:1rem}
+.ch-owner-top{display:flex;justify-content:space-between;gap:.5rem;border-bottom:1px solid #334869}
+.ch-owner-top a{font-weight:700;text-decoration:none}
