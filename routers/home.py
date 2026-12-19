@@ -35,15 +35,24 @@ async def home(request: Request):
     return render(request, "index.html")
 
 
-@router.get("/automation/control", response_class=HTMLResponse)
-async def automation_control(request: Request):
-    """Authenticated operational console backed by Automation Engine API."""
+@router.get("/automation/control", include_in_schema=False)
+async def legacy_automation_control():
+    """Keep old bookmarks without maintaining a second workspace."""
+    return RedirectResponse("/automation/studio/runs", status_code=307, headers={"Cache-Control": "no-store"})
+
+
+@router.get("/automation/studio/runs", response_class=HTMLResponse)
+async def automation_run_journal(request: Request):
+    """Authenticated Automation Studio view backed by the same customer-scoped API."""
     secure_request(request)
     with session_factory()() as db:
         if current_customer(request, db) is None:
-            return RedirectResponse("/account/login", status_code=303)
+            return RedirectResponse(
+                "/account/login?next=/automation/studio/runs", status_code=303,
+                headers={"Cache-Control": "no-store"},
+            )
     response = render(request, "automation_control.html")
-    response.headers["Cache-Control"] = "no-store"
+    response.headers.update({"Cache-Control": "private, no-store", "Vary": "Cookie"})
     return response
 
 

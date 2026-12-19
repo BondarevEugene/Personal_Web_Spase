@@ -105,7 +105,7 @@ def unsuccessful_login(key: str):
     _LOGIN_ATTEMPTS[key].append(time.monotonic())
 
 
-WORKSPACE_LOGIN_TARGETS = frozenset({"/automation/canvas", "/bots/lab"})
+WORKSPACE_LOGIN_TARGETS = frozenset({"/automation/canvas", "/automation/studio/runs", "/bots/lab"})
 
 
 def _workspace_login_target(value: str) -> str:

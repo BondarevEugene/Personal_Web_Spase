@@ -67,7 +67,7 @@ jobs:
         if: matrix.group == 'automation'
         run: |
           python -m ruff check automation/connection_health.py automation/connection_vault.py automation/oauth_providers.py automation/oauth_state.py automation/connector_diagnostics.py api/automation_connections.py api/automation_oauth.py
-          python -m pytest -q tests/test_automation_connections.py tests/test_connector_diagnostics.py tests/test_connection_health.py tests/test_automation_oauth.py tests/test_connection_vault.py tests/test_automation_control_center.py tests/test_automation_template_install.py tests/test_automation_flagship.py
+          python -m pytest -q tests/test_automation_connections.py tests/test_connector_diagnostics.py tests/test_connection_health.py tests/test_automation_oauth.py tests/test_connection_vault.py tests/test_automation_control_center.py tests/test_automation_journal_navigation.py tests/test_automation_template_install.py tests/test_automation_flagship.py
       - name: Telegram production and persistence contracts
         if: matrix.group == 'telegram'
         run: |

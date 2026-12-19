@@ -1,0 +1,5 @@
+.automation-workspace-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px;padding:0 0 10px;border-bottom:1px solid #45638470}
+.automation-workspace-tabs a{display:inline-flex;min-height:44px;align-items:center;padding:0 14px;border:1px solid transparent;border-radius:10px;color:#bbd3ed;font-weight:700;font-size:.9rem;text-decoration:none}
+.automation-workspace-tabs a:hover{background:#1d3551}
+.automation-workspace-tabs a[aria-current=page]{color:#e4f9ff;background:#1d3957;border-color:#527ca3}
+.automation-workspace-tabs a:focus-visible{outline:2px solid #92deed;outline-offset:3px}
