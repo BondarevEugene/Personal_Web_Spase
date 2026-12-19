@@ -18,6 +18,8 @@ from zoneinfo import ZoneInfo
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from portal.platform_roles import role_ids
+
 REPORT_PATH = "/internal/omni/v1/finance"
 MAX_RESPONSE = 200 * 1024
 REPORT_READ_TIMEOUT_SECONDS = 20
@@ -103,7 +105,7 @@ def period_from_form(bucket: str, year: int | None, *, today: datetime | None = 
 
 
 def finance_operator_ids() -> set[str]:
-    return {value.strip().lower() for value in os.getenv("OMNI_FINANCE_OPERATOR_IDS", "").split(",") if value.strip()}
+    return role_ids("finance")
 
 
 def source_configuration() -> tuple[Source, ...]:

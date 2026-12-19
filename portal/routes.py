@@ -36,6 +36,7 @@ from portal.models import (
     SupportTicket,
     utcnow,
 )
+from portal.platform_roles import RegistrationInvite
 from portal.security import (
     SESSION_COOKIE,
     hash_password,
@@ -108,7 +109,7 @@ def unsuccessful_login(key: str):
 WORKSPACE_LOGIN_TARGETS = frozenset({
     "/automation/canvas", "/automation/studio/runs", "/bots/lab",
     "/admin/bots/api", "/admin/fleet/registry", "/admin/integrations",
-    "/bots/lab/cloud-access", "/admin/integrations/clients",
+    "/admin/roles", "/bots/lab/cloud-access", "/admin/integrations/clients",
     "/admin/fleet/food_porn/passport/cloud", "/admin/fleet/web_factory/passport/cloud",
 })
 
@@ -160,6 +161,12 @@ def register(request: Request, csrf_token: str = Form(""), username: str = Form(
         return form_page(request, "auth.html", mode="register", error=problem, auth_lang=lang)
 
     with session_factory()() as db:
+        if db.scalar(select(RegistrationInvite.id).where(
+            RegistrationInvite.expires_at > utcnow(),
+            or_(RegistrationInvite.pending_login == username, RegistrationInvite.pending_email == email),
+        )):
+            return form_page(request, "auth.html", mode="register",
+                             error="Для этого логина или адреса нужно открыть приглашение.", auth_lang=lang)
         # Unique constraints remain the final arbiter of concurrent registrations.
         if db.scalar(select(Customer.id).where(or_(Customer.email == email,
                                                     Customer.username == username))):

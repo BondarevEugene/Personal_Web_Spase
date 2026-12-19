@@ -5,7 +5,6 @@ explicitly allowlisted by immutable customer UUID in OMNI_SUPPORT_OPERATOR_IDS.
 """
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from fastapi import APIRouter, Form, HTTPException, Query, Request
@@ -22,6 +21,7 @@ from portal.models import (
     SupportTicket,
     utcnow,
 )
+from portal.platform_roles import role_ids
 from portal.routes import _SUPPORT_STATUS, current_customer, form_page
 from portal.security import secure_request, verify_csrf
 from portal.support_attention import support_reply_queue
@@ -42,12 +42,7 @@ ALLOWED_TRANSITIONS = {
 
 
 def operator_ids() -> set[str]:
-    # No default administrator and no access granted by the tenant-owned role.
-    return {
-        part.strip().lower()
-        for part in os.getenv("OMNI_SUPPORT_OPERATOR_IDS", "").split(",")
-        if part.strip()
-    }
+    return role_ids("support")
 
 
 def require_operator(request: Request, db) -> Customer:
