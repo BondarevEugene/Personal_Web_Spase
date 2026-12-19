@@ -1,0 +1,23 @@
+{% extends "cloud_access_owner_shell.html" %}
+{% block title %}Закрытая регистрация · OmniFactory{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/cloud-hub.css?v=1">{% if step == "open" %}<script defer src="/studio-assets/private-signup.js?v=1"></script>{% endif %}{% endblock %}
+{% block content %}
+<div class="ch-shell"><section class="ch-panel"><h1>Закрытая регистрация</h1>
+{% if step == "open" %}
+<p id="invite-status">Откройте полную одноразовую ссылку из приглашения.</p>
+<form id="invite-open" action="/account/invite/open" method="post" class="ch-form" hidden>
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="code">
+<button type="submit" class="ch-primary">Продолжить</button></form>
+{% elif step == "password" %}
+<p>Логин: <strong>{{ invite_login }}</strong>. Пароль выбираете только вы.</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<form action="/account/invite/accept" method="post" class="ch-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="code" value="{{ code }}">
+<label>Пароль<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label>
+<label>Повторите пароль<input name="password_repeat" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label>
+<button class="ch-primary" type="submit">Создать аккаунт и войти</button></form>
+{% else %}
+<p role="status">Приглашение просрочено, отозвано, уже использовано или аккаунт создан другим способом. Попросите новое приглашение или войдите.</p><a href="/account/login">Войти</a>
+{% endif %}
+</section></div>
+{% endblock %}

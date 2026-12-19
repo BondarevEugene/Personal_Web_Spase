@@ -7,7 +7,7 @@
   const svg = "http://www.w3.org/2000/svg";
   const view = $("board").parentElement;
   let canvas = copy(example), selection = null, arm = null, trace = [], dirty = false, busy = false;
-  let managementState = management?.state;
+  let managementState = management?.state, releaseOutdated = false;
   let routeMeal = "breakfast", mealTraces = null;
   const foodSteps = management?.mode === "food.menu-steps.v1";
   const storefront = management?.mode === "food.storefront.v1";
@@ -536,8 +536,12 @@
   async function perform(action) {
     if (busy) return;
     busy = true; $("run").disabled = true; $("save").disabled = true;
+    syncReleaseControls();
     try { await action(); } catch (error) { notice(error.message || "Ошибка запроса."); }
-    finally { busy = false; $("run").disabled = false; $("save").disabled = false; }
+    finally {
+      busy = false; $("run").disabled = false; $("save").disabled = false;
+      syncReleaseControls();
+    }
   }
   for (const [key, label] of Object.entries(fixtures)) $("fixture").append(option(label, key));
   $("fixture").value = "known";
@@ -763,14 +767,24 @@
         ? `${current} Бот пока подтвердил другой маршрут: ${label(proof.version)}. ${last}`
         : `${current} Подтверждение устарело. Последний известный маршрут: ${label(proof.version)}. ${last}`;
   }
+  function syncReleaseControls() {
+    if (!management) return;
+    const inDialog = $("release-modal").open;
+    const blocked = busy || !inDialog || releaseOutdated;
+    $("release-history").disabled = blocked;
+    $("release-inspect").disabled = blocked;
+    $("release-copy").disabled = blocked;
+    $("release-rollback").disabled = blocked || Number($("release-history").value) === managementState.active;
+    $("release-publish").disabled = blocked || !management.ready || dirty ||
+      !managementState.revision || !$("release-preview").textContent;
+    if (monitored) $("runtime-refresh").disabled = busy || !inDialog;
+  }
   async function refreshReceipt() {
     const result = await api(`managed/${management.key}/runtime`);
     management.ready = result.ready;
-    $("release-publish").disabled = !result.ready || !$("release-preview").textContent || dirty;
+    releaseOutdated = result.active !== managementState.active;
     drawReceipt(result.receipt, result.active);
-    if (result.active !== managementState.active) {
-      $("release-publish").disabled = true;
-      $("release-rollback").disabled = true;
+    if (releaseOutdated) {
       $("release-state").textContent = "Рабочая версия изменилась в другой вкладке. Обновите страницу.";
     } else {
       $("release-state").textContent = !result.ready
@@ -778,10 +792,11 @@
         : dirty || !managementState.revision ? "Сначала сохраните черновик."
           : "Можно опубликовать сохранённый черновик.";
     }
-    return result.active === managementState.active;
+    return !releaseOutdated;
   }
   function drawReleaseState() {
     if (!management) return;
+    releaseOutdated = false;
     const active = managementState.active;
     if (monitored) {
       $("live-routes").textContent = Object.entries(managementState.live_routes || {})
@@ -806,6 +821,7 @@
       drawReleaseState();
       $("release-modal").showModal();
       $("release-preview").textContent = "";
+      syncReleaseControls();
       if (monitored) {
         $("release-changes").textContent = "Сохраните черновик, чтобы увидеть разницу.";
         $("runtime-proof").textContent = "Проверяем последнее подтверждение…";
@@ -820,10 +836,9 @@
           (change) => `${change.meal}\nБыло: ${change.before}\nСтанет: ${change.after}`
         ).join("\n\n") || "Сценарий не меняется.";
       }
-      $("release-publish").disabled = !management.ready;
     }));
     const switchVersion = (version) => perform(async () => {
-      if (version === null && (dirty || !management.ready)) return;
+      if (releaseOutdated || (version === null && (dirty || !management.ready))) return;
       if (!window.confirm(version === null ? (storefront ? "Применить порядок кнопок при следующих открытиях главного меню?" : foodSteps ? "Применить сценарий к новым меню в Food_Porn?" :
           "Применить этот ответ к новым заявкам в рабочем Telegram-боте?") :
           (storefront ? "Восстановить порядок кнопок главного меню?" : foodSteps ? "Восстановить маршрут для новых меню? Начатые заказы не изменятся." :
@@ -838,7 +853,7 @@
     if (monitored) $("runtime-refresh").addEventListener("click", () => perform(refreshReceipt));
     $("release-history").addEventListener("change", () => {
       $("archive-details").hidden = true;
-      $("release-rollback").disabled = Number($("release-history").value) === managementState.active;
+      syncReleaseControls();
     });
     async function inspectVersion(asDraft) {
       const version = Number($("release-history").value);

@@ -1,7 +1,6 @@
 """Scoped customer consent for a single verified Railway Telegram plan."""
 from __future__ import annotations
 
-import os
 from datetime import datetime
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, select
@@ -17,6 +16,7 @@ from portal.models import (
     utcnow,
     uuid,
 )
+from portal.platform_roles import role_ids
 
 
 class ClientCloudGrant(Base):
@@ -58,7 +58,7 @@ class ClientCloudEvent(Base):
 
 
 def support_team_ids() -> set[str]:
-    return {part.strip().lower() for part in os.getenv("OMNI_CLIENT_CLOUD_OPERATOR_IDS", "").split(",") if part.strip()}
+    return role_ids("client_cloud")
 
 
 def binding_target(binding) -> dict[str, str]:
