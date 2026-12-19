@@ -163,6 +163,9 @@ def test_manage_own_bot_from_fleet_on_mobile(db_ready, monkeypatch):  # noqa: F8
                 playwright.expect(page.locator("#pc-release-preview")).to_contain_text("Принято №DEMO-001")
                 page.get_by_role("button", name="Опубликовать подтверждение").click()
                 page.get_by_text("версия 1 работает").wait_for()
+                # A slower preview must not leave a clickable rollback button that
+                # silently drops the click while the dialog is still busy.
+                page.route("**/preview", lambda route: (time.sleep(.25), route.continue_()))
                 page.get_by_role("button", name="Выпуск и откат").click()
                 page.get_by_label("Восстановить рабочую версию").select_option("0")
                 page.get_by_role("button", name="Восстановить", exact=True).click()
