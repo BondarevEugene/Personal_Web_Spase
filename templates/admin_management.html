@@ -1,0 +1,102 @@
+{% extends "operator_console.html" %}
+{% block section_key %}overview{% endblock %}
+{% block title %}Управленческий отчёт · OmniFactory{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/management-report.css?v=1">{% endblock %}
+{% macro value(x, suffix='') %}{% if x is none %}<span class="mr-unknown" aria-label="Нет данных">—</span>{% else %}{{ x }}{{ suffix }}{% endif %}{% endmacro %}
+{% macro compare(label, current, previous, unit='') %}
+<tr><th scope="row">{{ label }}</th><td>{{ value(current, unit) }}</td><td>{{ value(previous, unit) }}</td><td>{% if current is none or previous is none %}—{% else %}{% set diff = (current - previous)|round(1) %}{{ '%+g'|format(diff) if diff else '0' }}{{ ' п. п.' if unit == '%' else '' }}{% endif %}</td></tr>
+{% endmacro %}
+{% macro header(label) %}<thead><tr><th scope="col">{{ label }}</th><th scope="col">Сейчас</th><th scope="col">Ранее</th><th scope="col">Δ</th></tr></thead>{% endmacro %}
+{% macro signal(n, positive_label, severity) %}{% if n is none %}<span class="mr-tag">Нет данных</span>{% else %}<span class="mr-tag" data-tone="{{ severity if n else 'clear' }}">{{ positive_label if n else 'Нет' }}</span>{% endif %}{% endmacro %}
+{% block content %}
+<div class="mr">
+  <header class="mr-head">
+    <p class="mr-kicker">OmniFactory · Операции и финансы</p>
+    <h1>Управленческий отчёт</h1>
+    <p>Положение дел сейчас и динамика к равному предыдущему периоду.</p>
+    <nav class="mr-periods" aria-label="Период отчёта">
+      {% for window in windows %}<a href="/admin/management?days={{ window }}"{% if days == window %} aria-current="page"{% endif %}>{{ window }} дней</a>{% endfor %}
+    </nav>
+    <small>Срез {{ now.strftime('%d.%m.%Y %H:%M') }} UTC. Для динамики используются скользящие интервалы по {{ days }} дней.</small>
+  </header>
+  <section class="mr-panel" aria-labelledby="mr-summary">
+    <div class="mr-panel-head"><h2 id="mr-summary">Короткая сводка</h2><a href="/admin/attention">К очереди ↗</a></div>
+    <div class="mr-scroll"><table class="mr-table mr-kpis">
+      <thead><tr><th scope="col">Показатель</th><th scope="col">Значение</th><th scope="col">Срез</th></tr></thead>
+      <tbody>
+      <tr><th scope="row"><a href="#mr-sales">Заказы Food_Porn</a></th><td>{{ value(total.current.commercial if total else none) }}</td><td>Коммерческие · {{ days }} дн.</td></tr>
+      <tr><th scope="row"><a href="#mr-sales">Оплаченные заказы</a></th><td>{{ value(total.current.paid_cash + total.current.paid_stars if total else none) }}</td><td>По дате оплаты · {{ days }} дн.</td></tr>
+      <tr><th scope="row"><a href="#mr-sales">Конверсия в оплату</a></th><td>{{ value(conversion(total.current) if total else none, '%') }}</td><td>Когорта · {{ days }} дн.</td></tr>
+      <tr><th scope="row"><a href="#mr-clients">Новые обращения</a></th><td>{{ pipeline[0].support + pipeline[0].leads }}</td><td>Поддержка и заявки · {{ days }} дн.</td></tr>
+      <tr><th scope="row"><a href="#mr-clients">Поддержка ждёт ответа</a></th><td>{{ outstanding.waiting }}</td><td>{{ signal(outstanding.overdue, 'Есть >24 ч', 'warn') if outstanding.overdue else 'Сейчас' }}</td></tr>
+      <tr><th scope="row"><a href="#mr-risk">Незаконченные меню</a></th><td>{{ value(food.backlog.values()|sum if food else none) }}</td><td>Без черновиков</td></tr>
+      <tr><th scope="row"><a href="#mr-risk">Оплачено, не выдано</a></th><td>{{ value(food.incidents.wayforpay_overdue if food else none) }}</td><td>{{ signal(food.incidents.wayforpay_overdue if food else none, 'Срочно', 'critical') }}</td></tr>
+      <tr><th scope="row"><a href="#mr-risk">Сбои сборки меню</a></th><td>{{ value(food.incidents.menu_failed_7d if food else none) }}</td><td>Последние 7 дней</td></tr>
+      </tbody>
+    </table></div>
+    {% if food %}<p class="mr-note">Снимок Food_Porn: {{ food.seen.strftime('%d.%m.%Y %H:%M UTC') }}.</p>{% else %}<p class="mr-note" role="status">{{ 'Food_Porn не вернул свежие данные.' if configured else 'Источник Food_Porn пока не подключён.' }} Прочерк не означает ноль.</p>{% endif %}
+  </section>
+
+  <section class="mr-panel" aria-labelledby="mr-sales">
+    <div class="mr-panel-head"><h2 id="mr-sales">Заказы, оплаты и конверсия</h2><a href="/admin/fleet/food_porn/passport">Паспорт бота ↗</a></div>
+    {% if food %}
+    {% for name, label in [('all', 'Меню и коллажи'), ('menu', products.menu), ('gift', products.gift)] %}
+      {% set a = total.current if name == 'all' else food.current[name] %}
+      {% set b = total.previous if name == 'all' else food.previous[name] %}
+      <details class="mr-detail"{% if name == 'all' %} open{% endif %}><summary>{{ label }}</summary>
+      <div class="mr-scroll"><table class="mr-table" aria-label="{{ label }}: сравнительные показатели">
+      {{ header('Показатель') }}<tbody>
+      {{ compare('Создано записей', a.created, b.created) }}
+      {{ compare('Черновики на момент среза', a.draft, b.draft) }}
+      {{ compare('Коммерческие заказы в когорте', a.commercial, b.commercial) }}
+      {{ compare('Оплачено внутри своей когорты', a.converted, b.converted) }}
+      {{ compare('Конверсия', conversion(a), conversion(b), '%') }}
+      {{ compare('VIP / бесплатно', a.vip, b.vip) }}
+      {{ compare('Оплачено, провайдер не определён', a.unclassified, b.unclassified) }}
+      {{ compare('Оплачено деньгами (заказы)', a.paid_cash, b.paid_cash) }}
+      {{ compare('Оплачено Stars (заказы)', a.paid_stars, b.paid_stars) }}
+      </tbody></table></div></details>
+    {% endfor %}
+    <p class="mr-note">Конверсия: оплаты до конца своего интервала ÷ коммерческие заказы, созданные в этом же интервале. VIP, черновики и неопределённый провайдер исключены; при нулевом знаменателе показываем прочерк. Сводка оплат по дате платежа включает и более ранние заказы. Это не отчёт о банковском зачислении.</p>
+    <p class="mr-note">Воронка покрывает существующие записи меню и коллажей Mini CRM. Видео, Little Legend и шаги диалога в конверсию не входят.</p>
+    {% else %}<p class="mr-note">Показатели временно недоступны, таблица не заполнена нулями.</p>{% endif %}
+  </section>
+
+  <section class="mr-panel" aria-labelledby="mr-clients">
+    <div class="mr-panel-head"><h2 id="mr-clients">Обращения и заявки</h2><a href="/admin/attention?area=support">К ответам ↗</a></div>
+    <div class="mr-scroll"><table class="mr-table">{{ header('Показатель') }}<tbody>
+    {{ compare('Новые обращения поддержки', pipeline[0].support, pipeline[1].support) }}
+    {{ compare('Из них из Telegram', pipeline[0].via_bot, pipeline[1].via_bot) }}
+    {{ compare('Из них сейчас решены', pipeline[0].resolved, pipeline[1].resolved) }}
+    {{ compare('Из них сейчас закрыты', pipeline[0].closed, pipeline[1].closed) }}
+    {{ compare('Новые заявки в Growth CRM', pipeline[0].leads, pipeline[1].leads) }}
+    {{ compare('Из них из Telegram', pipeline[0].bot_leads, pipeline[1].bot_leads) }}
+    {{ compare('Из них сейчас выиграны', pipeline[0].won, pipeline[1].won) }}
+    </tbody></table></div>
+    <p class="mr-note">Решённые, закрытые и выигранные сгруппированы по дате создания, а статус берётся на момент просмотра. Telegram — разбивка по каналу, не дополнительные обращения.</p>
+    <dl class="mr-chips"><div><dt>Открыто в поддержке</dt><dd>{{ outstanding.open }}</dd></div><div><dt>Без ответа более 24 ч</dt><dd>{{ outstanding.overdue }}</dd></div><div><dt>Просрочены следующие шаги</dt><dd>{{ outstanding.lead_due }}</dd></div></dl>
+  </section>
+
+  <section class="mr-panel" aria-labelledby="mr-risk">
+    <div class="mr-panel-head"><h2 id="mr-risk">Незаконченные заказы и сбои</h2><a href="/admin/attention?area=delivery">Разобрать ↗</a></div>
+    <div class="mr-risk">
+      <div><h3>Незаконченные меню сейчас</h3><dl class="mr-list">{% for key, label in backlog.items() %}<div><dt>{{ label }}</dt><dd>{{ value(food.backlog[key] if food else none) }}</dd></div>{% endfor %}</dl></div>
+      <div><h3>Сигналы выдачи и производства</h3><dl class="mr-list">{% for key, labels in incidents.items() %}<div><dt>{{ labels[0] }}<small>{{ labels[1] }}</small></dt><dd>{{ value(food.incidents[key] if food else none) }}</dd></div>{% endfor %}</dl></div>
+    </div>
+    <p class="mr-note">Сигналы имеют разные периоды и могут относиться к одному заказу. Их нельзя складывать.</p>
+  </section>
+
+  {% if finance_enabled %}
+  <section class="mr-panel" aria-labelledby="mr-money">
+    <div class="mr-panel-head"><h2 id="mr-money">Выручка, расходы и результат</h2><a href="/admin/finance?bot=food_porn&amp;bucket=month-{{ money[2].index }}&amp;year={{ money[2].year }}">Полный отчёт ↗</a></div>
+    <p class="mr-note">Отдельный календарный срез Mini CRM за {{ '%02d'|format(money[2].index) }}.{{ money[2].year }}, не скользящий операционный период.</p>
+    {% if money[0] %}{% set statement = money[0] %}
+    <dl class="mr-list">{% for label, amount, style in statement.lines %}<div data-kind="{{ style }}"><dt>{{ label }}</dt><dd>{{ amount }} грн</dd></div>{% endfor %}
+      {% if statement.stars is not none %}<div><dt>Поступления Stars</dt><dd>{{ statement.stars }} Stars</dd></div>{% endif %}
+      {% for unit, amount in statement.other_expenses %}<div><dt>Ручные расходы</dt><dd>{{ amount }} {{ unit }}</dd></div>{% endfor %}
+    </dl><p class="mr-note">{{ statement.note }} <span>{{ money[1] }}</span></p>
+    {% else %}<p class="mr-note">{{ money[1] }}. Суммы не рассчитаны по косвенным показателям.</p>{% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,4 +1,7 @@
 """Operator-only administration entry point and legacy aliases."""
+from datetime import UTC, datetime
+from typing import Literal
+
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, select
@@ -6,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 
 from core.templates import render
 from portal import bot_passport as passports
+from portal import management_report as management
 from portal import operator_attention as attention
 from portal.bot_finance import (
     PERIOD_OPTIONS,
@@ -130,6 +134,30 @@ def attention_queue(request: Request, area: str = "", page: int = Query(1, ge=1,
         operator_attention_view=True,
     )
     response.headers.update({"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
+    return response
+
+
+@router.get("/management", response_class=HTMLResponse)
+def management_dashboard(request: Request, days: Literal["7", "30", "90"] = "30"):
+    now = datetime.now(UTC)
+    window = int(days)
+    with session_factory()() as db:
+        operator = require_operator(request, db)
+        finance_enabled = operator.id.lower() in finance_operator_ids()
+        pipeline, outstanding = management.support_metrics(
+            db, now=now, days=window, today=_queue_today(), ids=operator_ids(),
+        )
+    secret = attention.configured_secret()
+    food = management.fetch_operations(secret, window, now=now) if secret else None
+    money = management.finance_summary(now) if finance_enabled else None
+    response = render(
+        request, "admin_management.html", finance_enabled=finance_enabled, now=now, days=window,
+        windows=management.WINDOWS, pipeline=pipeline, outstanding=outstanding,
+        food=food, total=management.totals(food), configured=bool(secret), money=money,
+        products=management.PRODUCTS, backlog=management.BACKLOG, incidents=attention.FOOD_LABELS,
+        conversion=management.conversion, management_view=True,
+    )
+    response.headers.update({"Cache-Control": "private, no-store", "Vary": "Cookie", "X-Robots-Tag": "noindex"})
     return response
 
 
