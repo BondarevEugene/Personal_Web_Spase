@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from core.templates import render
+from portal import bot_passport as passports
 from portal import operator_attention as attention
 from portal.bot_finance import (
     PERIOD_OPTIONS,
@@ -215,6 +216,44 @@ def bot_fleet(request: Request, page: int = 1, q: str = ""):
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Robots-Tag"] = "noindex"
     return response
+
+
+def _passport_response(request, **context):
+    response = render(request, "admin_bot_passport.html", **context)
+    response.headers.update({"Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "Vary": "Cookie"})
+    return response
+
+
+@router.get("/fleet/{bot_key}/passport", response_class=HTMLResponse)
+def owned_bot_passport(request: Request, bot_key: str):
+    with session_factory()() as db:
+        operator = require_operator(request, db)
+        if bot_key not in (FOOD_MENU.bot, SUPPORT_CONFIRMATION.bot):
+            raise HTTPException(404, "Паспорт бота не найден")
+        food = bot_key == FOOD_MENU.bot
+        identity = passports.owned_identity(db, food=food)
+    return _passport_response(
+        request, food=food, identity=identity, bot=identity["observation"],
+        username=identity["binding"].username, support_ready=all(studio_support_settings()) if not food else False,
+        telemetry=passports.food_telemetry() if food else None,
+        statuses=BOT_SIGNALS, finance_enabled=operator.id.lower() in finance_operator_ids(),
+    )
+
+
+@router.get("/fleet/observed/{bot_key}/passport", response_class=HTMLResponse)
+def observed_bot_passport(request: Request, bot_key: str):
+    with session_factory()() as db:
+        operator = require_operator(request, db)
+    if not passports.is_observed_key(bot_key):
+        raise HTTPException(404, "Паспорт бота не найден")
+    observations, warning = fleet_observations()
+    bot = next((observation for observation in observations if observation.key == bot_key), None)
+    if bot is None:
+        raise HTTPException(503 if warning and not observations else 404, "Наблюдаемый бот недоступен")
+    return _passport_response(
+        request, identity=None, bot=bot, username=bot.username, statuses=BOT_SIGNALS,
+        finance_enabled=operator.id.lower() in finance_operator_ids(),
+    )
 
 
 @router.get("/swarms", response_class=HTMLResponse)
