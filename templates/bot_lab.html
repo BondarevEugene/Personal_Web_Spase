@@ -24,7 +24,8 @@
 </div>
 <p class="lab-notice" id="lab-notice" role="status" aria-live="polite">Загружаем данные лаборатории…</p>
 <section class="lab-ops-dock" aria-label="Рабочие разделы">
- {% if fleet_enabled %}<a href="/admin/fleet"><span>Операторам</span><strong>Bot Fleet · сигналы ботов</strong></a>{% endif %}
+ {% if fleet_enabled %}<a href="/admin/fleet"><span>Мониторинг</span><strong>Bot Fleet · сигналы ботов</strong></a>
+ <a href="/automation/canvas/managed/food-porn-storefront"><span>Food_Porn · Graph Studio</span><strong>Редактировать главное меню</strong></a>{% endif %}
  <a href="#lab-infra"><span>Инфраструктура</span><strong>Подключение Railway</strong></a>
  <a href="#lab-projects"><span>Выпуск</span><strong>Проекты и планы</strong></a>
  {% if finance_enabled %}<a href="/admin/finance"><span>Отчётность</span><strong>Финансы ботов</strong></a>{% endif %}

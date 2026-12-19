@@ -7,7 +7,12 @@ from datetime import UTC, datetime
 
 from portal import fleet_direct
 from portal.fleet_gateway import KEY
-from portal.managed_bot_graphs import FOOD_MENU, SUPPORT_CONFIRMATION, ManagedBotGraph
+from portal.managed_bot_graphs import (
+    FOOD_MENU,
+    SUPPORT_CONFIRMATION,
+    ManagedBotGraph,
+    active_storefront,
+)
 from portal.operator_attention import (
     FOOD_LABELS,
     FOOD_ORIGIN,
@@ -77,9 +82,13 @@ def owned_identity(db, *, food: bool):
     receipt_source = getattr(fleet_direct, "menu_receipt", None)
     receipt = receipt_source(db, active) if food and receipt_source else None
     seen = receipt.get("seen") if receipt else None
+    storefront = None
+    if food:
+        version, _ = active_storefront(db)
+        storefront = {"active": version, **fleet_direct.menu_receipt(db, version, storefront=True)}
     return {
         "binding": binding, "active": active, "observation": observation,
-        "receipt": receipt,
+        "receipt": receipt, "storefront": storefront,
         "receipt_seen": datetime.fromtimestamp(seen, UTC).strftime("%d.%m.%Y %H:%M:%S UTC") if seen else "",
         "origin": FOOD_ORIGIN if food else None,
         "repo": FOOD_REPO if food else SUPPORT_REPO,

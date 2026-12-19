@@ -20,7 +20,11 @@ from starlette.requests import ClientDisconnect
 
 from portal.db import Base, lead_intake_configured, session_factory
 from portal.fleet_gateway import STALE_AFTER, Observation
-from portal.managed_bot_graphs import active_food_release, active_food_routes
+from portal.managed_bot_graphs import (
+    active_food_release,
+    active_food_routes,
+    active_storefront,
+)
 
 BOT_KEY = "food_porn"
 USERNAME = "MenuDishesForLove_bot"
@@ -32,6 +36,10 @@ GRAPH_PATH_EXTENDED = "/internal/owned-bots/food-porn/menu-steps/v2"
 GRAPH_PATH_ROUTES = "/internal/owned-bots/food-porn/menu-steps/v3"
 RECEIPT_PATH = GRAPH_PATH_ROUTES + "/receipt"
 RECEIPT_DOMAIN = b"MENU-RECEIPT-V1\n"
+STOREFRONT_PATH = "/internal/owned-bots/food-porn/storefront/v1"
+STOREFRONT_RECEIPT = STOREFRONT_PATH + "/receipt"
+STOREFRONT_DOMAIN = b"STOREFRONT-V1\n"
+STOREFRONT_RECEIPT_DOMAIN = b"STOREFRONT-RECEIPT-V1\n"
 RECEIPT_MAX_AGE = 180  # Same lifetime as Food_Porn's verified plan.
 router = APIRouter()
 
@@ -45,6 +53,9 @@ signals = Table(
     Column("menu_graph_v3_epoch", BigInteger, nullable=True),
     Column("menu_receipt_epoch", BigInteger, nullable=True),
     Column("menu_receipt_version", Integer, nullable=True),
+    Column("storefront_graph_epoch", BigInteger, nullable=True),
+    Column("storefront_receipt_epoch", BigInteger, nullable=True),
+    Column("storefront_receipt_version", Integer, nullable=True),
 )
 
 
@@ -165,10 +176,12 @@ def menu_graph_ready(db, *, extended: bool = False, routes: bool = False) -> boo
 @router.get(GRAPH_PATH, include_in_schema=False)
 @router.get(GRAPH_PATH_EXTENDED, include_in_schema=False)
 @router.get(GRAPH_PATH_ROUTES, include_in_schema=False)
+@router.get(STOREFRONT_PATH, include_in_schema=False)
 def pull_food_menu_steps(request: Request):
     path = request.url.path
-    protocol = (GRAPH_PATH, GRAPH_PATH_EXTENDED, GRAPH_PATH_ROUTES).index(path) + 1
-    domain = f"MENU-V{protocol}\n".encode()
+    storefront = path == STOREFRONT_PATH
+    protocol = 0 if storefront else (GRAPH_PATH, GRAPH_PATH_EXTENDED, GRAPH_PATH_ROUTES).index(path) + 1
+    domain = STOREFRONT_DOMAIN if storefront else f"MENU-V{protocol}\n".encode()
     secret = configured_secret()
     if not secret or not lead_intake_configured():
         raise HTTPException(404)
@@ -185,7 +198,7 @@ def pull_food_menu_steps(request: Request):
         raise HTTPException(403)
     try:
         with session_factory()() as db:
-            clocks = {"menu_graph_epoch": now}
+            clocks = {"storefront_graph_epoch" if storefront else "menu_graph_epoch": now}
             if protocol >= 2:
                 clocks["menu_graph_v2_epoch"] = now
             if protocol == 3:
@@ -196,7 +209,10 @@ def pull_food_menu_steps(request: Request):
             ).values(**clocks))
             if result.rowcount != 1:
                 raise HTTPException(409, "Direct trusted heartbeat required")
-            if protocol == 3:
+            if storefront:
+                version, order = active_storefront(db)
+                payload = {"version": version, "order": order}
+            elif protocol == 3:
                 version, routes = active_food_routes(db)
                 payload = {"version": version, "routes": routes}
             else:
@@ -213,14 +229,15 @@ def pull_food_menu_steps(request: Request):
     })
 
 
-def menu_receipt(db, active: int, *, now: int | None = None) -> dict:
+def menu_receipt(db, active: int, *, now: int | None = None, storefront: bool = False) -> dict:
     result = {"state": "unreported", "version": None, "seen": None}
     if not configured_secret() or not lead_intake_configured():
         return result
     now = int(time.time()) if now is None else now
-    row = db.execute(select(signals.c.menu_receipt_version, signals.c.menu_receipt_epoch)
+    prefix = "storefront" if storefront else "menu"
+    row = db.execute(select(signals.c[f"{prefix}_receipt_version"], signals.c[f"{prefix}_receipt_epoch"])
                      .where(signals.c.bot_key == BOT_KEY)).one_or_none()
-    if row and row.menu_receipt_version is not None and row.menu_receipt_epoch is not None:
+    if row and row[0] is not None and row[1] is not None:
         version, seen = row
         state = ("stale" if not 0 <= now - seen < RECEIPT_MAX_AGE
                  else "confirmed" if version == active else "different")
@@ -228,8 +245,11 @@ def menu_receipt(db, active: int, *, now: int | None = None) -> dict:
     return result
 
 
-def _record_menu_receipt(ident: int, stamp: int, now: int, version: int) -> None:
+def _record_menu_receipt(ident: int, stamp: int, now: int, version: int, storefront: bool = False) -> None:
     seen = stamp
+    prefix = "storefront" if storefront else "menu"
+    received = signals.c[f"{prefix}_receipt_epoch"]
+    delivery = signals.c.storefront_graph_epoch if storefront else signals.c.menu_graph_v3_epoch
     try:
         with session_factory()() as db:
             # An older or repeated receipt must not renew the proof. A receipt
@@ -237,11 +257,11 @@ def _record_menu_receipt(ident: int, stamp: int, now: int, version: int) -> None
             trusted = (
                 (signals.c.bot_key == BOT_KEY) & (signals.c.telegram_bot_id == ident)
                 & (signals.c.observed_epoch >= now - int(STALE_AFTER.total_seconds()))
-                & (signals.c.menu_graph_v3_epoch >= now - MAX_AGE)
+                & (delivery >= now - MAX_AGE)
             )
             changed = db.execute(update(signals).where(
-                trusted, signals.c.menu_receipt_epoch.is_(None) | (signals.c.menu_receipt_epoch < seen),
-            ).values(menu_receipt_epoch=seen, menu_receipt_version=version))
+                trusted, received.is_(None) | (received < seen),
+            ).values({received: seen, signals.c[f"{prefix}_receipt_version"]: version}))
             if changed.rowcount != 1 and db.scalar(select(signals.c.bot_key).where(trusted)) is None:
                 raise HTTPException(409, "Direct trusted graph read required")
             db.commit()
@@ -250,7 +270,10 @@ def _record_menu_receipt(ident: int, stamp: int, now: int, version: int) -> None
 
 
 @router.post(RECEIPT_PATH, include_in_schema=False)
+@router.post(STOREFRONT_RECEIPT, include_in_schema=False)
 async def receive_menu_receipt(request: Request):
+    storefront = request.url.path == STOREFRONT_RECEIPT
+    domain = STOREFRONT_RECEIPT_DOMAIN if storefront else RECEIPT_DOMAIN
     secret = configured_secret()
     if not secret or not lead_intake_configured():
         raise HTTPException(404)
@@ -268,7 +291,7 @@ async def receive_menu_receipt(request: Request):
             raw.extend(chunk)
     except ClientDisconnect:
         raise HTTPException(400, "Incomplete receipt") from None
-    expected = hmac.digest(secret.encode(), RECEIPT_DOMAIN + stamp.encode() + b"\n" + raw, "sha256").hex()
+    expected = hmac.digest(secret.encode(), domain + stamp.encode() + b"\n" + raw, "sha256").hex()
     if not hmac.compare_digest(signature, expected):
         raise HTTPException(403)
     try:
@@ -280,5 +303,5 @@ async def receive_menu_receipt(request: Request):
             raise ValueError
     except (ValueError, UnicodeError, RecursionError):
         raise HTTPException(422, "Invalid receipt") from None
-    await run_in_threadpool(_record_menu_receipt, ident, int(stamp), now, version)
+    await run_in_threadpool(_record_menu_receipt, ident, int(stamp), now, version, storefront)
     return Response(status_code=204, headers={"Cache-Control": "no-store"})

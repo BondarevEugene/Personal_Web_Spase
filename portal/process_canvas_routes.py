@@ -96,6 +96,9 @@ def _render_canvas(request, user, *, binding=None, state=None, management_ready=
     if binding and binding.adapter == managed.FOOD_MENU.adapter:
         catalog["trigger"] = ("Тип меню выбран", "Вход · Food_Porn", "channel", {"telegram": "Telegram"})
         catalog["end"] = ("Дальше: согласие и оплата", "Защищённые шаги", "label", {})
+    elif binding == managed.FOOD_STOREFRONT:
+        catalog["trigger"] = ("Открыто главное меню", "Вход · Food_Porn", "channel", {"telegram": "Telegram"})
+        catalog["end"] = ("Заказы, цены, помощь", "Защищённые кнопки", "label", {})
     elif binding:
         catalog["trigger"] = ("Заявка записана", "Вход · рабочий бот", "channel", {"telegram": "Telegram"})
         catalog["reply"] = ("Подтверждение клиенту", "Ответ · Telegram", "message", {})
@@ -131,6 +134,9 @@ def canvas_page(request: Request):
 def _managed_ready(binding, db, *, route_graph=False):
     if binding.adapter == managed.FOOD_MENU.adapter:
         return menu_graph_ready(db, extended=True, routes=route_graph)
+    if binding == managed.FOOD_STOREFRONT:
+        version, _ = managed.active_storefront(db)
+        return menu_receipt(db, version, storefront=True)["state"] in {"confirmed", "different"}
     return all(support_settings())
 
 
@@ -167,6 +173,8 @@ def managed_page(request: Request, ident: str):
         if food:
             state["canvas"] = managed.food_branch_canvas(Canvas.model_validate(state["canvas"])).model_dump()
             state["receipt"] = menu_receipt(db, state["active"])
+        if binding == managed.FOOD_STOREFRONT:
+            state["receipt"] = menu_receipt(db, state["active"], storefront=True)
         ready = _managed_ready(binding, db, route_graph=food)
     return _render_canvas(request, user, binding=binding, state=state, management_ready=ready)
 
@@ -176,10 +184,11 @@ def managed_runtime(request: Request, ident: str):
     with session_factory()() as db:
         require_operator(request, db)
         binding = _binding(ident)
-        if binding != managed.FOOD_MENU:
+        if binding not in (managed.FOOD_MENU, managed.FOOD_STOREFRONT):
             raise HTTPException(404)
-        active = managed.food_release_number(db)
-        return _data({"active": active, "receipt": menu_receipt(db, active),
+        storefront = binding == managed.FOOD_STOREFRONT
+        active = managed.active_storefront(db)[0] if storefront else managed.food_release_number(db)
+        return _data({"active": active, "receipt": menu_receipt(db, active, storefront=storefront),
                       "ready": _managed_ready(binding, db, route_graph=True)})
 
 
@@ -240,6 +249,13 @@ async def preview_managed_draft(request: Request, ident: str):
                      "after": " → ".join(managed.STEP_LABELS[step] for step in draft[meal])}
                     for meal, (_, _, label) in managed.MEAL_ROUTES.items() if not version or draft[meal] != live[meal]
                 ]
+            if binding == managed.FOOD_STOREFRONT:
+                _, live_order = managed.active_storefront(db)
+                draft_order = managed.compile_storefront(canvas)
+                preview["changes"] = [] if draft_order == live_order else [{
+                    "meal": "Главное меню", "before": managed.storefront_path(live_order),
+                    "after": managed.storefront_path(draft_order),
+                }]
             return _data(preview)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None

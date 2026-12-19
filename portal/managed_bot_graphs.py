@@ -36,7 +36,16 @@ FOOD_MENU = ScenarioBinding(
     "food-porn-menu-steps", "food_porn", "MenuDishesForLove_bot",
     "Создание меню · шаги", "food.menu-steps.v1",
 )
-BINDINGS = {entry.key: entry for entry in (SUPPORT_CONFIRMATION, FOOD_MENU)}
+FOOD_STOREFRONT = ScenarioBinding(
+    "food-porn-storefront", "food_porn", "MenuDishesForLove_bot",
+    "Главное меню · кнопки", "food.storefront.v1",
+)
+STOREFRONT_LABELS = {
+    "home_menu": "Создать меню", "home_examples": "Посмотреть примеры",
+    "home_gift": "Создать подарок", "home_book": "Книга про ребёнка",
+}
+STOREFRONT_DEFAULT = tuple(STOREFRONT_LABELS)
+BINDINGS = {entry.key: entry for entry in (SUPPORT_CONFIRMATION, FOOD_MENU, FOOD_STOREFRONT)}
 FOOD_ORDERS = (("mood", "appearance", "dishes"), ("appearance", "mood", "dishes"))
 PHOTO_CHAINS = (("cover", "spread", "review"), ("spread", "cover", "review"))
 FOOD_INTAKE_ORDERS = tuple(prefix + photos for prefix in FOOD_ORDERS for photos in PHOTO_CHAINS)
@@ -71,6 +80,16 @@ class ManagedBotGraphRelease(Base):
 
 
 def source_canvas(binding: ScenarioBinding, *, legacy_food: bool = False) -> Canvas:
+    if binding == FOOD_STOREFRONT:
+        sequence = ("event", *STOREFRONT_DEFAULT, "done")
+        return Canvas(name=binding.title, blocks=[
+            Block(
+                id=key, kind={"event": "trigger", "done": "end"}.get(key, "operation"),
+                value={"event": "telegram", "done": "Заказы, цены и помощь"}.get(key, key),
+                x=22 + i * 224, y=110, links={"next": sequence[i + 1]} if key != "done" else {},
+            )
+            for i, key in enumerate(sequence)
+        ])
     if binding.adapter == FOOD_MENU.adapter:
         chain = ("event", *(FOOD_ORDERS[0] if legacy_food else FOOD_INTAKE_ORDERS[0]), "done")
         return Canvas(name=binding.title, blocks=[
@@ -207,14 +226,51 @@ def food_editor_canvas(canvas: Canvas) -> Canvas:
     return expanded
 
 
+def compile_storefront(canvas: Canvas) -> tuple[str, ...]:
+    expected = {block.id: block for block in source_canvas(FOOD_STOREFRONT).blocks}
+    blocks = {block.id: block for block in canvas.blocks}
+    error = ValueError("Оставьте все четыре кнопки и соедините их в одну цепочку от входа до завершения.")
+    if len(canvas.blocks) != len(blocks) or set(blocks) != set(expected) or any(
+        (block.kind, block.value) != (expected[key].kind, expected[key].value)
+        for key, block in blocks.items()
+    ) or blocks["done"].links:
+        raise error
+    current = blocks["event"]
+    result = []
+    for _ in STOREFRONT_DEFAULT:
+        following = current.links.get("next")
+        if set(current.links) != {"next"} or following not in STOREFRONT_LABELS or following in result:
+            raise error
+        result.append(following)
+        current = blocks[following]
+    if current.links != {"next": "done"}:
+        raise error
+    return tuple(result)
+
+
+def storefront_path(order: tuple[str, ...]) -> str:
+    return " → ".join(STOREFRONT_LABELS[key] for key in order)
+
+
 def validate_binding(binding: ScenarioBinding, canvas: Canvas) -> None:
     if binding.adapter == FOOD_MENU.adapter:
         compile_food_routes(canvas)
+    elif binding == FOOD_STOREFRONT:
+        compile_storefront(canvas)
     else:
         compile_reply(binding, canvas)
 
 
 def preview(binding: ScenarioBinding, canvas: Canvas, promise: str) -> dict:
+    if binding == FOOD_STOREFRONT:
+        order = compile_storefront(canvas)
+        path = ("event", *order, "done")
+        captions = {**STOREFRONT_LABELS, "event": "Клиент открыл главное меню"}
+        return {
+            "status": "completed", "external_calls": False, "reply": storefront_path(order),
+            "trace": [{"node": a, "target": b, "port": "next", "output": {"Шаг": captions[a]}}
+                      for a, b in pairwise(path)] + [{"node": "done", "output": {"Шаг": "Заказы, цены и помощь"}}],
+        }
     if binding.adapter == FOOD_MENU.adapter:
         routes = compile_food_routes(canvas)
         if is_meal_graph(canvas):
@@ -266,6 +322,9 @@ def get_state(db, binding: ScenarioBinding) -> dict:
             label: " → ".join(STEP_LABELS[step] for step in routes[meal]) if version else "Встроенный сценарий Food_Porn"
             for meal, (_, _, label) in MEAL_ROUTES.items()
         }
+    if binding == FOOD_STOREFRONT:
+        _, order = active_storefront(db)
+        state["live_routes"] = {"Главное меню": storefront_path(order)}
     return state
 
 
@@ -374,3 +433,13 @@ def active_food_release(db) -> tuple[int, tuple[str, ...]]:
     if steps == routes["dinner"] and steps in FOOD_ORDERS + FOOD_INTAKE_ORDERS:
         return version, steps
     return 0, FOOD_ORDERS[0]
+
+
+def active_storefront(db) -> tuple[int, tuple[str, ...]]:
+    row = db.get(ManagedBotGraph, FOOD_STOREFRONT.key)
+    if row and row.active:
+        release = db.get(ManagedBotGraphRelease, (FOOD_STOREFRONT.key, row.active))
+        if release is None:
+            raise ValueError("Active storefront is missing")
+        return row.active, compile_storefront(Canvas.model_validate_json(release.canvas_json))
+    return 0, STOREFRONT_DEFAULT

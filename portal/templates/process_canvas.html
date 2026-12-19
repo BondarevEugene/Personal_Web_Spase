@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Полотно процессов · OmniFactory</title>
-<link rel="stylesheet" href="/studio-assets/process-canvas.css?v=9">
-<script src="/studio-assets/process-canvas.js?v=9" defer></script>
+<link rel="stylesheet" href="/studio-assets/process-canvas.css?v=10">
+<script src="/studio-assets/process-canvas.js?v=10" defer></script>
 </head><body><main class="pc-app">
 <div id="process-bootstrap" hidden data-csrf="{{ csrf_token }}" data-initial='{{ initial|tojson }}'></div>
 <header class="pc-top">
@@ -18,6 +18,7 @@
 <button id="pc-load" type="button">Открыть</button><button id="pc-new" type="button">Шаблон заявки</button>
 <a href="/automation/studio">Automation Studio</a><a href="/account">Кабинет</a>
 </div></details></header>
+{% set storefront = binding and binding.adapter == "food.storefront.v1" %}
 <nav class="pc-workspace-tools" aria-label="Режимы процесса">
   {% if binding and binding.adapter == "food.menu-steps.v1" %}
   <div class="pc-route-controls" role="group" aria-label="Настройки ветки Food_Porn">
@@ -56,6 +57,12 @@
   </div>
   {% endif %}
 </nav>
+{% if storefront %}
+<section class="pc-storefront-order" aria-label="Порядок кнопок главного меню">
+  <h2>Главное меню Food_Porn</h2><p>Перемещайте кнопки кнопками ↑ и ↓. Доступ к продуктам и служебные кнопки не меняются.</p>
+  <ol id="pc-storefront-order"></ol>
+</section>
+{% endif %}
 <section class="pc-frame" aria-label="Редактор процесса">
   <div class="pc-view" id="pc-view" aria-label="Схема процесса" tabindex="0">
     <div id="pc-board" class="pc-board">
@@ -100,20 +107,22 @@
   <header><h2 id="pc-release-heading">Выпуск и откат</h2><form method="dialog"><button aria-label="Закрыть">×</button></form></header>
   {% if binding.adapter == "food.menu-steps.v1" %}
   <p>Публикуются обе ветки: завтрак и ужин. Изменения действуют только для новых взрослых меню. Свой список блюд всегда доступен; оба фото обязательны. Согласие, проверка заказа и оплата остаются без изменений.</p>
+  {% elif storefront %}
+  <p>Изменится только порядок доступных кнопок при следующем открытии меню. Права, тарифы, начатые заказы и уже отправленные сообщения не меняются.</p>
   {% else %}
   <p>Изменится только подтверждение после сохранения заявки. Сбор данных и права доступа остаются в коде бота.</p>
   {% endif %}
   <p id="pc-release-state" role="status"></p>
-  {% if binding.adapter == "food.menu-steps.v1" %}
+  {% if storefront or binding.adapter == "food.menu-steps.v1" %}
   <section class="pc-receipt" aria-labelledby="pc-runtime-heading">
     <h3 id="pc-runtime-heading">Что подтвердил бот</h3>
     <p id="pc-runtime-proof" role="status"></p>
     <button type="button" id="pc-runtime-refresh">Обновить статус бота</button>
   </section>
   {% endif %}
-  <h3>{{ "Предпросмотр маршрута" if binding.adapter == "food.menu-steps.v1" else "Предпросмотр ответа" }}</h3>
+  <h3>{{ "Предпросмотр маршрута" if storefront or binding.adapter == "food.menu-steps.v1" else "Предпросмотр ответа" }}</h3>
   <pre id="pc-release-preview" class="pc-release-preview"></pre>
-  {% if binding.adapter == "food.menu-steps.v1" %}
+  {% if storefront or binding.adapter == "food.menu-steps.v1" %}
   <section aria-labelledby="pc-release-changes-title">
     <h3 id="pc-release-changes-title">Что изменится при публикации</h3>
     <pre id="pc-release-changes" class="pc-release-preview"></pre>
@@ -123,7 +132,7 @@
     <pre id="pc-live-routes" class="pc-release-preview"></pre>
   </details>
   {% endif %}
-  <button id="pc-release-publish" class="pc-primary" type="button">{{ "Опубликовать порядок шагов" if binding.adapter == "food.menu-steps.v1" else "Опубликовать подтверждение" }}</button>
+  <button id="pc-release-publish" class="pc-primary" type="button">{{ "Опубликовать порядок кнопок" if storefront else ("Опубликовать порядок шагов" if binding.adapter == "food.menu-steps.v1" else "Опубликовать подтверждение") }}</button>
   <hr>
   <label>Восстановить рабочую версию <select id="pc-release-history"></select></label>
   <div class="pc-version-actions">

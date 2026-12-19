@@ -36,6 +36,7 @@
         <p><a href="/admin/fleet/{{ food_graph.bot }}/passport">Паспорт Food_Porn ↗</a></p>
         {% if direct.mini_crm_url %}<a href="{{ direct.mini_crm_url }}" rel="noreferrer">Открыть Mini CRM в Telegram ↗</a>{% endif %}
         <p><a href="/automation/canvas/managed/{{ food_graph.key }}">Управлять шагами создания меню ↗</a></p>
+        <a href="/automation/canvas/managed/food-porn-storefront">Редактировать главное меню ↗</a>
         <p class="fleet-receipt" data-state="{{ food_receipt.state if food_receipt else 'unreported' }}">
           {% if food_receipt and food_receipt.state == "confirmed" %}
             Бот подтвердил: {{ "версия " ~ food_receipt.version if food_receipt.version else "встроенный порядок" }}.

@@ -10,6 +10,8 @@
   let managementState = management?.state;
   let routeMeal = "breakfast", mealTraces = null;
   const foodSteps = management?.mode === "food.menu-steps.v1";
+  const storefront = management?.mode === "food.storefront.v1";
+  const monitored = foodSteps || storefront;
   let saved = null, drafts = [], insert = null, pan = null;
   const camera = {x: 0, y: 0, scale: 1};
   const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
@@ -178,7 +180,49 @@
     return control;
   }
 
+  function drawStorefrontOrder() {
+    const root = $("storefront-order");
+    if (!root) return;
+    const keys = [];
+    let current = find("event");
+    while (keys.length < 4) {
+      const next = current?.links.next;
+      if (!next || !next.startsWith("home_") || keys.includes(next)) break;
+      keys.push(next);
+      current = find(next);
+    }
+    root.replaceChildren();
+    function move(index, offset) {
+      const target = index + offset;
+      if (keys.length !== 4 || target < 0 || target >= keys.length) return;
+      [keys[index], keys[target]] = [keys[target], keys[index]];
+      const chain = ["event", ...keys, "done"];
+      chain.forEach((key, position) => {
+        const node = find(key);
+        node.links = position < chain.length - 1 ? {next:chain[position + 1]} : {};
+        node.x = 22 + position * 224;
+        node.y = 110;
+      });
+      markEdited();
+      render();
+      notice("Порядок кнопок изменён в черновике. Рабочий бот не затронут.");
+      root.children[target]?.querySelector(offset < 0 ? "button:first-of-type" : "button:last-of-type")?.focus();
+    }
+    keys.forEach((key, index) => {
+      const item = el("li"), title = titleOf(find(key));
+      const up = btn("↑", () => move(index, -1));
+      const down = btn("↓", () => move(index, 1));
+      up.setAttribute("aria-label", `Поднять: ${title}`);
+      down.setAttribute("aria-label", `Опустить: ${title}`);
+      up.disabled = !index;
+      down.disabled = index === keys.length - 1;
+      item.append(el("span", title), up, down);
+      root.append(item);
+    });
+  }
+
   function render() {
+    if (storefront) drawStorefrontOrder();
     if (foodSteps) {
       $("menu-order").value = find("meal").links[routePort()].slice(2);
       $("photo-order").value = lane("dishes").links.next.slice(2);
@@ -469,7 +513,7 @@
       managementState = await api(`managed/${management.key}/draft`, "PUT",
         {canvas:snapshot, revision:managementState.revision});
       dirty = JSON.stringify(snapshot) !== JSON.stringify(canvas);
-      drawReleaseState(); notice(foodSteps ? "Черновик сохранён. Рабочий сценарий не изменён." :
+      drawReleaseState(); notice(monitored ? "Черновик сохранён. Рабочий сценарий не изменён." :
         "Черновик сохранён. Ответ рабочего бота не изменён.");
       return;
     }
@@ -488,7 +532,7 @@
     mealTraces = result.branches || null;
     trace = mealTraces?.[routeMeal] || result.trace;
     arm = null; selection = trace.find((t) => t.error)?.node || trace[0]?.node || null;
-    if (management && result.reply) selection = foodSteps ? null : "reply";
+    if (management && result.reply) selection = monitored ? null : "reply";
     else if (mobile() && result.status === "completed") selection = null;
     render();
     if (!mobile()) showHistory(true);
@@ -695,30 +739,30 @@
   function drawReleaseState() {
     if (!management) return;
     const active = managementState.active;
-    if (foodSteps) {
+    if (monitored) {
       $("live-routes").textContent = Object.entries(managementState.live_routes || {})
         .map(([meal, path]) => `${meal}: ${path}`).join("\n\n");
     }
-    $("live-version").textContent = active ? `версия ${active} опубликована` : (foodSteps ? "встроенный порядок" : "встроенный ответ");
-    if (!foodSteps && active) $("live-version").textContent = `версия ${active} работает`;
+    $("live-version").textContent = active ? `версия ${active} опубликована` : (monitored ? "встроенный порядок" : "встроенный ответ");
+    if (!monitored && active) $("live-version").textContent = `версия ${active} работает`;
     const history = $("release-history");
-    history.replaceChildren(option(foodSteps ? "Встроенный порядок" : "Встроенный ответ", "0"));
+    history.replaceChildren(option(monitored ? "Встроенный порядок" : "Встроенный ответ", "0"));
     for (const version of managementState.history) history.append(option(`Версия ${version}`, version));
     history.value = active ? String(active) : "0";
     $("release-rollback").disabled = true;
     $("archive-details").hidden = true;
     $("release-publish").disabled = true;
     $("release-state").textContent = !management.ready ?
-      (foodSteps ? "Ждём, пока Food_Porn подтвердит поддержку нового маршрута." : "Рабочий бот ещё не подключён.") :
+      (monitored ? "Ждём, пока Food_Porn подтвердит поддержку этого сценария." : "Рабочий бот ещё не подключён.") :
       !managementState.revision || dirty ? "Сначала сохраните черновик." :
-      (foodSteps ? "Готово к публикации. Рабочий сценарий не изменён." : "Рабочий ответ не изменён.");
+      (monitored ? "Готово к публикации. Рабочий сценарий не изменён." : "Рабочий ответ не изменён.");
   }
   if (management) {
     $("release-settings").addEventListener("click", () => perform(async () => {
       drawReleaseState();
       $("release-modal").showModal();
       $("release-preview").textContent = "";
-      if (foodSteps) {
+      if (monitored) {
         $("release-changes").textContent = "Сохраните черновик, чтобы увидеть разницу.";
         $("runtime-proof").textContent = "Проверяем последнее подтверждение…";
         if (!(await refreshReceipt())) return;
@@ -727,27 +771,27 @@
       const result = await api(`managed/${management.key}/preview`, "POST",
         {canvas:managementState.canvas, revision:managementState.revision});
       $("release-preview").textContent = result.reply;
-      if (foodSteps) {
+      if (monitored) {
         $("release-changes").textContent = (result.changes || []).map(
           (change) => `${change.meal}\nБыло: ${change.before}\nСтанет: ${change.after}`
-        ).join("\n\n") || "Порядок шагов не меняется.";
+        ).join("\n\n") || "Порядок не меняется.";
       }
       $("release-publish").disabled = !management.ready;
     }));
     const switchVersion = (version) => perform(async () => {
       if (version === null && (dirty || !management.ready)) return;
-      if (!window.confirm(version === null ? (foodSteps ? "Применить порядок к новым меню в Food_Porn?" :
+      if (!window.confirm(version === null ? (storefront ? "Применить порядок кнопок при следующих открытиях главного меню?" : foodSteps ? "Применить порядок к новым меню в Food_Porn?" :
           "Применить этот ответ к новым заявкам в рабочем Telegram-боте?") :
-          (foodSteps ? "Восстановить маршрут для новых меню? Начатые заказы не изменятся." :
+          (storefront ? "Восстановить порядок кнопок главного меню?" : foodSteps ? "Восстановить маршрут для новых меню? Начатые заказы не изменятся." :
             "Восстановить выбранную рабочую версию для новых заявок?"))) return;
       managementState = await api(`managed/${management.key}/release`, "POST",
         {revision:managementState.revision, confirm:true, version});
       $("release-modal").close(); drawReleaseState();
-      notice(version === null ? (foodSteps ? "Маршрут опубликован. Подтверждение бота видно в окне «Выпуск и откат»." :
+      notice(version === null ? (monitored ? "Сценарий опубликован. Подтверждение бота видно в окне «Выпуск и откат»." :
         "Подтверждение опубликовано. Оно применяется к новым заявкам.") :
         "Рабочая версия восстановлена. Черновик не изменён.");
     });
-    if (foodSteps) $("runtime-refresh").addEventListener("click", () => perform(refreshReceipt));
+    if (monitored) $("runtime-refresh").addEventListener("click", () => perform(refreshReceipt));
     $("release-history").addEventListener("change", () => {
       $("archive-details").hidden = true;
       $("release-rollback").disabled = Number($("release-history").value) === managementState.active;
