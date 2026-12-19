@@ -7,6 +7,7 @@
     <nav class="omni-global-desktop" aria-label="Основная навигация">
       <a href="/" {% if request.url.path == '/' %}aria-current="page"{% endif %}>Платформа</a>
       <a href="/services" {% if request.url.path.startswith('/services') %}aria-current="page"{% endif %}>Услуги</a>
+      <a href="/cloud-integrations" {% if request.url.path == "/cloud-integrations" %}aria-current="page"{% endif %}>Облачные интеграции</a>
       <a href="/cases" {% if request.url.path.startswith('/cases') %}aria-current="page"{% endif %}>Кейсы</a>
       <a href="/demo" {% if request.url.path.startswith('/demo') %}aria-current="page"{% endif %}>Experience Lab</a>
       <a href="/journal" {% if request.url.path.startswith('/journal') %}aria-current="page"{% endif %}>Журнал</a>
@@ -18,6 +19,7 @@
       <nav aria-label="Мобильная навигация">
         <a href="/">Платформа</a>
         <a href="/services">Услуги</a>
+        <a href="/cloud-integrations" {% if request.url.path == "/cloud-integrations" %}aria-current="page"{% endif %}>Облачные интеграции</a>
         <a href="/cases">Кейсы</a>
         <a href="/demo">Experience Lab</a>
         <a href="/journal">Инженерный журнал</a>

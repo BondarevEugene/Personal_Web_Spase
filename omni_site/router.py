@@ -19,6 +19,7 @@ from portal.routes import current_customer
 from portal.security import LOCAL_HOSTS, SESSION_COOKIE
 from portal.support_admin import operator_ids
 from omni_site.case_library import CATEGORIES
+from omni_site.cloud_public import render_cloud_public
 from omni_site.creative_store import public_items, public_item
 from omni_site.trust_content import PAGES, PAGE_BY_SLUG
 from omni_site.solution_journeys import JOURNEYS, BY_SLUG
@@ -39,6 +40,7 @@ _MAP_PUBLIC = (
     ("/", "Главная", "Войти в пространство OmniFactory"),
     ("/studio", "О студии", "Команда и инженерный подход"),
     ("/services", "Услуги", "CRM, Telegram-боты и автоматизация"),
+    ("/cloud-integrations", "Облачные интеграции", "Развёртывание приложений на пяти платформах"),
     ("/cases", "Кейсы", "Реальные работы и результаты"),
     ("/demo", "Интерактивные демо", "Попробовать примеры решений"),
     ("/journal", "Инженерный журнал", "Разборы и опыт команды"),
@@ -54,6 +56,7 @@ _MAP_WORKSPACE = (
 )
 
 _MAP_OPERATIONS = (
+    ("/admin/integrations", "Облачные интеграции", "Реестр, возможности API и доступность ресурсов"),
     ("/admin", "Панель управления", "Обзор задач команды"),
     ("/admin/attention", "Требует внимания", "Срочные и просроченные задачи"),
     ("/support/growth", "Заявки и продажи", "Доска Growth CRM"),
@@ -65,6 +68,8 @@ _MAP_OPERATIONS = (
 _MAP_BOTS = (
     ("/admin/fleet", "Управление ботами", "Подключения, состояния и доступные действия"),
     ("/admin/fleet/registry", "Реестр ботов и настройки", "Регистрация, сигнал и предпросмотр выката Railway"),
+    ("/admin/fleet/food_porn/passport/cloud", "Облако Food_Porn", "Ресурсы, режимы доступа и проверка Railway"),
+    ("/admin/fleet/web_factory/passport/cloud", "Облако Web_FactoryBot", "Ресурсы бота поддержки"),
     ("/admin/fleet/food_porn/passport", "Паспорт Food_Porn", "Версии, телеметрия и связи"),
     ("/automation/canvas/managed/food-porn-storefront", "Главное меню Food_Porn", "Порядок кнопок, предпросмотр и статус версии"),
     ("/automation/canvas/managed/food-porn-menu-steps", "Шаги Food_Porn", "Редактор сценария создания меню"),
@@ -194,6 +199,12 @@ def public_case_detail(request: Request, slug: str):
                  "lead_url": inquiry_url("/cases/" + item.slug, request.query_params),
                  "seo_origin": canonical_origin(os.getenv("OMNI_PUBLIC_ORIGIN", ""))},
     )
+
+
+@router.get("/cloud-integrations", response_class=HTMLResponse, name="public_cloud_integrations",
+            include_in_schema=False)
+def public_cloud_integrations(request: Request):
+    return render_cloud_public(request, templates)
 
 
 @router.get("/services", response_class=HTMLResponse, name="services_directory")

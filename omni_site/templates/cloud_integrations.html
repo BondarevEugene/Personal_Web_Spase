@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Развёртывание приложений, API и Telegram-ботов на Railway, Google Cloud Run, AWS, Azure и Render. Подберём облако, настроим выпуск и передадим инструкции.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Облачные интеграции · OmniFactory">
+  <title>Облачные интеграции · OmniFactory</title>
+  <link rel="stylesheet" href="/studio-assets/site.css?v=3">
+  <link rel="stylesheet" href="/studio-assets/journal.css?v=1">
+  <link rel="stylesheet" href="/studio-assets/public_shell.css?v=1">
+  <link rel="stylesheet" href="/studio-assets/cloud-public.css?v=1">
+</head>
+<body class="platform-app cloud-public">
+<a href="#main" class="skip-link">К содержанию</a>
+{% include "_public_header.html" %}
+<main class="container cloud-page" id="main">
+  <nav class="cloud-crumb" aria-label="Путь к странице"><a href="/">Платформа</a><span aria-hidden="true">/</span><a href="/services">Услуги</a><span aria-hidden="true">/</span><span>Облачные интеграции</span></nav>
+  <header class="cloud-hero">
+    <div>
+      <p class="cloud-eyebrow">OMNIFACTORY / ОБЛАЧНЫЕ ИНТЕГРАЦИИ</p>
+      <h1>Ваше приложение.<br><span>Подходящее облако.</span></h1>
+      <p class="cloud-lead">Разворачиваем ботов, API и веб-приложения в облаке клиента. Подбираем платформу под нагрузку, данные и процессы команды, затем настраиваем выпуск, мониторинг и план отката.</p>
+      <div class="cloud-actions">
+        <a class="cloud-cta" href="/studio#contact">Обсудить развёртывание&nbsp;↗</a>
+        <a class="cloud-anchor" href="#platforms">Сравнить платформы&nbsp;↓</a>
+      </div>
+    </div>
+    <figure class="cloud-art">
+      <img src="/studio-assets/cloud-topology.svg" width="560" height="420" alt="" fetchpriority="high">
+      <figcaption><span>01 / КОНТУР</span> Код → облако → рабочий сервис</figcaption>
+    </figure>
+  </header>
+
+  <section class="cloud-section" id="platforms" aria-labelledby="cloud-platforms-title">
+    <p class="cloud-eyebrow">ВЫБОР ПЛАТФОРМЫ</p>
+    <h2 id="cloud-platforms-title">Пять вариантов для запуска</h2>
+    <p>Не рейтинг провайдеров, а подборка под разные задачи. Схемы ниже показывают возможную конфигурацию, а не текущие подключения.</p>
+    <div class="cloud-grid">
+    {% for platform in platforms %}
+      <article class="cloud-card cloud-card--{{ platform.key }}" id="{{ platform.key }}">
+        <p class="cloud-card-index"><span>0{{ loop.index }} / ПЛАТФОРМА</span>
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            {% if platform.key == "railway" %}<path d="M13 8v32m22-32v32M13 16h22M13 24h22m-22 8h22"/>
+            {% elif platform.key == "gcp" %}<path d="M24 5l17 10v18L24 43 7 33V15L24 5Zm0 0v19m17-9-17 9-17-9m17 9v19"/>
+            {% elif platform.key == "aws" %}<rect x="6" y="17" width="13" height="14" rx="2"/><rect x="29" y="6" width="13" height="14" rx="2"/><rect x="29" y="28" width="13" height="14" rx="2"/><path d="M19 24h5V13h5m-5 11v11h5"/>
+            {% elif platform.key == "azure" %}<path d="M24 4l20 20-20 20L4 24 24 4Zm0 9 11 11-11 11-11-11 11-11Z"/><circle cx="24" cy="24" r="3"/>
+            {% else %}<rect x="6" y="8" width="36" height="32" rx="4"/><path d="M6 16h36m-28 9 4 3-4 3m9 0h8"/>
+            {% endif %}
+          </svg>
+        </p>
+        <h3>{{ platform.name }}</h3>
+        <p class="cloud-use">{{ platform.use_case }}</p>
+        <p>{{ platform.description }}</p>
+        <ol class="cloud-mini-flow" aria-label="Пример схемы: {{ platform.name }}">
+          {% for node in platform.architecture %}<li>{{ node }}</li>{% endfor %}
+        </ol>
+        <a class="cloud-doc" href="{{ platform.docs_url }}">Документация платформы <span aria-hidden="true">↗</span></a>
+      </article>
+    {% endfor %}
+    </div>
+  </section>
+
+  <section class="cloud-section cloud-process" aria-labelledby="cloud-process-title">
+    <p class="cloud-eyebrow">ОТ РЕПОЗИТОРИЯ ДО ПОДДЕРЖКИ</p>
+    <h2 id="cloud-process-title">Как проходит развёртывание</h2>
+    <ol class="cloud-flow">
+      <li><b>01 / Сборка</b> Проверяем, как стартуют приложение и фоновые процессы. Определяем источник сборки.</li>
+      <li><b>02 / Окружение</b> Подключаем данные, сеть и хранилище секретов. Разделяем тестовый и рабочий контур.</li>
+      <li><b>03 / Выпуск</b> Проверяем ключевые сценарии, здоровье сервиса и логи; согласуем порядок переключения и отката.</li>
+      <li><b>04 / Передача</b> Передаём схему, инструкцию выпуска и список доступов. Границы поддержки фиксируем отдельно.</li>
+    </ol>
+  </section>
+  <section class="cloud-contact" aria-labelledby="cloud-contact-title">
+    <div><p class="cloud-eyebrow">С ЧЕГО НАЧАТЬ</p><h2 id="cloud-contact-title">Расскажите, что нужно запустить.</h2><p>Достаточно описать приложение, текущий хостинг и допустимый простой. Подберём схему запуска; бюджет, регион хранения данных и требования к доступам согласуем до работ.</p></div>
+    <a class="cloud-cta" href="/studio#contact">Обсудить проект&nbsp;↗</a>
+  </section>
+</main>
+{% include "_public_footer.html" %}
+</body>
+</html>
