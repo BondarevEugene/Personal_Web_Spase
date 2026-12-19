@@ -1,0 +1,51 @@
+name: Client Bot Cloud Access
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/client_cloud_access.yml"
+      - "routers/client_cloud.py"
+      - "portal/client_cloud_access.py"
+      - "portal/migrations/versions/20261219_portal_52_grants.py"
+      - "templates/*cloud*access*.html"
+      - "api/railway_connections.py"
+      - "tests/test_client_cloud_access.py"
+jobs:
+  owner-and-team:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt "ruff>=0.9,<1" "pytest>=8,<10" "playwright>=1.50,<2"
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m ruff check routers/client_cloud.py portal/client_cloud_access.py portal/migrations/versions/20261219_portal_52_grants.py api/railway_connections.py tests/test_client_cloud_access.py
+      - run: python -m pytest -q tests/test_client_cloud_access.py tests/test_cloud_hub.py tests/test_railway_resource_bindings.py tests/test_railway_oauth.py tests/test_site_map.py
+        env:
+          OMNI_REQUIRE_WEB_BROWSER: "1"
+  postgres-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-test
+          POSTGRES_DB: portal
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt
+      - run: |
+          python -m alembic -c portal_alembic.ini upgrade head
+          python -m alembic -c portal_alembic.ini downgrade -1
+          python -m alembic -c portal_alembic.ini upgrade head
+        env:
+          OMNI_PORTAL_DATABASE_URL: postgresql://ci:ci-test@localhost:5432/portal

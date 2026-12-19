@@ -1,0 +1,122 @@
+{% extends "cloud_access_owner_shell.html" if owner_view else "operator_console.html" %}
+{% block title %}Обслуживание клиентских ботов · OmniFactory{% endblock %}
+{% block section_key %}fleet{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/cloud-hub.css?v=1">{% endblock %}
+{% macro token(row=none) %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+{% if row %}<input type="hidden" name="revision" value="{{ row.revision }}">{% endif %}{% endmacro %}
+{% macro target(binding) %}
+<dl class="ch-values">
+<div><dt>Проект Railway</dt><dd>{{ binding.project_id }}</dd></div>
+<div><dt>Окружение</dt><dd>{{ binding.environment_id }}</dd></div>
+<div><dt>Сервис</dt><dd>{{ binding.service_id }}</dd></div>
+</dl>
+{% endmacro %}
+{% macro journal(events) %}
+{% if events %}<details><summary>Журнал обслуживания</summary><ul class="ch-journal">
+{% for item in events %}
+<li><time datetime="{{ item.occurred_at.isoformat() }}Z">{{ item.occurred_at.strftime('%Y-%m-%d %H:%M') }} UTC</time> · {{ labels[item.action] }}</li>
+{% endfor %}</ul></details>{% endif %}
+{% endmacro %}
+{% block content %}
+<div class="ch-shell">
+<nav class="ch-tabs" aria-label="Разделы обслуживания">
+{% if owner_view %}
+<a href="/bots/lab">Bot Lab</a><span aria-current="page">Доступ команды</span>
+{% else %}
+<a href="/admin/fleet">Боты</a><a href="/admin/integrations">Облачные ресурсы</a>
+{% if grant %}<a href="/admin/integrations/clients">Клиентские боты</a><span aria-current="page">Облако</span>
+{% else %}<span aria-current="page">Клиентские боты</span>{% endif %}
+{% endif %}
+</nav>
+<header class="ch-intro"><p class="ch-kicker">OMNIFACTORY / BOT SERVICE</p>
+<h1>{% if owner_view %}Доступ к обслуживанию{% elif grant %}{{ plan.name }} · Облако{% else %}Клиентские боты{% endif %}</h1>
+<p>{% if owner_view %}Выберите уже привязанный Telegram-сервис и срок доступа. Команда увидит состояние только этого ресурса, без токенов, содержимого логов и заказов. Разрешение можно отозвать.
+{% elif grant %}Подтверждённая инфраструктура из Telegram-плана клиента. Этот экран не подтверждает имя или личность бота в Telegram.
+{% else %}Только Telegram-сервисы Railway, на обслуживание которых владельцы дали явное разрешение.{% endif %}</p></header>
+
+{% if owner_view %}
+<section class="ch-panel">
+<h2>Ваши Railway-сервисы</h2>
+{% if not connector_ready %}<p class="ch-status">Railway OAuth не подключён или истёк. Обновите подключение в <a href="/bots/lab">Bot Lab</a>.</p>{% endif %}
+{% if not team_configured %}<p class="ch-status">Команда обслуживания ещё не настроена. Новые разрешения пока не выдаются.</p>{% endif %}
+{% if not cards %}<p>Нет подтверждённых привязок. В Bot Lab выберите Telegram-план и привяжите существующий сервис через Railway OAuth.</p>{% endif %}
+{% for card in cards %}
+{% set access = card.grant %}
+<article class="ch-resource">
+<h3>{{ card.plan.name }}</h3>{{ target(card.binding) }}
+{% if card.active %}
+<p class="ch-status">Доступ действует до {{ access.expires_at.strftime('%Y-%m-%d %H:%M') }} UTC.
+{{ "Команда может предложить LOG_LEVEL; применяете только вы." if access.proposals_allowed else "Только наблюдение." }}</p>
+{% if access.change_state == "proposed" %}
+<p>Команда предложила установить <strong>LOG_LEVEL = {{ access.proposed_level }}</strong>. Ни деплой, ни изменения других переменных не запускаются.</p>
+<form class="ch-form ch-inline" method="post" action="/bots/lab/cloud-access/decision/{{ access.id }}">
+{{ token(access) }}<label>Введите ПОДТВЕРЖДАЮ<input name="confirm" maxlength="24" autocomplete="off"></label>
+<button type="submit" name="decision" value="apply">Отправить в Railway</button>
+<button type="submit" name="decision" value="decline">Отклонить</button></form>
+{% elif access.change_state == "accepted" %}
+<p>Railway принял LOG_LEVEL = {{ access.proposed_level }}. Новый деплой не запускался.</p>
+{% endif %}
+<form class="ch-form ch-inline" method="post" action="/bots/lab/cloud-access/revoke/{{ access.id }}">
+{{ token() }}<button type="submit">Отозвать доступ</button>
+<p>Уже отправленное провайдеру изменение отзыв не отменяет.</p></form>
+{% else %}
+{% if access %}<p class="ch-status">Предыдущее разрешение недействительно.</p>{% endif %}
+{% if connector_ready and team_configured %}
+<form class="ch-form" method="post" action="/bots/lab/cloud-access/grant/{{ card.binding.id }}">
+{{ token() }}
+<label>Срок разрешения<select name="days"><option value="7">7 дней</option><option value="30">30 дней</option></select></label>
+<label class="ch-checkbox"><input type="checkbox" name="consent" value="true" required> Разрешаю команде обслуживания читать состояние именно этого сервиса</label>
+<label class="ch-checkbox"><input type="checkbox" name="proposals" value="true"> Команда может предложить LOG_LEVEL; отправлю сам, если подтвержу</label>
+<button class="ch-primary" type="submit">Выдать разрешение</button></form>
+{% endif %}
+{% endif %}
+{% for attempt in card.unresolved %}
+<form class="ch-form" method="post" action="/bots/lab/cloud-access/reconcile/{{ attempt.id }}">
+{{ token(attempt) }}
+<p>Результат предыдущей отправки не подтверждён. Сверьте LOG_LEVEL в панели Railway прежде, чем отправлять новое изменение.</p>
+<label class="ch-checkbox"><input type="checkbox" name="verified" value="true" required> Я сверил результат в Railway</label>
+<button type="submit">Закрыть запись без повторной отправки</button></form>
+{% endfor %}
+{{ journal(card.events) }}
+</article>
+{% endfor %}
+</section>
+{% elif grant %}
+<section class="ch-panel">
+<h2>Разрешение и состояние</h2>
+<p>Доступ до {{ grant.expires_at.strftime('%Y-%m-%d %H:%M') }} UTC. {{ "Наблюдение и предложения" if grant.proposals_allowed else "Только наблюдение" }}.</p>
+{{ target(binding) }}
+<dl class="ch-values">
+<div><dt>Railway · последний прочитанный деплой</dt><dd>{{ snapshot.deployment or "Нет сведений" }}</dd><small>{{ "Данные устарели или не читались" if stale else "Данные свежие" }}</small></div>
+<div><dt>Регион / реплики</dt><dd>{{ snapshot.region or "—" }} / {{ snapshot.replicas if snapshot.replicas is defined and snapshot.replicas is not none else "—" }}</dd></div>
+<div><dt>Сигнал приложения</dt><dd>{{ runtimes[signal.state] }}</dd><small>{{ signal.last_seen_at or "" }}</small></div>
+</dl>
+{% if grant.last_success_at %}<p>Удачная проверка Railway: {{ grant.last_success_at.strftime('%Y-%m-%d %H:%M:%S') }} UTC.</p>{% endif %}
+{% if grant.check_ok is sameas false %}<p class="ch-status">Последняя попытка чтения завершилась ошибкой.</p>{% endif %}
+<p class="ch-status">Даже свежий деплой и сигнал приложения не подтверждают доставку сообщений в Telegram.</p>
+{% if connector_ready %}
+<form class="ch-form ch-inline" method="post" action="/admin/integrations/clients/{{ grant.id }}/check">
+{{ token(grant) }}<button type="submit">Проверить состояние в Railway</button></form>
+{% else %}<p class="ch-status">OAuth владельца истёк. Данные не обновляются, пока он не продлит доступ.</p>{% endif %}
+{% if grant.proposals_allowed %}
+<details><summary>Предложить уровень журналирования</summary>
+<form class="ch-form" method="post" action="/admin/integrations/clients/{{ grant.id }}/propose">
+{{ token(grant) }}<label>LOG_LEVEL<select name="level">{% for level in levels %}<option{% if level == grant.proposed_level %} selected{% endif %}>{{ level }}</option>{% endfor %}</select></label>
+<p>Это предложение. Отправить значение в Railway может только владелец после отдельного подтверждения.</p>
+<button type="submit">Сохранить предложение</button></form>
+{% if grant.change_state %}<p>Последнее состояние: {{ labels.get(grant.change_state, "Ждёт владельца") }}.</p>{% endif %}
+</details>{% endif %}
+{{ journal(events) }}
+</section>
+{% else %}
+<section class="ch-panel"><h2>Сервисы под обслуживанием</h2>
+{% if not cards %}<p>Пока нет активных разрешений. Владелец выдаёт их из Bot Lab → «Доступ к обслуживанию».</p>{% endif %}
+{% for g, binding, plan in cards %}
+<article class="ch-resource"><h3>{{ plan.name }}</h3>
+<p>Railway · доступ до {{ g.expires_at.strftime('%Y-%m-%d %H:%M') }} UTC.</p>
+<a href="/admin/integrations/clients/{{ g.id }}">Карточка · Облако ↗</a></article>
+{% endfor %}
+</section>
+{% endif %}
+</div>
+{% endblock %}

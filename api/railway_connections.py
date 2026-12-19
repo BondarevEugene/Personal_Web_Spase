@@ -14,6 +14,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 from automation import railway_oauth as oauth
+from portal.client_cloud_access import revoke_connection_grants
 from portal.db import session_factory
 from portal.models import CloudOAuthAttempt, CloudOAuthConnection, utcnow
 from portal.routes import current_customer
@@ -135,7 +136,10 @@ def callback(request: Request, code: str | None = None, state: str | None = None
             existing = CloudOAuthConnection(customer_id=user.id, provider="railway",
                                             created_at=now)
             db.add(existing)
-        existing.remote_subject = str(account["sub"])[:200]
+        new_subject = str(account["sub"])[:200]
+        if existing.id and new_subject != existing.remote_subject:
+            revoke_connection_grants(db, existing.id, user.id)
+        existing.remote_subject = new_subject
         existing.remote_name = str(account.get("name") or "")[:200]
         existing.scopes = str(tokens.get("scope", ""))[:2000]
         existing.access_ciphertext = access_encrypted
@@ -188,6 +192,7 @@ def disconnect(request: Request):
             CloudOAuthConnection.customer_id == user.id,
             CloudOAuthConnection.provider == "railway"))
         if row:
+            revoke_connection_grants(db, row.id, user.id)
             db.delete(row)
         # Invalidate outstanding grants initiated by this customer too.
         for attempt in db.scalars(select(CloudOAuthAttempt).where(
