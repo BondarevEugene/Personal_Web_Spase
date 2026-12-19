@@ -63,6 +63,8 @@ def test_passport_uses_direct_signal_and_hides_nonallowlisted_fields(db_ready, m
         assert phrase.lower() in response.text.lower()
     for secret in (SECRET, "unexpected-secret-value", "customer-phone-and-mail"):
         assert secret not in response.text
+    assert "https://t.me/MenuDishesForLove_bot?start=fleet_recovery_payments" in response.text
+    assert "https://t.me/MenuDishesForLove_bot?start=fleet_recovery_menu" in response.text
     fetch.assert_called_once_with(SECRET, timeout=4)
     fetch.return_value = None
     text = owner.get(PATH).text

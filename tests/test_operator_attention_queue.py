@@ -40,6 +40,8 @@ def test_combined_attention_queue_and_filters(db_ready, monkeypatch):  # noqa: F
     assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
     assert "Требует внимания" in response.text and "Сигнал устарел" in response.text
     assert "Оплачено, но файлы не выданы · 3" in response.text and "Нужно сверить выдачу книги · 2" in response.text
+    assert "https://t.me/MenuDishesForLove_bot?start=fleet_recovery_payments" in response.text
+    assert "https://t.me/MenuDishesForLove_bot?start=fleet_recovery_menu" in response.text
     assert "Не удалось выдать подарок" not in response.text
     assert f"/support/desk/{tickets['new']}" in response.text
     assert f"/support/desk/{tickets['closed']}" not in response.text
