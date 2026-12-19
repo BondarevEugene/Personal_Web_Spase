@@ -1,0 +1,22 @@
+{% extends "operator_console.html" %}
+{% block section_key %}fleet{% endblock %}
+{% block title %}API ботов · OmniFactory{% endblock %}
+{% block assets %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui.css" integrity="sha384-z/AtSaOHGn5MJ5auAHXUypohywlIWLBZo1jeGmhdpVIbCnFhxAH92cwdV41oyINc" crossorigin="anonymous">
+<link rel="stylesheet" href="/studio-assets/bot-directory.css?v=1">
+<script defer src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui-bundle.js" integrity="sha384-fUpRgC19yPykTqzdrUbdAg8NTiu16NEKf9U12J+IJWCg8/1mEI8f2+PEIz60Wyd+" crossorigin="anonymous"></script>
+<script defer src="/studio-assets/bot-api-docs.js?v=1"></script>
+{% endblock %}
+{% block content %}
+<div class="bot-directory">
+  <header class="bd-head">
+    <p>OMNIFACTORY / СЕРВИСНЫЕ ИНТЕРФЕЙСЫ</p>
+    <h1>API ботов</h1>
+    <p>Swagger · версия 1. Только чтение. Запросы выполняются под вашей текущей сессией оператора.</p>
+    <nav aria-label="Раздел ботов"><a href="/admin/fleet/registry">Реестр ботов ↗</a><a href="/admin/bots/api/openapi.json">OpenAPI JSON ↗</a><a href="/sitemap">Карта сайта ↗</a></nav>
+  </header>
+  <p id="bot-swagger-status" role="status">Загрузка Swagger…</p>
+  <div id="bot-swagger" class="bd-swagger"></div>
+  <noscript><p>Swagger требует JavaScript. Схема OpenAPI доступна по ссылке выше.</p></noscript>
+</div>
+{% endblock %}

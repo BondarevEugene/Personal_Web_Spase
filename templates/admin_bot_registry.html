@@ -1,0 +1,51 @@
+{% extends "operator_console.html" %}
+{% block section_key %}fleet{% endblock %}
+{% block title %}Реестр ботов · OmniFactory{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/bot-directory.css?v=1">{% endblock %}
+{% block content %}
+<div class="bot-directory">
+  <header class="bd-head">
+    <p>OMNIFACTORY / СОБСТВЕННЫЙ БОТ</p><h1>Реестр ботов</h1>
+    <p>Пилот: Food_Porn. Здесь регистрационная карточка и предварительный просмотр выката. Данные клиента и значения ключей не копируются.</p>
+    <nav aria-label="Раздел ботов"><a href="/admin/fleet">Все подключения ↗</a><a href="/admin/bots/api">API · Swagger ↗</a><a href="/sitemap">Карта сайта ↗</a></nav>
+  </header>
+  <section class="bd-panel" aria-labelledby="bd-registration">
+    <h2 id="bd-registration">{{ bot.title }} · Регистрация</h2>
+    <dl class="bd-list">
+      <div><dt>ID в OmniFactory</dt><dd>{{ bot.id }}</dd></div>
+      <div><dt>Владелец</dt><dd>{{ bot.owner }}</dd></div>
+      <div><dt>Telegram</dt><dd>@{{ bot.telegram_username }}</dd></div>
+      <div><dt>Подтверждённый Telegram ID</dt><dd>{{ bot.telegram_id if bot.telegram_id is not none else 'Не получен' }}</dd></div>
+      <div><dt>Домен приложения</dt><dd><a href="{{ bot.public_origin }}" rel="noreferrer">{{ bot.public_origin }}</a></dd></div>
+      <div><dt>Репозиторий</dt><dd><a href="{{ bot.repository }}" rel="noreferrer">Food_Porn на GitHub ↗</a></dd></div>
+      <div><dt>Целевое окружение</dt><dd><a href="{{ railway_url }}" rel="noreferrer">Railway · production ↗</a></dd></div>
+    </dl>
+    <details><summary>Идентификаторы привязки Railway</summary>
+      <dl class="bd-list"><div><dt>Проект</dt><dd>{{ bot.railway.project_id }}</dd></div><div><dt>Окружение</dt><dd>{{ bot.railway.environment_id }}</dd></div><div><dt>Сервис</dt><dd>{{ bot.railway.service_id }}</dd></div></dl>
+    </details>
+  </section>
+  <section class="bd-panel" aria-labelledby="bd-current">
+    <h2 id="bd-current">Фактическое состояние</h2>
+    {% set states = {'fresh':'Сигнал получен', 'stale':'Сигнал устарел', 'awaiting_signal':'Первый сигнал не получен', 'unconfigured':'Источник не подключён', 'unavailable':'Источник недоступен'} %}
+    <dl class="bd-list">
+      <div><dt>Последний сигнал</dt><dd>{{ states[health.state] }}{% if health.last_signal_utc %} · {{ health.last_signal_utc }}{% endif %}</dd></div>
+      <div><dt>Версия сценария в портале</dt><dd>{{ health.selected_graph_version }}</dd></div>
+      <div><dt>Подтверждена ботом</dt><dd>{{ health.confirmed_graph_version if health.confirmed_graph_version is not none else 'Нет свежего подтверждения этой версии' }}</dd></div>
+    </dl>
+    <p><a href="/admin/fleet/food_porn/passport">Паспорт Food_Porn ↗</a> · <a href="/admin/management">Статистика ↗</a></p>
+  </section>
+  <section id="railway-preview" class="bd-panel" aria-labelledby="bd-preview">
+    <h2 id="bd-preview">Предпросмотр выката</h2>
+    <p>Пилотная настройка: <code>LOG_LEVEL</code>. План показывает только то, что было бы передано в указанный сервис. Запросов на запись и перезапуск нет.</p>
+    <form class="bd-form" method="get" action="/admin/fleet/registry#railway-preview">
+      <label>Уровень журналирования <select name="level">{% for level in log_levels %}<option{% if preview and preview.proposed == level %} selected{% endif %}>{{ level }}</option>{% endfor %}</select></label>
+      <button type="submit">Показать план</button>
+    </form>
+    {% if preview %}
+    <div class="bd-plan"><strong>План не применён</strong>
+      <dl class="bd-list"><div><dt>Назначение</dt><dd>Food_Porn · {{ preview.target.environment }}</dd></div><div><dt>Текущее значение</dt><dd>Не запрашивалось</dd></div><div><dt>Предлагаемое</dt><dd><code>{{ preview.variable }}={{ preview.proposed }}</code></dd></div><div><dt>После утверждения</dt><dd>Нужен новый деплой сервиса</dd></div></dl>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

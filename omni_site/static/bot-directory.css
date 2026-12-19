@@ -1,0 +1,17 @@
+.bot-directory{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;max-width:1160px;margin-inline:auto;min-width:0}
+.bd-head,.bd-panel{border:1px solid #3d536c;border-radius:17px;padding:clamp(12px,3vw,26px);background:linear-gradient(135deg,#1d2b40,#161c25 72%)}
+.bd-head h1,.bd-panel h2{margin:.2em 0 .45em;line-height:1.15}
+.bd-head h1{font-size:clamp(26px,4vw,45px)}
+.bd-head p:first-child{font-size:.72rem;letter-spacing:.12em;color:#9ec6ff;margin:0}
+.bd-head nav{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.bd-head nav a,.bd-form button{padding:9px 13px;border:1px solid #6282a6;border-radius:8px;text-decoration:none}
+.bd-panel details summary{cursor:pointer;padding:8px 0}
+.bd-list{margin:0}.bd-list>div{display:grid;grid-template-columns:minmax(105px,1fr) minmax(0,1.6fr);gap:10px;padding:8px 0;border-bottom:1px solid #4b658d4a}
+.bd-list dt{color:#b8c6d9}.bd-list dd{margin:0;overflow-wrap:anywhere}
+.bd-form{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
+.bd-form label{display:grid;gap:5px}.bd-form :is(select,button){min-height:42px;color:#eaf1ff;background:#213349;font:inherit}
+.bd-form select{border:1px solid #6282a6;border-radius:8px;padding:8px 10px}
+.bd-plan{margin-top:12px;padding:10px;border:1px solid #496d80;border-radius:10px;background:#142d3f}
+.bd-swagger{color-scheme:light;min-width:0;overflow:auto;border-radius:14px;background:#fff}
+.bd-swagger .swagger-ui .opblock-summary-path{overflow-wrap:anywhere;word-break:break-word}
+.bd-swagger .swagger-ui .scheme-container .auth-wrapper{display:none}

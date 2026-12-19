@@ -1,0 +1,128 @@
+"""First-party registry, protected Swagger and read-only Railway preview."""
+
+import os
+import socket
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+from threading import Thread
+
+import pytest
+import uvicorn
+from fastapi.testclient import TestClient
+from test_bot_passport import setup_food
+from test_creative_content_studio import db_ready, registered  # noqa: F401
+from test_management_report import fixture_data
+
+from portal import fleet_direct
+from routers import bot_directory
+from server import app
+
+API = "/api/v1/bots"
+BOT = API + "/food_porn"
+DOCS = "/admin/bots/api"
+REGISTRY = "/admin/fleet/registry"
+
+
+def test_registry_docs_and_data_require_operator(db_ready, monkeypatch):  # noqa: F811
+    owner, _ = setup_food(monkeypatch)
+    guest = TestClient(app)
+    other = registered("registryvisitor")
+    assert guest.get(DOCS, follow_redirects=False).headers["location"] == "/account/login?next=" + DOCS
+    assert guest.get(REGISTRY, follow_redirects=False).status_code == 303
+    for path in (API, BOT, BOT + "/health", BOT + "/stats", BOT + "/railway-preview?level=INFO", DOCS + "/openapi.json"):
+        assert guest.get(path).status_code == 401
+        assert other.get(path).status_code == 403
+    for path in (REGISTRY, DOCS):
+        assert other.get(path).status_code == 403
+    schema = owner.get(DOCS + "/openapi.json")
+    assert schema.status_code == 200 and schema.headers["cache-control"] == "private, no-store"
+    paths = set(schema.json()["paths"])
+    assert paths == {API, API + "/{bot_id}", *(API + "/{bot_id}/" + end for end in ("health", "stats", "railway-preview"))}
+    assert all(set(route) == {"get"} for route in schema.json()["paths"].values())
+    assert not paths.intersection(guest.get("/openapi.json").json()["paths"])
+    docs = owner.get(DOCS)
+    assert "swagger-ui-dist@5.36.0" in docs.text and 'integrity="sha384-' in docs.text
+    assert "connect-src 'self'" in docs.headers["content-security-policy"]
+
+
+def test_real_signal_and_stats_do_not_expose_finance_or_contacts(db_ready, monkeypatch):  # noqa: F811
+    owner, _ = setup_food(monkeypatch)
+    data = fixture_data(datetime.now(UTC))
+    data["payment_raw"] = "do-not-send-orders"
+    monkeypatch.setattr(bot_directory.management_report, "fetch_operations", lambda *_: data)
+    registration = owner.get(API).json()["bots"]
+    assert len(registration) == 1 and registration[0]["telegram_id"] == 456
+    assert registration[0]["railway"]["environment"] == "production"
+    health = owner.get(BOT + "/health").json()
+    assert health["state"] == "fresh" and health["last_signal_utc"].endswith(" UTC")
+    stats = owner.get(BOT + "/stats?days=7")
+    value = stats.json()
+    assert value["state"] == "fresh" and value["days"] == 7 and value["current"]["menu"]["conversion_pct"] == 30
+    for word in ("do-not-send-orders", "finance", "phone", "secret", "token"):
+        assert word not in stats.text.casefold()
+    assert owner.get(API + "/arbitrary-client/health").status_code == 404
+    assert owner.get(BOT + "/stats?days=10").status_code == 422
+    monkeypatch.setattr(bot_directory.management_report, "fetch_operations", lambda *_: None)
+    unknown = owner.get(BOT + "/stats").json()
+    assert unknown["state"] == "unavailable" and unknown["current"] is None
+    monkeypatch.delenv(fleet_direct.SECRET_ENV)
+    assert owner.get(BOT + "/stats").json()["state"] == "unconfigured"
+
+
+def test_railway_preview_is_typed_and_has_no_write_method(db_ready, monkeypatch):  # noqa: F811
+    owner, _ = setup_food(monkeypatch)
+    route = BOT + "/railway-preview"
+    response = owner.get(route, params={"level": "WARNING"})
+    expected = response.json()
+    assert expected["variable"] == "LOG_LEVEL" and expected["proposed"] == "WARNING"
+    assert expected["applied"] is False and expected["current"] is None
+    assert owner.get(route, params={"level": "DEBUG"}).status_code == 422
+    assert owner.post(route, json={"level": "WARNING", "service_id": "external"}).status_code == 405
+    view = owner.get(REGISTRY, params={"level": "WARNING"})
+    assert view.status_code == 200 and "LOG_LEVEL=WARNING" in view.text and "План не применён" in view.text
+
+
+def test_swagger_try_out_sends_authenticated_get(db_ready, monkeypatch):  # noqa: F811
+    owner, _ = setup_food(monkeypatch)
+    dist_dir = os.getenv("OMNI_SWAGGER_DIST")
+    if not dist_dir:
+        pytest.skip("Offline Swagger browser assets not supplied")
+    assets = Path(dist_dir)
+    browser_api = pytest.importorskip("playwright.sync_api")
+    with socket.socket() as listener, browser_api.sync_playwright() as playwright:
+        chromium = os.getenv("OMNI_TEST_CHROMIUM") or playwright.chromium.executable_path
+        listener.bind(("127.0.0.1", 0))
+        origin = f"http://127.0.0.1:{listener.getsockname()[1]}"
+        server = uvicorn.Server(uvicorn.Config(app, lifespan="off", log_level="warning"))
+        thread = Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + 5
+            while not server.started and time.monotonic() < deadline:
+                time.sleep(.02)
+            assert server.started
+            with playwright.chromium.launch(executable_path=chromium) as browser:
+                page = browser.new_page(viewport={"width": 360, "height": 780})
+                page.context.add_cookies([{"name": k, "value": v, "url": origin} for k, v in owner.cookies.items()])
+
+                def pinned_asset(route):
+                    name = route.request.url.rsplit("/", 1)[-1]
+                    route.fulfill(path=assets / name, headers={"access-control-allow-origin": "*"})
+
+                page.route("https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/*", pinned_asset)
+                page.goto(origin + "/sitemap")
+                page.get_by_role("searchbox", name="Поиск по карте").fill("Swagger")
+                page.get_by_role("link", name="API ботов · Swagger").click()
+                page.wait_for_url("**" + DOCS)
+                operation = page.locator(".opblock").filter(has_text="Список собственных ботов")
+                operation.locator(".opblock-summary").click()
+                operation.get_by_role("button", name="Try it out").click()
+                with page.expect_response(lambda res: res.url == origin + API) as response:
+                    operation.get_by_role("button", name="Execute", exact=True).click()
+                assert response.value.status == 200
+                assert response.value.json()["bots"][0]["id"] == "food_porn"
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        finally:
+            server.should_exit = True
+            thread.join(5)

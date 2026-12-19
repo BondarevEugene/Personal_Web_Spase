@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Карта OmniFactory: публичный сайт, личный кабинет и рабочие инструменты.">
+  <meta name="description" content="Публичный сайт, личный кабинет и рабочие инструменты OmniFactory.">
   <meta name="robots" content="noindex,follow">
   <title>Карта сайта · OmniFactory</title>
   <link rel="stylesheet" href="/studio-assets/site.css?v=3">
   <link rel="stylesheet" href="/studio-assets/journal.css?v=1">
   <link rel="stylesheet" href="/studio-assets/public_shell.css?v=1">
-  <link rel="stylesheet" href="/studio-assets/site-map.css?v=2">
+  <link rel="stylesheet" href="/studio-assets/site-map.css?v=3">
+  <script defer src="/studio-assets/site-map.js?v=1"></script>
 </head>
 <body class="platform-app route-map-page">
 <a class="skip-link" href="#main">К содержанию</a>
@@ -21,44 +22,59 @@
       {% if kind == 'requests' %}<path d="M4 4h16v12H8l-4 4V4Zm4 4h8m-8 4h5"/>
       {% elif kind == 'bots' %}<rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 7V4m-4 9h.1m7.9 0h.1m-6 3h4"/>
       {% elif kind == 'graph' %}<path d="M8 12h4m0-6v12m0-12h4m-4 12h4"/><rect x="3" y="10" width="5" height="4" rx="1"/><rect x="16" y="4" width="5" height="4" rx="1"/><rect x="16" y="16" width="5" height="4" rx="1"/>
-      {% elif kind == 'projects' %}<path d="M3 6h7l2 2h9v12H3V6Zm4 7h10m-10 3h7"/>
-      {% else %}<path d="m3 8 9-5 9 5-9 5-9-5Zm0 4 9 5 9-5M3 16l9 5 9-5"/>
+      {% elif kind == 'reports' %}<path d="M4 19h16M7 16v-4m5 4V7m5 9V4"/>
+      {% else %}<path d="M3 6h7l2 2h9v12H3V6Zm4 7h10m-10 3h7"/>
       {% endif %}
     </svg>
     <span><strong>{{ title }}</strong><small>{{ hint }}</small></span>
     <span aria-hidden="true" class="route-map-arrow">↗</span>
   </a></li>
   {% endmacro %}
-
   {% macro links(items) %}
   <ul class="route-map-links">
     {% for path, title, hint in items %}
-    <li><a href="{{ path }}">
+    <li data-map-link><a href="{{ path }}">
       <span><strong>{{ title }}</strong><small>{{ hint }}</small></span>
       <span aria-hidden="true" class="route-map-arrow">↗</span>
     </a></li>
     {% endfor %}
   </ul>
   {% endmacro %}
+  {% macro branch(id, color, number, title, hint, items, expanded=false) %}
+  <details class="route-map-branch route-map-branch--{{ color }}" id="{{ id }}" data-map-branch{% if expanded %} open{% endif %}>
+    <summary><span class="route-map-index" aria-hidden="true">{{ number }}</span>
+      <span><strong>{{ title }}</strong><small>{{ hint }}</small></span><span class="route-map-count" aria-label="Разделов: {{ items|length }}">{{ items|length }}</span>
+    </summary>
+    {{ links(items) }}
+  </details>
+  {% endmacro %}
 
   <header class="route-map-intro">
+    <div class="route-map-orbit" aria-hidden="true"><i></i><i></i><i></i><b>◇</b></div>
     <p class="route-map-label">OMNIFACTORY / НАВИГАЦИЯ</p>
     <h1>Карта сайта</h1>
-    <p>Куда хотите перейти?</p>
+    <p>Найдите нужный экран по задаче или названию.</p>
+    <div class="route-map-search" data-map-search hidden>
+      <label for="route-map-query">Поиск по карте</label>
+      <input type="search" id="route-map-query" placeholder="{{ 'Например: Swagger, оплаты, журнал' if map_operator else 'Например: проекты, услуги, демо' }}" autocomplete="off">
+      <p data-map-results role="status" hidden></p>
+    </div>
   </header>
-  <nav aria-label="Быстрые переходы">
+
+  <nav aria-label="Быстрые переходы" data-map-shortcuts>
+    <h2 class="route-map-eyebrow">Быстрый доступ</h2>
     <ul class="route-map-shortcuts">
       {% if map_operator %}
-        {{ shortcut('/support/growth', 'Заявки и продажи', 'Открыть доску Growth CRM', 'requests') }}
-        {{ shortcut('/admin/fleet', 'Управление ботами', 'Подключения и доступные сценарии', 'bots') }}
-        {{ shortcut('/automation/canvas/managed/food-porn-menu-steps', 'Шаги Food_Porn', 'Редактор сценария создания меню', 'graph') }}
-        {{ shortcut('/admin/attention', 'Единая очередь', 'Срочные и просроченные задачи', 'projects') }}
+        {{ shortcut('/support/growth', 'Заявки и продажи', 'Доска Growth CRM', 'requests') }}
+        {{ shortcut('/admin/fleet/registry', 'Реестр ботов', 'Регистрация и настройки', 'bots') }}
+        {{ shortcut('/admin/management', 'Отчёт по работе', 'Оплаты, заказы и обращения', 'reports') }}
+        {{ shortcut('/admin/attention', 'Единая очередь', 'Сбои и просроченные задачи', 'projects') }}
       {% elif map_signed_in %}
         {{ shortcut('/account/projects', 'Мои проекты', 'Этапы и приёмка', 'projects') }}
         {{ shortcut('/account/tickets', 'Мои обращения', 'Заявки и ответы команды', 'requests') }}
-        {{ shortcut('/automation/canvas', 'Редактор процессов', 'Собрать и проверить схему в песочнице', 'graph') }}
+        {{ shortcut('/automation/canvas', 'Редактор процессов', 'Проверка схемы в песочнице', 'graph') }}
       {% else %}
-        {{ shortcut('/studio#contact', 'Обсудить проект', 'Написать команде OmniFactory', 'requests') }}
+        {{ shortcut('/studio#contact', 'Обсудить проект', 'Написать команде', 'requests') }}
         {{ shortcut('/cases', 'Посмотреть работы', 'Кейсы студии', 'projects') }}
         {{ shortcut('/account/login', 'Войти в кабинет', 'Проекты и обращения', 'bots') }}
       {% endif %}
@@ -66,29 +82,21 @@
   </nav>
 
   <section class="route-map-directory" aria-labelledby="directory-title">
-    <h2 id="directory-title">Все разделы</h2>
+    <div class="route-map-directory-heading"><h2 id="directory-title">Все разделы</h2><small>Раскройте нужную группу</small></div>
     {% if map_operator %}
-    <details class="route-map-branch route-map-branch--operations" id="operations">
-      <summary><span class="route-map-index" aria-hidden="true">◈</span><span><strong>Управление</strong><small>Заявки, поддержка и подключённые боты</small></span></summary>
-      {{ links(operator_links) }}
-    </details>
+      {{ branch('operations','operations','01','Управление','Продажи, поддержка и отчёты',operator_links) }}
+      {{ branch('bots','bots','02','Боты и API','Паспорта, настройки Railway и Swagger',bot_links) }}
     {% endif %}
-    <details class="route-map-branch route-map-branch--workspace" id="workspace">
-      <summary><span class="route-map-index" aria-hidden="true">◈</span><span><strong>Личный кабинет</strong><small>Проекты, обращения и конструктор</small></span></summary>
-      {% if map_signed_in %}
-        {{ links(workspace_links) }}
-      {% else %}
-        <div class="route-map-locked">
-          <p>Войдите, чтобы открыть свои проекты и обращения.</p>
-          <a href="/account/login">Войти</a>
-          <a href="/account/register">Зарегистрироваться</a>
-        </div>
-      {% endif %}
-    </details>
-    <details class="route-map-branch route-map-branch--public" id="public" {% if not map_signed_in %}open{% endif %}>
-      <summary><span class="route-map-index" aria-hidden="true">◈</span><span><strong>Публичный сайт</strong><small>Услуги, кейсы, демо и материалы студии</small></span></summary>
-      {{ links(public_links) }}
-    </details>
+    {% if map_signed_in %}
+      {{ branch('automation','automation','03','Автоматизация','Сценарии, журнал и Bot Lab',automation_links) }}
+      {{ branch('workspace','workspace','04','Личный кабинет','Проекты, обращения и счета',workspace_links) }}
+    {% else %}
+      <details class="route-map-branch route-map-branch--workspace" id="workspace" data-map-branch>
+        <summary><span class="route-map-index" aria-hidden="true">◇</span><span><strong>Личный кабинет</strong><small>Личные проекты и обращения</small></span></summary>
+        <div class="route-map-locked"><p>Войдите, чтобы открыть свои проекты и обращения.</p><a href="/account/login">Войти</a><a href="/account/register">Зарегистрироваться</a></div>
+      </details>
+    {% endif %}
+    {{ branch('public','public','05','Публичный сайт','Услуги, кейсы, демо и материалы',public_links,not map_signed_in) }}
   </section>
 </main>
 {% include "_public_footer.html" %}
