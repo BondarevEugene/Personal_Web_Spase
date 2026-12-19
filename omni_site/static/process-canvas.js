@@ -38,6 +38,29 @@
   const routePrefix = () => routeMeal === "dinner" ? "d_" : "b_";
   const routePort = () => routeMeal === "dinner" ? "false_target" : "true_target";
   const lane = (key) => find(routePrefix() + key);
+  function menuBranchOrder() {
+    const prefix = routePrefix(), found = [];
+    let id = find("meal").links[routePort()];
+    while (id?.startsWith(prefix) && !found.includes(id.slice(2))) {
+      const node = find(id);
+      if (!node) break;
+      found.push(id.slice(2)); id = node.links.next;
+    }
+    return found;
+  }
+  function wireMenuBranch(keys) {
+    find("meal").links[routePort()] = lane(keys[0]).id;
+    keys.forEach((key, i) => {
+      const block = lane(key);
+      block.x = 466 + i * 220;
+      block.y = routeMeal === "dinner" ? 246 : 50;
+      block.links.next = i + 1 < keys.length ? lane(keys[i + 1]).id : "done";
+    });
+    const end = find("done");
+    end.x = Math.max(1786, ...canvas.blocks.filter((block) => /^[bd]_/.test(block.id)).map((block) => block.x + 220));
+    markEdited(); render();
+    notice("Черновик изменён. Прогон не отправляет сообщения и файлы.");
+  }
   const mayLink = (target, source) => target.id !== source.id && target.kind !== "trigger";
 
   function paintCamera() {
@@ -224,7 +247,18 @@
   function render() {
     if (storefront) drawStorefrontOrder();
     if (foodSteps) {
-      $("menu-order").value = find("meal").links[routePort()].slice(2);
+      const steps = menuBranchOrder().filter((key) => ["mood", "appearance"].includes(key));
+      $("include-mood").checked = steps.includes("mood");
+      $("include-appearance").checked = steps.includes("appearance");
+      $("menu-order").disabled = steps.length < 2;
+      $("menu-order").value = steps[0] || "mood";
+      const intro = lane("intro");
+      $("menu-intro").value = intro?.kind || "";
+      $("intro-text-field").hidden = !intro;
+      $("intro-caption").textContent = intro?.kind === "menu_file" ? "Текст кнопки" : "Сообщение клиенту";
+      $("intro-text").maxLength = intro?.kind === "menu_file" ? 64 : 240;
+      $("intro-text").rows = intro?.kind === "menu_file" ? 1 : 2;
+      $("intro-text").value = intro?.value || "";
       $("photo-order").value = lane("dishes").links.next.slice(2);
       $("dish-entry").value = lane("dishes").value;
     }
@@ -392,7 +426,7 @@
     $("node-title").textContent = titleOf(block);
     const kind = block.kind;
     const labels = {trigger:"Источник события", lookup:"Искать по", condition:"Проверить", menu_route:"Ветку определяет",
-      create:"Очередь обращения", operation:"Рабочий обработчик", reply:"Текст клиенту", notify:"Текст оператору", end:"Итог"};
+      create:"Очередь обращения", menu_file:"Текст кнопки", operation:"Рабочий обработчик", reply:"Текст клиенту", notify:"Текст оператору", end:"Итог"};
     const options = catalog[kind][3];
     const control = el(Object.keys(options).length ? "select" : "textarea");
     if (control.tagName === "SELECT") {
@@ -401,13 +435,14 @@
       control.rows = 2; control.maxLength = 240;
     }
     control.value = block.value;
-    if (management && kind !== "reply") control.disabled = true;
+    if (management && kind !== "reply" && kind !== "menu_file") control.disabled = true;
+    if (kind === "menu_file") control.maxLength = 64;
     control.addEventListener("change", () => {
       if (!control.value.trim()) { control.value = block.value; notice("Настройка не может быть пустой."); return; }
       if (block.value !== control.value) { block.value = control.value; markEdited(); render(); }
     });
     sink.append(field(labels[kind], control));
-    if (management && kind === "reply") sink.append(el("p", "Сохраните {{ticket}} (номер заявки) и {{promise}} (срок ответа)."));
+    if (management && !foodSteps && kind === "reply") sink.append(el("p", "Сохраните {{ticket}} (номер заявки) и {{promise}} (срок ответа)."));
     for (const [port, label] of Object.entries(management ? {} : ports[kind])) {
       const select = el("select"); select.append(option("Не соединено", ""));
       for (const target of canvas.blocks.filter((b) => mayLink(b, block))) {
@@ -424,6 +459,15 @@
         armPort(block, port);
         if (mobile() && arm) $("drawer").hidden = true;
         else drawInspector();
+      }));
+    }
+    if (foodSteps && ["mood", "appearance", "intro"].includes(block.id.slice(2)) && /^[bd]_/.test(block.id)) {
+      sink.append(btn("Удалить шаг", () => {
+        routeMeal = block.id.startsWith("d_") ? "dinner" : "breakfast";
+        $("meal-route").value = routeMeal;
+        const keys = menuBranchOrder().filter((key) => lane(key).id !== block.id);
+        canvas.blocks = canvas.blocks.filter((node) => node.id !== block.id);
+        selection = null; wireMenuBranch(keys);
       }));
     }
     if (!management && kind !== "trigger") {
@@ -774,13 +818,13 @@
       if (monitored) {
         $("release-changes").textContent = (result.changes || []).map(
           (change) => `${change.meal}\nБыло: ${change.before}\nСтанет: ${change.after}`
-        ).join("\n\n") || "Порядок не меняется.";
+        ).join("\n\n") || "Сценарий не меняется.";
       }
       $("release-publish").disabled = !management.ready;
     }));
     const switchVersion = (version) => perform(async () => {
       if (version === null && (dirty || !management.ready)) return;
-      if (!window.confirm(version === null ? (storefront ? "Применить порядок кнопок при следующих открытиях главного меню?" : foodSteps ? "Применить порядок к новым меню в Food_Porn?" :
+      if (!window.confirm(version === null ? (storefront ? "Применить порядок кнопок при следующих открытиях главного меню?" : foodSteps ? "Применить сценарий к новым меню в Food_Porn?" :
           "Применить этот ответ к новым заявкам в рабочем Telegram-боте?") :
           (storefront ? "Восстановить порядок кнопок главного меню?" : foodSteps ? "Восстановить маршрут для новых меню? Начатые заказы не изменятся." :
             "Восстановить выбранную рабочую версию для новых заявок?"))) return;
@@ -851,7 +895,42 @@
         markEdited(); render(); notice("Порядок ветки изменён. Сохраните и прогоните обе ветки.");
       });
     }
-    reorder("menu-order", () => find("meal"), routePort, "mood", "appearance", "dishes");
+    ["mood", "appearance"].forEach((step) => {
+      $("include-" + step).addEventListener("change", (event) => {
+        const steps = menuBranchOrder().filter((key) => key !== step);
+        if (event.target.checked) {
+          steps.splice(steps.indexOf("dishes"), 0, step);
+          canvas.blocks.push({id: routePrefix() + step, kind: "operation", value: step, x: 0, y: 0, links: {}});
+        } else {
+          canvas.blocks = canvas.blocks.filter((block) => block.id !== routePrefix() + step);
+          if (selection === routePrefix() + step) selection = null;
+        }
+        wireMenuBranch(steps);
+      });
+    });
+    $("menu-intro").addEventListener("change", (event) => {
+      const kind = event.target.value, id = routePrefix() + "intro";
+      const steps = menuBranchOrder().filter((key) => key !== "intro");
+      canvas.blocks = canvas.blocks.filter((block) => block.id !== id);
+      if (kind) {
+        const value = kind === "menu_file" ? "Скачать пример меню" : "Соберите своё меню. Начнём!";
+        canvas.blocks.push({id, kind, value, x: 0, y: 0, links: {}});
+        steps.unshift("intro");
+      } else if (selection === id) selection = null;
+      wireMenuBranch(steps);
+    });
+    $("intro-text").addEventListener("input", (event) => {
+      if (!lane("intro")) return;
+      lane("intro").value = event.target.value;
+      markEdited();
+    });
+    $("intro-text").addEventListener("blur", render);
+    $("menu-order").addEventListener("change", (event) => {
+      const order = menuBranchOrder(), start = order[0] === "intro" ? 1 : 0;
+      const first = event.target.value;
+      order.splice(start, 2, first, first === "mood" ? "appearance" : "mood");
+      wireMenuBranch(order);
+    });
     reorder("photo-order", () => lane("dishes"), () => "next", "cover", "spread", "review");
   }
   if (management) drawReleaseState();

@@ -21,6 +21,7 @@ from starlette.requests import ClientDisconnect
 from portal.db import Base, lead_intake_configured, session_factory
 from portal.fleet_gateway import STALE_AFTER, Observation
 from portal.managed_bot_graphs import (
+    active_flexible_food_routes,
     active_food_release,
     active_food_routes,
     active_storefront,
@@ -33,6 +34,7 @@ MAX_BODY = 1024
 MAX_AGE = 90
 GRAPH_PATH = "/internal/owned-bots/food-porn/menu-steps/v1"
 GRAPH_PATH_EXTENDED = "/internal/owned-bots/food-porn/menu-steps/v2"
+GRAPH_PATH_FLEX = "/internal/owned-bots/food-porn/menu-steps/v4"
 GRAPH_PATH_ROUTES = "/internal/owned-bots/food-porn/menu-steps/v3"
 RECEIPT_PATH = GRAPH_PATH_ROUTES + "/receipt"
 RECEIPT_DOMAIN = b"MENU-RECEIPT-V1\n"
@@ -51,6 +53,7 @@ signals = Table(
     Column("menu_graph_epoch", BigInteger, nullable=True),
     Column("menu_graph_v2_epoch", BigInteger, nullable=True),
     Column("menu_graph_v3_epoch", BigInteger, nullable=True),
+    Column("menu_graph_v4_epoch", BigInteger, nullable=True),
     Column("menu_receipt_epoch", BigInteger, nullable=True),
     Column("menu_receipt_version", Integer, nullable=True),
     Column("storefront_graph_epoch", BigInteger, nullable=True),
@@ -164,10 +167,10 @@ def observation(db, *, now: datetime | None = None) -> Observation | None:
     )
 
 
-def menu_graph_ready(db, *, extended: bool = False, routes: bool = False) -> bool:
+def menu_graph_ready(db, *, extended: bool = False, routes: bool = False, flexible: bool = False) -> bool:
     if not configured_secret() or not lead_intake_configured():
         return False
-    field = (signals.c.menu_graph_v3_epoch if routes else
+    field = (signals.c.menu_graph_v4_epoch if flexible else signals.c.menu_graph_v3_epoch if routes else
              signals.c.menu_graph_v2_epoch if extended else signals.c.menu_graph_epoch)
     last = db.scalar(select(field).where(signals.c.bot_key == BOT_KEY))
     return last is not None and 0 <= int(time.time()) - last <= int(STALE_AFTER.total_seconds())
@@ -176,11 +179,12 @@ def menu_graph_ready(db, *, extended: bool = False, routes: bool = False) -> boo
 @router.get(GRAPH_PATH, include_in_schema=False)
 @router.get(GRAPH_PATH_EXTENDED, include_in_schema=False)
 @router.get(GRAPH_PATH_ROUTES, include_in_schema=False)
+@router.get(GRAPH_PATH_FLEX, include_in_schema=False)
 @router.get(STOREFRONT_PATH, include_in_schema=False)
 def pull_food_menu_steps(request: Request):
     path = request.url.path
     storefront = path == STOREFRONT_PATH
-    protocol = 0 if storefront else (GRAPH_PATH, GRAPH_PATH_EXTENDED, GRAPH_PATH_ROUTES).index(path) + 1
+    protocol = 0 if storefront else (GRAPH_PATH, GRAPH_PATH_EXTENDED, GRAPH_PATH_ROUTES, GRAPH_PATH_FLEX).index(path) + 1
     domain = STOREFRONT_DOMAIN if storefront else f"MENU-V{protocol}\n".encode()
     secret = configured_secret()
     if not secret or not lead_intake_configured():
@@ -201,8 +205,10 @@ def pull_food_menu_steps(request: Request):
             clocks = {"storefront_graph_epoch" if storefront else "menu_graph_epoch": now}
             if protocol >= 2:
                 clocks["menu_graph_v2_epoch"] = now
-            if protocol == 3:
+            if protocol >= 3:
                 clocks["menu_graph_v3_epoch"] = now
+            if protocol == 4:
+                clocks["menu_graph_v4_epoch"] = now
             result = db.execute(update(signals).where(
                 signals.c.bot_key == BOT_KEY, signals.c.telegram_bot_id == int(ident),
                 signals.c.observed_epoch >= now - int(STALE_AFTER.total_seconds()),
@@ -212,6 +218,9 @@ def pull_food_menu_steps(request: Request):
             if storefront:
                 version, order = active_storefront(db)
                 payload = {"version": version, "order": order}
+            elif protocol == 4:
+                version, routes, intros = active_flexible_food_routes(db)
+                payload = {"version": version, "routes": routes, "intros": intros}
             elif protocol == 3:
                 version, routes = active_food_routes(db)
                 payload = {"version": version, "routes": routes}

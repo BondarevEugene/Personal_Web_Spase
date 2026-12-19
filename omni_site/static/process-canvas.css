@@ -130,3 +130,10 @@ button,summary{cursor:pointer}button:hover{background:#2c3551}:focus-visible{out
 .pc-storefront-order li button{color:inherit;border:1px solid #6a91b5;background:#172d45;border-radius:5px;min-width:36px;min-height:36px;cursor:pointer}
 .pc-storefront-order li button:disabled{opacity:.4}
 .pc-app:has(.pc-storefront-order){grid-template-rows:auto auto auto minmax(0,1fr)}
+
+.pc-route-optional{min-width:0;margin:0;padding:.3rem .5rem .45rem;border:1px solid #405274;border-radius:.55rem;grid-column:span 2}
+.pc-route-optional legend{font-size:.8rem}
+.pc-route-optional label{display:inline-flex;align-items:center;min-height:2rem;gap:.4rem;margin-right:.65rem}
+.pc-route-optional small{display:block;color:#bdc8dc;line-height:1.3}
+.pc-route-controls .pc-menu-order[hidden]{display:none}
+.pc-route-controls textarea{width:100%;min-width:0;color:#eaf1ff;background:#141f34;border:1px solid #405274;border-radius:.4rem;padding:.4rem;font:inherit}

@@ -155,13 +155,11 @@ def compile_food_routes(canvas: Canvas) -> dict[str, tuple[str, ...]]:
         return {meal: steps for meal in MEAL_ROUTES}
 
     nodes = {block.id: block for block in canvas.blocks}
-    expected = {"event", "meal", "done"} | {
-        f"{prefix}_{step}"
-        for prefix, _, _ in MEAL_ROUTES.values()
-        for step in ("mood", "appearance", "dishes", "cover", "spread", "review")
-    }
-    error = ValueError("У завтрака и ужина должны быть свои полные маршруты. Нельзя пропускать или связывать шаги разных веток.")
-    if set(nodes) != expected:
+    error = ValueError(
+        "В каждой ветке оставьте блюда, оба фото и проверку заказа. "
+        "Тематику, оформление и приветствие можно добавить или убрать."
+    )
+    if len(canvas.blocks) != len(nodes) or not {"event", "meal", "done"} <= nodes.keys():
         raise error
     for key, kind, value in (
         ("event", "trigger", "telegram"), ("meal", "menu_route", "meal"),
@@ -173,18 +171,61 @@ def compile_food_routes(canvas: Canvas) -> dict[str, tuple[str, ...]]:
             or set(nodes["meal"].links) != {"true_target", "false_target"}):
         raise error
     routes = {}
+    visited = {"event", "meal", "done"}
     for meal, (prefix, port, _) in MEAL_ROUTES.items():
-        for steps in FOOD_BRANCH_ORDERS:
-            lane = tuple(f"{prefix}_{'dishes' if step == 'cuisine' else step}" for step in steps)
-            if (nodes["meal"].links[port] == lane[0]
-                    and all(nodes[key].kind == "operation" and nodes[key].value == value
-                            for key, value in zip(lane, steps, strict=True))
-                    and all(nodes[a].links == {"next": b} for a, b in pairwise((*lane, "done")))):
-                routes[meal] = steps
-                break
-        else:
+        key = nodes["meal"].links[port]
+        steps = []
+        if key == f"{prefix}_intro":
+            intro = nodes.get(key)
+            if (intro is None or intro.kind not in {"reply", "menu_file"}
+                    or set(intro.links) != {"next"} or
+                    (intro.kind == "menu_file" and (len(intro.value) > 64 or "\n" in intro.value))
+                    or re.search(r"[\x00-\x08\x0b-\x1f\x7f]", intro.value)):
+                raise error
+            visited.add(key)
+            key = intro.links["next"]
+        while key != "done":
+            node = nodes.get(key)
+            if (node is None or key in visited or node.kind != "operation"
+                    or set(node.links) != {"next"}
+                    or key != f"{prefix}_{'dishes' if node.value == 'cuisine' else node.value}"):
+                raise error
+            steps.append(node.value)
+            visited.add(key)
+            key = node.links["next"]
+        if (len(steps) < 4 or steps[-4] not in {"dishes", "cuisine"}
+                or tuple(steps[-3:]) not in PHOTO_CHAINS
+                or len(steps[:-4]) != len(set(steps[:-4]))
+                or not set(steps[:-4]) <= {"mood", "appearance"}):
             raise error
+        routes[meal] = tuple(steps)
+    if visited != nodes.keys():
+        raise error
     return routes
+
+
+def food_intros(canvas: Canvas) -> dict[str, dict[str, str] | None]:
+    by_id = {block.id: block for block in canvas.blocks}
+    return {
+        meal: {"type": "text" if block.kind == "reply" else "file", "value": block.value}
+        if (block := by_id.get(f"{prefix}_intro")) is not None else None
+        for meal, (prefix, _, _) in MEAL_ROUTES.items()
+    }
+
+
+def needs_flexible_routes(canvas: Canvas) -> bool:
+    return any(food_intros(canvas).values()) or any(
+        steps not in FOOD_ORDERS + FOOD_BRANCH_ORDERS
+        for steps in compile_food_routes(canvas).values()
+    )
+
+
+def intro_label(intro: dict[str, str] | None) -> str:
+    if intro and intro["type"] == "text":
+        return f'Сообщение: {intro["value"]} → '
+    if intro:
+        return f'Кнопка «{intro["value"]}»: JPG-пример меню → '
+    return ""
 
 
 def food_branch_canvas(canvas: Canvas) -> Canvas:
@@ -275,17 +316,22 @@ def preview(binding: ScenarioBinding, canvas: Canvas, promise: str) -> dict:
         routes = compile_food_routes(canvas)
         if is_meal_graph(canvas):
             traces, summaries = {}, []
+            intros = food_intros(canvas)
             for meal, (prefix, port, label) in MEAL_ROUTES.items():
                 ordered = routes[meal]
                 ids = [f"{prefix}_{'dishes' if step == 'cuisine' else step}" for step in ordered]
+                intro = intros[meal]
+                first = f"{prefix}_intro" if intro else ids[0]
                 traces[meal] = [
                     {"node": "event", "port": "next", "target": "meal", "output": {"Шаг": STEP_LABELS["event"]}},
-                    {"node": "meal", "port": port, "target": ids[0], "output": {"Ветка": label}},
+                    {"node": "meal", "port": port, "target": first, "output": {"Ветка": label}},
+                    *([{"node": first, "target": ids[0], "port": "next",
+                        "output": {"Шаг": intro_label(intro).removesuffix(" → ")}}] if intro else []),
                     *({"node": src, "port": "next", "target": dst, "output": {"Шаг": STEP_LABELS[step]}}
                       for (src, dst), step in zip(pairwise((*ids, "done")), ordered, strict=True)),
                     {"node": "done", "output": {"Шаг": STEP_LABELS["done"]}},
                 ]
-                summaries.append(f"{label}: " + " → ".join(STEP_LABELS[step] for step in ordered))
+                summaries.append(f"{label}: " + intro_label(intro) + " → ".join(STEP_LABELS[step] for step in ordered))
             return {"status": "completed", "external_calls": False, "reply": "\n\n".join(summaries),
                     "trace": traces["breakfast"], "branches": traces}
         path = ("event", *routes["breakfast"], "done")
@@ -317,9 +363,9 @@ def get_state(db, binding: ScenarioBinding) -> dict:
         "revision": row.revision if row else 0, "active": row.active if row else 0, "history": history,
     }
     if binding == FOOD_MENU:
-        version, routes = active_food_routes(db)
+        version, routes, intros = active_flexible_food_routes(db)
         state["live_routes"] = {
-            label: " → ".join(STEP_LABELS[step] for step in routes[meal]) if version else "Встроенный сценарий Food_Porn"
+            label: intro_label(intros[meal]) + " → ".join(STEP_LABELS[step] for step in routes[meal]) if version else "Встроенный сценарий Food_Porn"
             for meal, (_, _, label) in MEAL_ROUTES.items()
         }
     if binding == FOOD_STOREFRONT:
@@ -416,14 +462,22 @@ def food_release_number(db) -> int:
     return db.scalar(select(ManagedBotGraph.active).where(ManagedBotGraph.key == FOOD_MENU.key)) or 0
 
 
-def active_food_routes(db) -> tuple[int, dict[str, tuple[str, ...]]]:
+def active_flexible_food_routes(db) -> tuple[int, dict[str, tuple[str, ...]], dict[str, dict[str, str] | None]]:
     state = db.get(ManagedBotGraph, FOOD_MENU.key)
     if state and state.active:
         release = db.get(ManagedBotGraphRelease, (FOOD_MENU.key, state.active))
         if release is None:
             raise ValueError("Active version is missing")
-        return state.active, compile_food_routes(Canvas.model_validate_json(release.canvas_json))
-    return 0, {meal: FOOD_ORDERS[0] for meal in MEAL_ROUTES}
+        canvas = Canvas.model_validate_json(release.canvas_json)
+        return state.active, compile_food_routes(canvas), food_intros(canvas)
+    return 0, {meal: FOOD_ORDERS[0] for meal in MEAL_ROUTES}, dict.fromkeys(MEAL_ROUTES)
+
+
+def active_food_routes(db) -> tuple[int, dict[str, tuple[str, ...]]]:
+    version, routes, intros = active_flexible_food_routes(db)
+    if any(intros.values()) or any(steps not in FOOD_ORDERS + FOOD_BRANCH_ORDERS for steps in routes.values()):
+        return 0, {meal: FOOD_ORDERS[0] for meal in MEAL_ROUTES}
+    return version, routes
 
 
 def active_food_release(db) -> tuple[int, tuple[str, ...]]:
