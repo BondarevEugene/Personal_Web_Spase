@@ -25,6 +25,7 @@ from core.static import mount_static
 # ------------------------------------------------------------------------------
 from routers.home import router as home_router
 from routers.admin import router as admin_router
+from routers.cloud_hub import router as cloud_hub_router
 from routers.bot_directory import api as bot_directory_api, pages as bot_directory_pages
 
 from pathlib import Path
@@ -108,6 +109,7 @@ mount_static(app)
 app.include_router(home_router)
 app.include_router(accounting_router)
 app.include_router(bot_directory_pages)
+app.include_router(cloud_hub_router)
 app.include_router(admin_router)
 app.include_router(bot_directory_api, include_in_schema=False)
 

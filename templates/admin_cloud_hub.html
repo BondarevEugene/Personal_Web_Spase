@@ -1,0 +1,174 @@
+{% extends "operator_console.html" %}
+{% block title %}Облачные ресурсы · OmniFactory{% endblock %}
+{% block section_key %}fleet{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/cloud-hub.css?v=1">{% endblock %}
+{% macro hidden(row) %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="revision" value="{{ row.revision }}">
+{% if bot_key %}<input type="hidden" name="bot_key" value="{{ bot_key }}">{% endif %}
+{% endmacro %}
+{% macro link_fields(row, key, active) %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="resource_id" value="{{ row.id }}">
+{% if key %}<input type="hidden" name="bot_key" value="{{ key }}">{% endif %}
+<input type="hidden" name="bind" value="{{ 'true' if active else 'false' }}">
+{% if bot_key %}<input type="hidden" name="from_bot" value="true">{% endif %}
+{% endmacro %}
+{% macro matrix(entry) %}
+<div class="ch-matrix">
+{% for row in entry.rows %}
+<article><h4>{{ row.label }}</h4>
+<dl><div><dt>Чтение через API</dt><dd>{{ row.read }}</dd></div>
+<div><dt>Изменение через API</dt><dd>{{ row.write }}</dd></div></dl>
+<a href="{{ row.doc }}" rel="noreferrer">Документация ↗</a></article>
+{% endfor %}
+</div>
+{% endmacro %}
+{% block content %}
+<div class="ch-shell">
+<nav class="ch-tabs" aria-label="{{ 'Вкладки карточки бота' if bot_key else 'Интеграции' }}">
+{% if bot_key %}
+<a href="/admin/fleet/{{ bot_key }}/passport">Паспорт бота</a><span aria-current="page">Облако</span>
+<a href="/admin/integrations">Реестр интеграций</a>
+{% else %}
+<a href="/admin/fleet">Боты</a><span aria-current="page">Облачные интеграции</span>
+<a href="/cloud-integrations">Публичная страница ↗</a>
+{% endif %}
+</nav>
+<header class="ch-intro">
+<p class="ch-kicker">OMNIFACTORY / INFRASTRUCTURE</p>
+<h1>{{ bots[bot_key] ~ " · Облако" if bot_key else "Облачные интеграции" }}</h1>
+<p>{% if bot_key %}Ресурсы этого бота и действия, которые доступны сейчас.{% else %}Реестр облачных ресурсов. Привязывайте сервисы к своим ботам, выбирайте режим доступа и сверяйте состояние с облаком.{% endif %}</p>
+</header>
+{% if not bot_key %}
+<section class="ch-panel" aria-labelledby="platforms">
+<h2 id="platforms">Платформы и параметры</h2>
+<nav class="ch-tabs" aria-label="Платформы">
+{% for key, entry in providers.items() %}
+<a href="?provider={{ key }}#platforms"{% if provider == key %} aria-current="page"{% endif %}>{{ entry.title }}</a>
+{% endfor %}
+</nav>
+{% set platform = providers[provider] %}
+<div class="ch-grid">
+<div>
+<h3>{{ platform.title }}</h3>
+<p>{{ platform.subtitle }}</p>
+<p class="ch-status">{{ "В OmniFactory: чтение через Railway OAuth. Запись LOG_LEVEL без деплоя доступна только для явно разрешённых ресурсов."
+                        if provider == "railway" else "В OmniFactory: регистрация и привязка. Чтение и изменение через API пока не подключены." }}</p>
+{{ matrix(platform) }}
+</div>
+<form class="ch-form ch-add" action="/admin/integrations/resources" method="post">
+<h3>Добавить ресурс · {{ platform.title }}</h3>
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="provider" value="{{ provider }}">
+<label>Название<input name="label" maxlength="80" required placeholder="Например: Бот поддержки · тест"></label>
+{% for field in platform.fields %}
+<label>{{ field.label }}<input name="{{ field.code }}" maxlength="100" required autocomplete="off">
+<small>{{ field.hint }}</small></label>
+{% endfor %}
+<label>Назначение<select name="purpose">{% for key, value in purposes.items() %}<option value="{{ key }}">{{ value }}</option>{% endfor %}</select></label>
+<label>Режим<select name="mode">{% for key, value in modes.items() %}<option value="{{ key }}">{{ value }}</option>{% endfor %}</select></label>
+<p>Сохраняются только идентификаторы. Не вводите токены, пароли и значения переменных.</p>
+<button class="ch-primary" type="submit">Добавить в реестр</button>
+</form>
+</div>
+</section>
+{% endif %}
+<section class="ch-panel" aria-labelledby="resources">
+<h2 id="resources">{{ "Ресурсы бота" if bot_key else "Зарегистрированные ресурсы" }}</h2>
+{% if bot_key and options %}
+<form class="ch-form ch-inline" action="/admin/integrations/resources/link" method="post">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="bot_key" value="{{ bot_key }}">
+<input type="hidden" name="bind" value="true"><input type="hidden" name="from_bot" value="true">
+<label>Подключить из реестра<select name="resource_id" required>
+{% for row in options %}<option value="{{ row.id }}">{{ row.label }} · {{ providers[row.provider].title }}</option>{% endfor %}
+</select></label><button type="submit">Привязать</button>
+</form>
+{% endif %}
+{% if not resources %}<p>Нет привязанных ресурсов. <a href="/admin/integrations">Открыть реестр</a> и добавить облачный сервис.</p>{% endif %}
+{% if truncated %}<p>Показаны первые 100 ресурсов.</p>{% endif %}
+{% for row in resources %}
+{% set platform = providers[row.provider] %}
+{% set snapshot = row.snapshot %}
+<article class="ch-resource" id="resource-{{ row.id }}">
+<header><div><span class="ch-kicker">{{ platform.title }}</span><h3>{{ row.label }}</h3></div>
+<span class="ch-badge{% if not row.enabled %} ch-muted{% endif %}">{{ "Включён в OmniFactory" if row.enabled else "На паузе в OmniFactory" }}</span></header>
+<p>{{ purposes[row.purpose] }} · {{ modes[row.mode] }}. Пауза в реестре не останавливает сервис в облаке.</p>
+<dl class="ch-values">
+{% for field in platform.fields %}<div><dt>{{ field.label }}</dt><dd>{{ row.target[field.code] }}</dd></div>{% endfor %}
+{% if snapshot %}
+<div><dt>Последний деплой</dt><dd>{{ snapshot.deployment or "Нет сведений" }}</dd></div>
+<div><dt>Регион / реплики</dt><dd>{{ snapshot.region or "—" }} / {{ snapshot.replicas if snapshot.replicas is not none else "—" }}</dd></div>
+<div><dt>Healthcheck сервиса</dt><dd>{{ "Настроен" if snapshot.healthcheck else "Не настроен" }}</dd></div>
+{% endif %}</dl>
+{% if row.provider == "railway" %}
+{% if row.checked_at %}<p class="ch-status">{% if not snapshot %}Не удалось прочитать ресурс.{% elif row.checked_at < stale_before %}Снимок устарел.{% else %}Состояние прочитано из Railway.{% endif %}
+{{ row.checked_at.strftime('%Y-%m-%d %H:%M:%S') }} UTC. Деплой не подтверждает здоровье самого бота.</p>
+{% else %}<p class="ch-status">Состояние Railway ещё не проверено из OmniFactory.</p>{% endif %}
+{% if row.enabled %}<form class="ch-form ch-inline" action="/admin/integrations/resources/{{ row.id }}/check" method="post">
+{{ hidden(row) }}<button type="submit">Прочитать состояние Railway</button>
+<a href="/bots/lab">Подключение Railway в Bot Lab ↗</a>
+</form>{% endif %}
+{% else %}<p class="ch-status">API платформы пока не подключён. Видны сохранённые параметры, а не живое состояние.</p>{% endif %}
+{% if row.provider == "railway" and row.mode == "prepare" and row.enabled %}
+<form class="ch-form ch-inline" action="/admin/integrations/resources/{{ row.id }}/prepare" method="post">
+{{ hidden(row) }}
+<label>Предлагаемый LOG_LEVEL<select name="level">{% for level in levels %}<option{% if level == row.planned_level %} selected{% endif %}>{{ level }}</option>{% endfor %}</select></label>
+<button type="submit">Сохранить черновик</button>
+<p>{{ "Черновик: LOG_LEVEL = " ~ row.planned_level ~ ". " if row.planned_level else "" }}Сохранение черновика не меняет Railway.</p>
+</form>
+{% if row.write_state == "accepted" %}
+<p class="ch-status">Railway принял LOG_LEVEL = {{ row.sent_level }}. Деплой не запускался.</p>
+{% elif row.write_state in ("sending", "unknown") %}
+<p class="ch-status">Результат последней записи не подтверждён. Сверьте значение в Railway; повторная отправка заблокирована.</p>
+{% endif %}
+{% if row.planned_level and row.id in write_targets and row.write_state not in ("sending", "unknown") %}
+<details><summary>Отправить изменение в Railway</summary>
+<form class="ch-form" action="/admin/integrations/resources/{{ row.id }}/submit" method="post">
+{{ hidden(row) }}
+<p>Будет установлен только LOG_LEVEL = {{ row.planned_level }} для этого сервиса. Новый деплой не запускается. Другие переменные не меняются.</p>
+<label>Введите ПОДТВЕРЖДАЮ<input name="confirm" required maxlength="24" autocomplete="off"></label>
+<button type="submit">Отправить LOG_LEVEL в Railway</button>
+</form></details>
+{% endif %}
+{% endif %}
+<details><summary>Что поддерживает API {{ platform.title }}</summary>{{ matrix(platform) }}</details>
+{% if not bot_key %}
+<details><summary>Настройки ресурса</summary>
+<form class="ch-form" action="/admin/integrations/resources/{{ row.id }}/settings" method="post">
+{{ hidden(row) }}
+<label>Название<input name="label" value="{{ row.label }}" maxlength="80" required></label>
+<label>Назначение<select name="purpose">{% for key, value in purposes.items() %}<option value="{{ key }}"{% if key == row.purpose %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+<label>Режим<select name="mode">{% for key, value in modes.items() %}<option value="{{ key }}"{% if key == row.mode %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+<label class="ch-checkbox"><input type="checkbox" name="enabled" value="true"{% if row.enabled %} checked{% endif %}> Включён в OmniFactory</label>
+<button type="submit">Сохранить настройки</button>
+</form>
+</details>
+{% endif %}
+<div class="ch-assignment" aria-label="Связанные боты">
+{% for key in bindings.get(row.id, ()) if not bot_key or key == bot_key %}
+<form class="ch-form ch-inline" action="/admin/integrations/resources/link" method="post">
+{{ link_fields(row, key, false) }}
+<a href="/admin/fleet/{{ key }}/passport/cloud">{{ bots[key] }}</a><button type="submit">Отвязать от {{ bots[key] }}</button>
+</form>
+{% endfor %}
+{% if not bot_key and row.enabled %}
+{% set unbound = bots.keys()|reject('in', bindings.get(row.id, ()))|list %}
+{% if unbound %}<form class="ch-form ch-inline" action="/admin/integrations/resources/link" method="post">
+{{ link_fields(row, "", true) }}
+<label>Бот<select name="bot_key">{% for key in unbound %}<option value="{{ key }}">{{ bots[key] }}</option>{% endfor %}</select></label>
+<button type="submit">Привязать</button></form>{% endif %}
+{% endif %}
+</div>
+</article>
+{% endfor %}
+</section>
+{% if not bot_key %}
+<section class="ch-panel" aria-labelledby="journal"><h2 id="journal">Журнал действий</h2>
+{% if not journal %}<p>Действий пока нет.</p>{% endif %}
+<ul class="ch-journal">{% for event, label in journal %}<li><time datetime="{{ event.created_at.isoformat() }}Z">{{ event.created_at.strftime('%Y-%m-%d %H:%M') }} UTC</time> <strong>{{ events[event.action] }}</strong> · {{ label }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+</div>
+{% endblock %}

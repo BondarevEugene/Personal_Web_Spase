@@ -16,7 +16,7 @@ from fastapi.responses import PlainTextResponse, Response
 
 router = APIRouter(tags=["Public Search Discovery"])
 PUBLIC_PATHS = (
-    "/", "/studio", "/projects", "/robotization", "/techkillers", "/journal", "/cases", "/services", "/trust", "/demo", "/demo/blueprint",
+    "/", "/studio", "/projects", "/robotization", "/techkillers", "/journal", "/cases", "/services", "/cloud-integrations", "/trust", "/demo", "/demo/blueprint",
 )
 PRIVATE_PREFIXES = (
     "/account", "/support", "/api", "/bots", "/admin", "/cloud",
@@ -45,7 +45,8 @@ def robots():
     origin = canonical_origin(os.getenv("OMNI_PUBLIC_BASE_URL", ""))
     lines = ["User-agent: *"]
     lines.extend("Disallow: " + prefix for prefix in PRIVATE_PREFIXES)
-    lines.extend(["Allow: /", ""])
+    # The public offer is not part of the private /cloud workspace.
+    lines.extend(["Allow: /cloud-integrations$", "Allow: /", ""])
     if origin:
         lines.append("Sitemap: " + origin + "/sitemap.xml")
     return PlainTextResponse("\n".join(lines) + "\n")
