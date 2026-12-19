@@ -15,6 +15,7 @@
       <a class="bp-primary" href="/automation/canvas/managed/{{ identity.binding.key }}">Открыть сценарий</a>
       {% if food and bot and bot.mini_crm_url %}<a href="{{ bot.mini_crm_url }}" rel="noreferrer">Mini CRM ↗</a>{% endif %}
       {% if food %}<a href="/admin/fleet/registry">Реестр и настройки ↗</a><a href="/admin/bots/api">API ↗</a>{% endif %}
+        {% if food %}<a href="/automation/canvas/managed/food-porn-storefront">Главное меню в Graph Studio ↗</a>{% endif %}
     </nav>
     {% endif %}
   </header>
@@ -81,6 +82,17 @@
   {% endif %}
 
   {% if food %}
+  {% set home = identity.storefront %}
+  <section class="bp-section" aria-labelledby="bp-storefront">
+    <h2 id="bp-storefront">Главное меню Food_Porn</h2>
+    {% if home %}
+    <dl class="bp-grid">
+      <div><dt>Выбрано в OmniFactory</dt><dd>{{ 'Версия ' ~ home.active if home.active else 'Встроенный порядок' }}</dd></div>
+      <div><dt>Подтверждение бота</dt><dd>{% if home.state == 'confirmed' %}Принял {{ 'версию ' ~ home.version if home.version else 'встроенный порядок' }}{% elif home.state == 'different' %}Бот подтвердил другую версию{% elif home.state == 'stale' %}Подтверждение устарело{% else %}Ещё нет подтверждения{% endif %}</dd></div>
+    </dl>
+    {% endif %}
+    <a class="bp-back" href="/automation/canvas/managed/food-porn-storefront">Проверить и открыть редактор ↗</a>
+  </section>
   <section class="bp-section" aria-labelledby="bp-metrics">
     <h2 id="bp-metrics">Работа и сбои</h2>
     {% if telemetry.state == "known" %}

@@ -66,6 +66,7 @@ _MAP_BOTS = (
     ("/admin/fleet", "Управление ботами", "Подключения, состояния и доступные действия"),
     ("/admin/fleet/registry", "Реестр ботов и настройки", "Регистрация, сигнал и предпросмотр выката Railway"),
     ("/admin/fleet/food_porn/passport", "Паспорт Food_Porn", "Версии, телеметрия и связи"),
+    ("/automation/canvas/managed/food-porn-storefront", "Главное меню Food_Porn", "Порядок кнопок, предпросмотр и статус версии"),
     ("/automation/canvas/managed/food-porn-menu-steps", "Шаги Food_Porn", "Редактор сценария создания меню"),
     ("/admin/bots/api", "API ботов · Swagger", "Закрытая документация и пробные запросы на чтение"),
     ("/admin/swarms", "Группы проектов", "Группировка проектов ботов"),

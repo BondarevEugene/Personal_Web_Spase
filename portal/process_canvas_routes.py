@@ -96,6 +96,9 @@ def _render_canvas(request, user, *, binding=None, state=None, management_ready=
     if binding and binding.adapter == managed.FOOD_MENU.adapter:
         catalog["trigger"] = ("Тип меню выбран", "Вход · Food_Porn", "channel", {"telegram": "Telegram"})
         catalog["end"] = ("Дальше: согласие и оплата", "Защищённые шаги", "label", {})
+    elif binding == managed.FOOD_STOREFRONT:
+        catalog["trigger"] = ("Открыто главное меню", "Вход · Food_Porn", "channel", {"telegram": "Telegram"})
+        catalog["end"] = ("Заказы, цены, помощь", "Защищённые кнопки", "label", {})
     elif binding:
         catalog["trigger"] = ("Заявка записана", "Вход · рабочий бот", "channel", {"telegram": "Telegram"})
         catalog["reply"] = ("Подтверждение клиенту", "Ответ · Telegram", "message", {})
@@ -131,7 +134,20 @@ def canvas_page(request: Request):
 def _managed_ready(binding, db, *, route_graph=False):
     if binding.adapter == managed.FOOD_MENU.adapter:
         return menu_graph_ready(db, extended=True, routes=route_graph)
+    if binding == managed.FOOD_STOREFRONT:
+        version, _ = managed.active_storefront(db)
+        return menu_receipt(db, version, storefront=True)["state"] in {"confirmed", "different"}
     return all(support_settings())
+
+
+def _ready_for_saved_draft(binding, db, state) -> bool:
+    if not _managed_ready(binding, db, route_graph=True):
+        return False
+    return (
+        binding != managed.FOOD_MENU
+        or not managed.needs_flexible_routes(Canvas.model_validate(state["canvas"]))
+        or menu_graph_ready(db, flexible=True)
+    )
 
 
 def _binding(ident):
@@ -167,7 +183,9 @@ def managed_page(request: Request, ident: str):
         if food:
             state["canvas"] = managed.food_branch_canvas(Canvas.model_validate(state["canvas"])).model_dump()
             state["receipt"] = menu_receipt(db, state["active"])
-        ready = _managed_ready(binding, db, route_graph=food)
+        if binding == managed.FOOD_STOREFRONT:
+            state["receipt"] = menu_receipt(db, state["active"], storefront=True)
+        ready = _ready_for_saved_draft(binding, db, state)
     return _render_canvas(request, user, binding=binding, state=state, management_ready=ready)
 
 
@@ -176,11 +194,12 @@ def managed_runtime(request: Request, ident: str):
     with session_factory()() as db:
         require_operator(request, db)
         binding = _binding(ident)
-        if binding != managed.FOOD_MENU:
+        if binding not in (managed.FOOD_MENU, managed.FOOD_STOREFRONT):
             raise HTTPException(404)
-        active = managed.food_release_number(db)
-        return _data({"active": active, "receipt": menu_receipt(db, active),
-                      "ready": _managed_ready(binding, db, route_graph=True)})
+        storefront = binding == managed.FOOD_STOREFRONT
+        active = managed.active_storefront(db)[0] if storefront else managed.food_release_number(db)
+        return _data({"active": active, "receipt": menu_receipt(db, active, storefront=storefront),
+                      "ready": _ready_for_saved_draft(binding, db, managed.get_state(db, binding))})
 
 
 @router.get("/managed/{ident}/versions/{version}")
@@ -232,14 +251,22 @@ async def preview_managed_draft(request: Request, ident: str):
             canvas = managed.food_editor_canvas(payload.canvas) if binding == managed.FOOD_MENU else payload.canvas
             preview = managed.preview(binding, canvas, confirmation_promise())
             if binding == managed.FOOD_MENU:
-                version, live = managed.active_food_routes(db)
+                version, live, live_intros = managed.active_flexible_food_routes(db)
                 draft = managed.compile_food_routes(canvas)
+                draft_intros = managed.food_intros(canvas)
                 preview["changes"] = [
-                    {"meal": label, "before": (" → ".join(managed.STEP_LABELS[step] for step in live[meal])
+                    {"meal": label, "before": (managed.intro_label(live_intros[meal]) + " → ".join(managed.STEP_LABELS[step] for step in live[meal])
                                                if version else "Встроенный сценарий Food_Porn"),
-                     "after": " → ".join(managed.STEP_LABELS[step] for step in draft[meal])}
-                    for meal, (_, _, label) in managed.MEAL_ROUTES.items() if not version or draft[meal] != live[meal]
+                     "after": managed.intro_label(draft_intros[meal]) + " → ".join(managed.STEP_LABELS[step] for step in draft[meal])}
+                    for meal, (_, _, label) in managed.MEAL_ROUTES.items() if not version or draft[meal] != live[meal] or draft_intros[meal] != live_intros[meal]
                 ]
+            if binding == managed.FOOD_STOREFRONT:
+                _, live_order = managed.active_storefront(db)
+                draft_order = managed.compile_storefront(canvas)
+                preview["changes"] = [] if draft_order == live_order else [{
+                    "meal": "Главное меню", "before": managed.storefront_path(live_order),
+                    "after": managed.storefront_path(draft_order),
+                }]
             return _data(preview)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
@@ -262,11 +289,18 @@ def release_managed_draft(request: Request, ident: str, payload: ManagedSwitch):
             if not _managed_ready(binding, db, route_graph=route_graph):
                 raise HTTPException(409, "Рабочий бот ещё не поддерживает эту схему. Можно проверить черновик.")
         try:
+            if binding == managed.FOOD_MENU and payload.version != 0:
+                target = (
+                    Canvas.model_validate(managed.get_state(db, binding)["canvas"])
+                    if payload.version is None else managed.version_canvas(db, binding, payload.version)
+                )
+                if managed.needs_flexible_routes(target) and not menu_graph_ready(db, flexible=True):
+                    raise HTTPException(409, "Бот ещё не подтвердил поддержку новых блоков. Черновик сохранён.")
             return _data(managed.switch(db, binding, actor=user.id, revision=payload.revision,
                                         to_version=payload.version))
         except managed.ConcurrentEdit as exc:
             raise HTTPException(409, str(exc)) from None
-        except ValueError as exc:
+        except (ValueError, LookupError) as exc:
             raise HTTPException(422, str(exc)) from None
 
 
