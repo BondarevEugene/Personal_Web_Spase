@@ -126,3 +126,27 @@ def test_swagger_try_out_sends_authenticated_get(db_ready, monkeypatch):  # noqa
         finally:
             server.should_exit = True
             thread.join(5)
+
+
+def test_swagger_explains_parameters_models_statuses_and_examples():
+    schema = bot_directory.api_schema()
+    paths = schema["paths"]
+    stats = paths[API + "/{bot_id}/stats"]["get"]
+    assert stats["description"]
+    bot_id, days = stats["parameters"]
+    assert bot_id["name"] == "bot_id" and "Не Telegram ID" in bot_id["description"]
+    assert days["name"] == "days" and days["schema"]["default"] == "30"
+    assert set(days["schema"]["enum"]) == {"7", "30", "90"}
+    assert set(stats["responses"]) == {"200", "401", "403", "404", "422"}
+    assert "Cache-Control" in stats["responses"]["200"]["headers"]
+    reply = stats["responses"]["200"]["content"]["application/json"]["examples"]
+    assert reply["fresh"]["value"]["current"]["gift"]["created"] == 0
+    assert reply["unavailable"]["value"]["current"] is None
+    props = schema["components"]["schemas"]["ProductCounts"]["properties"]
+    assert "не сумма денег" in props["paid_cash"]["description"]
+    assert "нулевом знаменателе" in props["conversion_pct"]["description"]
+    preview = paths[API + "/{bot_id}/railway-preview"]["get"]
+    assert preview["parameters"][1]["required"] is True
+    assert {item["name"] for item in preview["parameters"]} == {"bot_id", "level"}
+    assert preview["responses"]["200"]["content"]["application/json"]["examples"]["plan"]["value"]["applied"] is False
+    assert all(method["get"]["description"] for method in paths.values())

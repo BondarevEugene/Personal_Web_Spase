@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from portal import bot_passport, fleet_direct
 
@@ -13,22 +13,26 @@ LOG_LEVELS = ("INFO", "WARNING", "ERROR")
 
 
 class RailwayTarget(BaseModel):
-    project_id: str
-    environment_id: str
-    service_id: str
-    environment: Literal["production"] = "production"
+    project_id: str = Field(description="UUID целевого проекта Railway.")
+    environment_id: str = Field(description="UUID окружения внутри проекта. Не выбирается вызывающим.")
+    service_id: str = Field(description="UUID сервиса бота. В пилоте это приложение Food_Porn, не база данных.")
+    environment: Literal["production"] = Field(
+        default="production", description="Имя окружения, к которому привязан бот.",
+    )
 
 
 class RegisteredBot(BaseModel):
-    id: str
-    title: str
-    owner: Literal["OmniFactory"] = "OmniFactory"
-    telegram_username: str
-    telegram_id: int | None = None
-    delivery_mode: Literal["polling"] = "polling"
-    repository: str
-    public_origin: str
-    railway: RailwayTarget
+    id: str = Field(description="Стабильный ключ OmniFactory для подстановки в bot_id.", examples=["food_porn"])
+    title: str = Field(description="Отображаемое название бота.", examples=["Food_Porn"])
+    owner: Literal["OmniFactory"] = Field(default="OmniFactory", description="Собственный бот платформы.")
+    telegram_username: str = Field(description="Имя Telegram из регистрации, без начального @.")
+    telegram_id: int | None = Field(
+        default=None, description="Числовой идентификатор из подтверждённого сигнала. null, если сигнал не получен.",
+    )
+    delivery_mode: Literal["polling"] = Field(default="polling", description="Как процесс бота получает события Telegram.")
+    repository: str = Field(description="Ссылка на исходный репозиторий; GitHub-права не меняются.")
+    public_origin: str = Field(description="Базовый HTTPS-адрес приложения, без пути или параметров.")
+    railway: RailwayTarget = Field(description="Привязка к Railway. Только идентификаторы, без переменных и секретов.")
 
 
 FOOD_TARGET = RailwayTarget(
@@ -48,51 +52,77 @@ REGISTRY = {FOOD.id: FOOD}
 
 
 class RegistryResponse(BaseModel):
-    bots: list[RegisteredBot]
+    bots: list[RegisteredBot] = Field(description="Собственные боты пилотного реестра. Клиентские не включены.")
 
 
 class BotHealth(BaseModel):
-    state: Literal["fresh", "stale", "awaiting_signal", "unconfigured", "unavailable"]
-    last_signal_utc: str | None = None
-    selected_graph_version: int
-    confirmed_graph_version: int | None = None
-    receipt_state: Literal["confirmed", "different", "stale", "unreported"]
+    state: Literal["fresh", "stale", "awaiting_signal", "unconfigured", "unavailable"] = Field(
+        description=(
+            "fresh — сигнал не старше 5 минут; stale — старше; awaiting_signal — сигнал ещё не поступал; "
+            "unconfigured — источник не подключён; unavailable — сигнал сейчас нельзя проверить."
+        )
+    )
+    last_signal_utc: str | None = Field(
+        default=None, description="Момент последнего подтверждённого сигнала в UTC или null.",
+        examples=["2026-12-19 10:25:00 UTC"],
+    )
+    selected_graph_version: int = Field(description="Выбранная в OmniFactory версия графа; 0 — встроенный сценарий.")
+    confirmed_graph_version: int | None = Field(
+        default=None, description="Версия, если получено свежее подтверждение именно выбранного графа.",
+    )
+    receipt_state: Literal["confirmed", "different", "stale", "unreported"] = Field(
+        description=(
+            "confirmed — бот подтвердил выбранную версию; different — другую версию; "
+            "stale — подтверждение истекло; unreported — подтверждения нет."
+        )
+    )
 
 
 class ProductCounts(BaseModel):
-    created: int
-    draft: int
-    commercial: int
-    converted: int
-    vip: int
-    unclassified: int
-    paid_cash: int
-    paid_stars: int
-    conversion_pct: float | None
+    created: int = Field(description="Записи заказов, созданные в интервале, включая черновики.")
+    draft: int = Field(description="Не дошли до коммерческого этапа на момент среза.")
+    commercial: int = Field(description="Коммерческие заказы когорты, без VIP, черновиков и неизвестного провайдера.")
+    converted: int = Field(description="Коммерческие заказы этой когорты, оплаченные до конца её интервала.")
+    vip: int = Field(description="Бесплатные и VIP-заказы среди созданных в интервале.")
+    unclassified: int = Field(description="Оплаченные записи с нераспознанным провайдером среди созданных.")
+    paid_cash: int = Field(description="Количество денежных оплат по фактической дате оплаты, не сумма денег.")
+    paid_stars: int = Field(description="Количество оплат Telegram Stars по фактической дате, не число Stars.")
+    conversion_pct: float | None = Field(description="converted ÷ commercial × 100. null при нулевом знаменателе.")
 
 
 class ProductMetrics(BaseModel):
-    menu: ProductCounts
-    gift: ProductCounts
+    menu: ProductCounts = Field(description="Показатели заказов меню.")
+    gift: ProductCounts = Field(description="Показатели коллажей Mini CRM. Little Legend и видео не входят.")
 
 
 class BotStats(BaseModel):
-    state: Literal["fresh", "unconfigured", "unavailable"]
-    days: int
-    generated_at: datetime | None = None
-    current: ProductMetrics | None = None
-    previous: ProductMetrics | None = None
-    unfinished_menus: dict[str, int] | None = None
-    incidents: dict[str, int] | None = None
+    state: Literal["fresh", "unconfigured", "unavailable"] = Field(
+        description="fresh — принят свежий снимок; unconfigured — нет настройки; unavailable — снимок не получен."
+    )
+    days: int = Field(description="Длительность каждого из двух сравниваемых окон в днях.", examples=[30])
+    generated_at: datetime | None = Field(default=None, description="Время формирования свежего снимка в UTC.")
+    current: ProductMetrics | None = Field(default=None, description="Текущее скользящее окно UTC, либо null.")
+    previous: ProductMetrics | None = Field(
+        default=None, description="Равный предыдущий интервал без пересечения с текущим, либо null.",
+    )
+    unfinished_menus: dict[str, int] | None = Field(
+        default=None, description="Текущий остаток меню без черновиков: wait_payment, production, print, failed.",
+    )
+    incidents: dict[str, int] | None = Field(
+        default=None, description=(
+            "Сигналы сейчас: wayforpay_overdue, gift_delivery_error, book_delivery_review, menu_failed_7d. "
+            "Сигналы могут пересекаться, их нельзя суммировать."
+        ),
+    )
 
 
 class RailwayPreview(BaseModel):
-    target: RailwayTarget
-    variable: Literal["LOG_LEVEL"] = "LOG_LEVEL"
-    proposed: LogLevel
-    current: None = None
-    requires_deploy: Literal[True] = True
-    applied: Literal[False] = False
+    target: RailwayTarget = Field(description="Закреплённый сервис, для которого сформирован план.")
+    variable: Literal["LOG_LEVEL"] = Field(default="LOG_LEVEL", description="Единственная настройка пилота.")
+    proposed: LogLevel = Field(description="Уровень, который был бы передан в конфигурацию.")
+    current: None = Field(default=None, description="Текущее значение не запрашивается; null не означает «не задано».")
+    requires_deploy: Literal[True] = Field(default=True, description="Для фактического применения понадобится деплой.")
+    applied: Literal[False] = Field(default=False, description="План ничего не изменил и не запустил.")
 
 
 def health(bot, registration):

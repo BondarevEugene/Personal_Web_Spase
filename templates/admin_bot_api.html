@@ -12,9 +12,14 @@
   <header class="bd-head">
     <p>OMNIFACTORY / СЕРВИСНЫЕ ИНТЕРФЕЙСЫ</p>
     <h1>API ботов</h1>
-    <p>Swagger · версия 1. Только чтение. Запросы выполняются под вашей текущей сессией оператора.</p>
+    <p>Swagger · версия 1. Раскройте метод, чтобы увидеть параметры, ответы и примеры. «Попробовать» использует текущую сессию оператора: токен бота вводить не нужно.</p>
     <nav aria-label="Раздел ботов"><a href="/admin/fleet/registry">Реестр ботов ↗</a><a href="/admin/bots/api/openapi.json">OpenAPI JSON ↗</a><a href="/sitemap">Карта сайта ↗</a></nav>
   </header>
+  <details class="bd-panel"><summary>Как проверить API за минуту</summary>
+    <ol><li>Откройте <code>GET /api/v1/bots</code>, нажмите «Попробовать» (Try it out), затем Execute.</li>
+    <li>Возьмите ключ <code>food_porn</code> из списка и подставьте его в <code>bot_id</code> в запросе статистики. Выберите 7, 30 или 90 дней.</li>
+    <li><code>200 + fresh</code> — данные получены, <code>200 + unavailable</code> — снимка нет. <code>401</code> — войдите, <code>403</code> — нужен доступ оператора.</li></ol>
+    <p>Примеры в документации синтетические. План Railway показывает предлагаемые изменения, ничего не применяя.</p></details>
   <p id="bot-swagger-status" role="status">Загрузка Swagger…</p>
   <div id="bot-swagger" class="bd-swagger"></div>
   <noscript><p>Swagger требует JavaScript. Схема OpenAPI доступна по ссылке выше.</p></noscript>
