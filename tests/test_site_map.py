@@ -30,7 +30,8 @@ def test_map_from_home_and_public_footer(db_ready):  # noqa: F811
     for link in ("/", "/studio", "/services", "/cases", "/demo", "/journal", "/trust"):
         assert f'href="{link}"' in response.text
         assert client.get(link).status_code == 200
-    for link in ("/account/projects", "/bots/lab", "/admin", "/admin/swarms", "/admin/fleet"):
+    for link in ("/account/projects", "/bots/lab", "/admin", "/admin/swarms", "/admin/fleet",
+                 "/admin/bots/api", "/admin/fleet/registry", "/admin/management"):
         assert f'href="{link}"' not in response.text
 
 
@@ -38,17 +39,19 @@ def test_map_reveals_workspace_and_operator_links_according_to_existing_roles(db
     client = registered("mapcustomer")
     response = client.get("/sitemap")
     for link in ("/account", "/account/projects", "/account/tickets", "/account/billing",
-                 "/automation/canvas", "/bots/lab"):
+                 "/automation/canvas", "/automation/studio", "/automation/studio/runs", "/bots/lab"):
         assert f'href="{link}"' in response.text
         assert client.get(link, follow_redirects=False).status_code == 200
     assert 'href="/admin/fleet"' not in response.text
+    assert 'href="/admin/bots/api"' not in response.text
     assert "Шаги Food_Porn" not in response.text
     assert client.get("/admin/fleet").status_code == 403
 
     staff = operator(monkeypatch)
     result = staff.get("/sitemap")
     for link in ("/admin", "/admin/attention", "/support/growth", "/support/desk",
-                 "/ops/telegram-support", "/admin/fleet", "/admin/swarms"):
+                 "/ops/telegram-support", "/admin/fleet", "/admin/swarms", "/admin/bots/api",
+                 "/admin/fleet/registry", "/admin/management"):
         assert f'href="{link}"' in result.text
         assert staff.get(link, follow_redirects=False).status_code == 200
     assert 'href="/sitemap"' in staff.get("/admin").text
@@ -107,18 +110,25 @@ def test_mobile_map_from_home_menu(db_ready, monkeypatch):  # noqa: F811
                 page.get_by_role("link", name="Карта сайта").click()
                 page.wait_for_url("**/sitemap")
                 shortcuts = page.get_by_role("navigation", name="Быстрые переходы")
-                for title in ("Заявки и продажи", "Управление ботами", "Шаги Food_Porn", "Единая очередь"):
+                for title in ("Заявки и продажи", "Реестр ботов", "Отчёт по работе", "Единая очередь"):
                     link = shortcuts.get_by_role("link", name=title)
                     box = link.bounding_box()
                     assert box is not None and 0 <= box["y"] < box["y"] + box["height"] < 700
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 if screenshot := os.getenv("OMNI_MAP_SCREENSHOT"):
                     page.screenshot(path=screenshot)
-                operators = page.locator("#operations")
-                assert not operators.get_by_role("link", name="Группы проектов").is_visible()
-                operators.locator("summary").get_by_text("Управление", exact=True).click()
-                assert operators.get_by_role("link", name="Группы проектов").is_visible()
-                shortcuts.get_by_role("link", name="Шаги Food_Porn").click()
+                search = page.get_by_role("searchbox", name="Поиск по карте")
+                search.fill("несуществующий раздел")
+                assert page.get_by_text("Ничего не найдено.", exact=False).is_visible()
+                search.fill("Swagger")
+                assert page.get_by_role("link", name="API ботов · Swagger").is_visible()
+                assert not page.get_by_role("link", name="Мои проекты", exact=True).is_visible()
+                search.fill("")
+                bots = page.locator("#bots")
+                assert not bots.get_by_role("link", name="Группы проектов").is_visible()
+                bots.locator("summary").get_by_text("Боты и API", exact=True).click()
+                assert bots.get_by_role("link", name="Группы проектов").is_visible()
+                bots.get_by_role("link", name="Шаги Food_Porn").click()
                 page.wait_for_url("**/automation/canvas/managed/food-porn-menu-steps")
         finally:
             server.should_exit = True

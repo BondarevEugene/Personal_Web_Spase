@@ -51,8 +51,6 @@ _MAP_WORKSPACE = (
     ("/account/projects", "Мои проекты", "Этапы, задачи и приёмка"),
     ("/account/tickets", "Мои обращения", "Создать заявку и прочитать ответы"),
     ("/account/billing", "Тарифы и счета", "Посмотреть условия и документы"),
-    ("/automation/canvas", "Полотно процессов", "Собрать схему и проверить в песочнице"),
-    ("/bots/lab", "Bot Lab", "Проекты ботов и подготовка выпуска"),
 )
 
 _MAP_OPERATIONS = (
@@ -61,11 +59,30 @@ _MAP_OPERATIONS = (
     ("/support/growth", "Заявки и продажи", "Доска Growth CRM"),
     ("/support/desk", "Поддержка", "Обращения клиентов из кабинета"),
     ("/ops/telegram-support", "Поддержка в Telegram", "Заявки и ответы через бота"),
-    ("/admin/fleet", "Боты", "Карта подключений и доступных действий"),
-    ("/admin/swarms", "Группы проектов", "Правила группировки проектов ботов"),
+    ("/admin/management", "Управленческий отчёт", "Заказы, оплаты, обращения, конверсия и сбои"),
 )
 
-_MAP_FINANCE = ("/admin/finance", "Финансы", "Отчёты по подключённым источникам")
+_MAP_BOTS = (
+    ("/admin/fleet", "Управление ботами", "Подключения, состояния и доступные действия"),
+    ("/admin/fleet/registry", "Реестр ботов и настройки", "Регистрация, сигнал и предпросмотр выката Railway"),
+    ("/admin/fleet/food_porn/passport", "Паспорт Food_Porn", "Версии, телеметрия и связи"),
+    ("/automation/canvas/managed/food-porn-menu-steps", "Шаги Food_Porn", "Редактор сценария создания меню"),
+    ("/admin/bots/api", "API ботов · Swagger", "Закрытая документация и пробные запросы на чтение"),
+    ("/admin/swarms", "Группы проектов", "Группировка проектов ботов"),
+)
+
+_MAP_AUTOMATION = (
+    ("/automation/studio", "Automation Studio", "Сценарии и тестовый запуск"),
+    ("/automation/studio/runs", "Журнал запусков", "История исполнений и диагностика"),
+    ("/automation/canvas", "Полотно процессов", "Собрать схему и проверить в песочнице"),
+    ("/bots/lab", "Bot Lab", "Проекты ботов и подготовка выпуска"),
+    ("/integrations", "Каталог интеграций", "Что можно подключить к сценариям"),
+)
+
+_MAP_FINANCE = (
+    ("/admin/finance", "Финансы", "Отчёты по подключённым источникам"),
+    ("/admin/analytics", "Аналитика и отчёты", "Единый финансовый реестр"),
+)
 
 
 @router.get("/sitemap", response_class=HTMLResponse, include_in_schema=False)
@@ -84,12 +101,13 @@ def site_map(request: Request):
     operator = identity in operator_ids()
     operator_links = _MAP_OPERATIONS
     if operator and identity in finance_operator_ids():
-        operator_links = (*operator_links, _MAP_FINANCE)
+        operator_links = (*operator_links, *_MAP_FINANCE)
     return templates.TemplateResponse(
         request=request, name="site_map.html",
         context={"map_signed_in": bool(identity), "map_operator": operator,
                  "public_links": _MAP_PUBLIC, "workspace_links": _MAP_WORKSPACE,
-                 "operator_links": operator_links},
+                 "operator_links": operator_links, "bot_links": _MAP_BOTS,
+                 "automation_links": _MAP_AUTOMATION},
         headers={"Cache-Control": "private, no-store", "Vary": "Cookie",
                  "X-Robots-Tag": "noindex, follow"},
     )

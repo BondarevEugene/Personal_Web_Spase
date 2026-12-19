@@ -14,6 +14,7 @@
     <nav class="bp-actions" aria-label="Управление ботом">
       <a class="bp-primary" href="/automation/canvas/managed/{{ identity.binding.key }}">Открыть сценарий</a>
       {% if food and bot and bot.mini_crm_url %}<a href="{{ bot.mini_crm_url }}" rel="noreferrer">Mini CRM ↗</a>{% endif %}
+      {% if food %}<a href="/admin/fleet/registry">Реестр и настройки ↗</a><a href="/admin/bots/api">API ↗</a>{% endif %}
     </nav>
     {% endif %}
   </header>

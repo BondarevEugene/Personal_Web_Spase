@@ -148,3 +148,31 @@
   .route-map-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
   .route-map-links li:nth-child(2) a { border-top-color: transparent; }
 }
+
+/* One compact navigation surface, with a small map motif rather than a hero banner. */
+.route-map-page .route-map-intro{position:relative;isolation:isolate;overflow:hidden;border-radius:22px;border:1px solid #566d8c70;padding:clamp(16px,4vw,38px);background:linear-gradient(128deg,#14233a,#0b1425);margin-bottom:17px}
+.route-map-intro p:not(.route-map-label){color:var(--map-muted);margin:.52rem 0}
+.route-map-orbit{position:absolute;width:min(42vw,300px);aspect-ratio:1;right:clamp(-76px,-8vw,-12px);top:-26%;z-index:-1;opacity:.52;transform:rotate(-16deg);pointer-events:none}
+.route-map-orbit i{position:absolute;border:1px solid #80bfff65;border-radius:42%;inset:8%;transform:rotate(35deg)}
+.route-map-orbit i:nth-child(2){inset:16%;transform:rotate(75deg);border-color:#ad93ff83}
+.route-map-orbit i:nth-child(3){inset:29%;transform:rotate(125deg);background:#3976b531;box-shadow:0 0 42px #6991ff40}
+.route-map-orbit b{position:absolute;inset:40%;color:#9bd5fa;font-size:clamp(22px,4vw,46px);line-height:1}
+.route-map-search{margin-top:12px;max-width:460px}
+.route-map-search label{display:block;font-size:.77rem;color:var(--map-muted);margin-bottom:4px}
+.route-map-search input{display:block;width:100%;min-height:42px;padding:7px 11px;border:1px solid #637fa7;border-radius:10px;background:#0a1627;color:#eaf3ff;font:inherit}
+.route-map-search p[role=status]{font-size:.85rem}
+.route-map-eyebrow{font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;color:var(--map-muted);margin:0 0 8px}
+.route-map-directory-heading{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:baseline;margin-bottom:8px}
+.route-map-directory-heading h2{margin:0}
+.route-map-branch--bots{--route-branch:#a9c6ff}
+.route-map-branch--automation{--route-branch:#dfbbff}
+.route-map-branch summary{grid-template-columns:40px minmax(0,1fr) auto auto}
+.route-map-count{color:var(--map-muted);font-size:.8rem;font-variant-numeric:tabular-nums}
+.route-map [hidden]{display:none!important}
+@media(max-width:520px){
+ .route-map .route-map-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .route-map .route-map-shortcut{grid-template-columns:minmax(0,1fr) auto;align-content:start;gap:5px;padding:9px;min-height:85px}
+ .route-map .route-map-shortcut svg{grid-column:1/-1;width:25px;height:25px;padding:4px}
+ .route-map .route-map-shortcut :is(strong,small){overflow-wrap:anywhere}
+ .route-map .route-map-shortcut small{font-size:.72rem}
+}
