@@ -9,14 +9,13 @@
 <link rel="stylesheet" href="/studio-assets/automation_studio.css?v=3">
 <script defer src="/studio-assets/automation_studio.js?v=3"></script>
 <link rel="stylesheet" href="/studio-assets/unified_shell.css?v=1">
+<link rel="stylesheet" href="/studio-assets/automation_workspace.css?v=1">
 </head>
 <body class="omni-revamp automation-app">
 <a class="skip-link" href="#studio-main">Перейти к редактору</a>
-<header class="omni-top"><div class="omni-top-inner">
-<a class="omni-brand" href="/"><span class="omni-brand-logo" aria-hidden="true"><i>◇</i></span>
-<span><strong>OMNI<span>FACTORY</span></strong><small>AUTOMATION / PYTHON ENGINE</small></span></a>
-<nav class="omni-nav" aria-label="Модули OMNIFACTORY"><a href="/">Платформа</a><a href="/architect">Конструктор</a><a href="/bots/lab">Bot Lab</a><a href="/automation/studio" aria-current="page">Автоматизация</a><a href="/cloud/deploy">Cloud Deploy</a><a href="/projects">Проекты</a><a href="/account">Кабинет</a><a href="/studio">Студия</a><a href="/automation/canvas">Полотно процессов</a></nav></div></header>
+{% include "_automation_workspace_header.html" %}
 <main id="studio-main" class="auto-shell">
+{% with automation_view="scenarios" %}{% include "_automation_workspace_tabs.html" %}{% endwith %}
 <div class="auto-heading">
  <div><p class="omni-eyebrow">AUTOMATION STUDIO / GRAPH RUNTIME</p>
  <h1>Создай процесс. <span>Проверь каждый шаг.</span></h1>
@@ -31,7 +30,6 @@
  <label>Сохранённые сценарии<select id="auto-workflows"><option value="">— Выбрать —</option></select></label>
  <button id="auto-load">Открыть</button><button id="auto-analyze">Проверить архитектуру</button><button id="auto-run" class="primary">▶ Тестовый запуск</button>
  <button id="auto-webhook">Webhook</button>
- <a href="/automation/control" class="auto-account">Центр управления ↗</a>
  <a href="/account/login" class="auto-account">Войти</a>
 </section>
 <p id="auto-status" class="auto-status" role="status" aria-live="polite">Загрузка редактора…</p>

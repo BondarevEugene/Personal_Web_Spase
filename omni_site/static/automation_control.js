@@ -47,17 +47,16 @@
         }
         history.append(box);
       }
-      if(!data.runs.length)history.append(el('p','Запусков пока нет.'));
-      const workflows=$('control-workflow-list');workflows.replaceChildren();
+      if(!data.runs.length){
+        history.append(el('p','Сохранённых запусков пока нет.'));
+        const link=el('a','Перейти к сценариям');link.href='/automation/studio';history.append(link);
+      }
       const chooser=$('control-select-workflow');const previous=chooser.value;
       chooser.replaceChildren(new Option('Выберите сценарий',''));
       for(const flow of data.workflows){
         chooser.add(new Option(flow.name+' · v'+flow.revision,flow.id));
-        const box=item(flow.name,'Версия '+flow.revision+' · обновлён '+flow.updated_at);
-        const link=el('a','Открыть в Studio ↗');link.href='/automation/studio';box.append(link);workflows.append(box);
       }
       if(data.workflows.some(flow=>flow.id===previous))chooser.value=previous;
-      if(!data.workflows.length)workflows.append(el('p','Сценариев пока нет.'));
       state('Данные обновлены. Показаны только сохранённые события вашего аккаунта.');
     }catch(error){state('Не удалось загрузить данные: '+error.message,true);}
     try{
@@ -156,6 +155,10 @@
     }catch(error){connectionStatus('Создание не выполнено: '+error.message);}finally{button.disabled=false;}
   });
   $('control-refresh').addEventListener('click',refresh);
+  if(['#control-tools','#control-connections-panel'].includes(window.location.hash)){
+    $('control-tools').open=true;
+    document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }
   void refresh();
   void refreshConnections();
 })();
