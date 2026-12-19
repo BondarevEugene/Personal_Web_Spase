@@ -8,7 +8,12 @@ from datetime import UTC, datetime
 from portal import fleet_direct
 from portal.fleet_gateway import KEY
 from portal.managed_bot_graphs import FOOD_MENU, SUPPORT_CONFIRMATION, ManagedBotGraph
-from portal.operator_attention import FOOD_LABELS, FOOD_ORIGIN, fetch_food_report
+from portal.operator_attention import (
+    FOOD_LABELS,
+    FOOD_ORIGIN,
+    FOOD_RECOVERY,
+    fetch_food_report,
+)
 
 FOOD_REPO = "https://github.com/BondarevEugene/Food_Porn"
 FOOD_RAILWAY = ("https://railway.com/project/2bfc3b91-9f9d-411b-ae91-97ad062b77bc"
@@ -56,7 +61,8 @@ def food_telemetry(secret: str | None = None):
         "state": "known", "seen": report["generated_at"].astimezone(UTC).strftime("%d.%m.%Y %H:%M:%S UTC"),
         "menus": menus, "build": build,
         "incidents": [
-            {"title": labels[0], "details": labels[1], "severity": labels[2], "count": report["counts"][key]}
+            {"title": labels[0], "details": labels[1], "severity": labels[2], "count": report["counts"][key],
+             "recovery_url": FOOD_RECOVERY.get(key)}
             for key, labels in FOOD_LABELS.items()
         ],
     }

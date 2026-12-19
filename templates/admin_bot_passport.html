@@ -94,7 +94,7 @@
       <ul class="bp-incidents">
       {% for incident in telemetry.incidents %}
         <li data-level="{{ incident.severity if incident.count else 'clear' }}">
-          <strong>{{ incident.count }}</strong><div>{{ incident.title }}<small>{{ incident.details }}</small></div>
+          <strong>{{ incident.count }}</strong><div>{{ incident.title }}<small>{{ incident.details }}</small>{% if incident.recovery_url and incident.count %}<a href="{{ incident.recovery_url }}" rel="noreferrer">Открыть проблемные заказы ↗</a>{% endif %}</div>
         </li>
       {% endfor %}
       </ul>

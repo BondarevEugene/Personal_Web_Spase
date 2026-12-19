@@ -20,6 +20,10 @@ from portal.support_attention import support_reply_queue
 from portal.telegram_service_models import TelegramCase
 
 FOOD_ORIGIN = "https://foodporn-production.up.railway.app"
+FOOD_RECOVERY = {
+    "wayforpay_overdue": "https://t.me/MenuDishesForLove_bot?start=fleet_recovery_payments",
+    "menu_failed_7d": "https://t.me/MenuDishesForLove_bot?start=fleet_recovery_menu",
+}
 FOOD_PATH = "/internal/omni/v1/attention"
 DOMAIN = "omni.food-porn.attention.v1"
 FOOD_LABELS = {
@@ -175,7 +179,8 @@ def delivery_rows(direct, *, show: bool):
         return [AttentionRow("Food_Porn: состояние выдачи неизвестно", "Показатели сейчас недоступны.",
                              "Проверить в Mini CRM", link, "warning", "delivery")], "unavailable"
     return [
-        AttentionRow(title, reason, "Открыть Mini CRM", link, severity, "delivery", data[code])
+        AttentionRow(title, reason, "Открыть проблемные заказы" if code in FOOD_RECOVERY else "Открыть Mini CRM",
+                     FOOD_RECOVERY.get(code, link), severity, "delivery", data[code])
         for code, (title, reason, severity) in FOOD_LABELS.items() if data[code]
     ], "known"
 
