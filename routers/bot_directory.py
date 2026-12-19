@@ -1,21 +1,49 @@
 """Operator-only Bot Registry and scoped OpenAPI. Read only, no Railway connector calls."""
 
 from functools import lru_cache
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Path, Query, Request, Response
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from core.templates import render
 from portal import bot_directory as directory
 from portal import bot_passport, fleet_direct, management_report
+from portal.bot_api_examples import annotate_examples
 from portal.bot_finance import finance_operator_ids
 from portal.db import session_factory
 from portal.security import SESSION_COOKIE
 from portal.support_admin import require_operator
 
 pages = APIRouter(include_in_schema=False)
-api = APIRouter(prefix="/api/v1/bots", tags=["Боты"])
+ERRORS = {
+    401: ("Нет действующей сессии", "Sign in to OmniFactory"),
+    403: ("Аккаунт не входит в список операторов", "Operator access required"),
+    404: ("ID отсутствует в реестре собственных ботов", "Бот не подключён к этому реестру"),
+}
+
+
+def documented_error(status):
+    title, detail = ERRORS[status]
+    return {"description": title, "content": {"application/json": {
+        "schema": {"type": "object", "required": ["detail"], "properties": {"detail": {"type": "string"}}},
+        "example": {"detail": detail},
+    }}}
+
+
+BotKey = Annotated[str, Path(description="Ключ из GET /api/v1/bots. Не Telegram ID и не @username.",
+                            examples=["food_porn"])]
+Days = Annotated[directory.DayWindow, Query(
+    description="Длина текущего окна в днях: 7, 30 или 90. Предыдущее окно той же длины. По умолчанию 30.",
+    examples=["30"],
+)]
+Level = Annotated[directory.LogLevel, Query(
+    description="Предлагаемый уровень: INFO — обычные события; WARNING — предупреждения и ошибки; ERROR — ошибки.",
+    examples=["WARNING"],
+)]
+NOT_FOUND = {404: documented_error(404)}
+api = APIRouter(prefix="/api/v1/bots", tags=["Боты"], responses={401: documented_error(401), 403: documented_error(403)})
 PRIVATE = {
     "Cache-Control": "private, no-store",
     "Vary": "Cookie",
@@ -47,7 +75,8 @@ def identity(db, bot):
     return directory.health(bot, bot_passport.owned_identity(db, food=True))
 
 
-@api.get("", response_model=directory.RegistryResponse, summary="Список собственных ботов")
+@api.get("", response_model=directory.RegistryResponse, summary="Список собственных ботов",
+         description="Выдаёт все записи пилотного реестра. Сейчас одна запись Food_Porn, параметры и пагинация не нужны.")
 def list_bots(request: Request, response: Response):
     with session_factory()() as db:
         authorized(db, request)
@@ -56,8 +85,9 @@ def list_bots(request: Request, response: Response):
     return directory.RegistryResponse(bots=bots)
 
 
-@api.get("/{bot_id}", response_model=directory.RegisteredBot, summary="Регистрационная карточка бота")
-def bot_registration(request: Request, response: Response, bot_id: str):
+@api.get("/{bot_id}", response_model=directory.RegisteredBot, summary="Регистрационная карточка бота",
+         responses=NOT_FOUND, description="Возвращает регистрацию и привязку Railway без секретов и личных данных.")
+def bot_registration(request: Request, response: Response, bot_id: BotKey):
     with session_factory()() as db:
         authorized(db, request)
         bot, _ = identity(db, lookup(bot_id))
@@ -65,8 +95,12 @@ def bot_registration(request: Request, response: Response, bot_id: str):
     return bot
 
 
-@api.get("/{bot_id}/health", response_model=directory.BotHealth, summary="Сигнал и подтверждённая версия")
-def bot_health(request: Request, response: Response, bot_id: str):
+@api.get("/{bot_id}/health", response_model=directory.BotHealth, summary="Сигнал и подтверждённая версия",
+         responses=NOT_FOUND, description=(
+             "Показывает последний аутентифицированный сигнал и подтверждение версии сценария. "
+             "Это не отправка пробного сообщения и не проверка выполнения клиентского заказа."
+         ))
+def bot_health(request: Request, response: Response, bot_id: BotKey):
     with session_factory()() as db:
         authorized(db, request)
         _, state = identity(db, lookup(bot_id))
@@ -74,8 +108,13 @@ def bot_health(request: Request, response: Response, bot_id: str):
     return state
 
 
-@api.get("/{bot_id}/stats", response_model=directory.BotStats, summary="Агрегированная статистика Mini CRM")
-def bot_stats(request: Request, response: Response, bot_id: str, days: directory.DayWindow = "30"):
+@api.get("/{bot_id}/stats", response_model=directory.BotStats, summary="Агрегированная статистика Mini CRM",
+         responses=NOT_FOUND, description=(
+             "Два непересекающихся окна одинаковой длины (UTC). Оплаты — количества, не оборот. "
+             "Неизвестный источник возвращает 200 с state и null; реальный ноль приходит в свежем снимке. "
+             "Незаконченные меню и сигналы — текущий снимок, а не сравнение окон."
+         ))
+def bot_stats(request: Request, response: Response, bot_id: BotKey, days: Days = "30"):
     with session_factory()() as db:
         authorized(db, request)
         lookup(bot_id)
@@ -100,8 +139,12 @@ def bot_stats(request: Request, response: Response, bot_id: str, days: directory
     )
 
 
-@api.get("/{bot_id}/railway-preview", response_model=directory.RailwayPreview, summary="План изменения LOG_LEVEL")
-def railway_preview(request: Request, response: Response, bot_id: str, level: directory.LogLevel):
+@api.get("/{bot_id}/railway-preview", response_model=directory.RailwayPreview, summary="План изменения LOG_LEVEL",
+         responses=NOT_FOUND, description=(
+             "Показывает фиксированную привязку сервиса и предлагаемое значение. "
+             "Не читает Railway, не изменяет переменные и не запускает деплой."
+         ))
+def railway_preview(request: Request, response: Response, bot_id: BotKey, level: Level):
     with session_factory()() as db:
         authorized(db, request)
         bot = lookup(bot_id)
@@ -125,7 +168,8 @@ def api_schema():
         "OperatorSession": {"type": "apiKey", "in": "cookie", "name": SESSION_COOKIE}
     }
     schema["security"] = [{"OperatorSession": []}]
-    return schema
+
+    return annotate_examples(schema)
 
 
 @pages.get("/admin/bots/api/openapi.json")
