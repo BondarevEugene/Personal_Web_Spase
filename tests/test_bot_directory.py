@@ -52,7 +52,13 @@ def test_real_signal_and_stats_do_not_expose_finance_or_contacts(db_ready, monke
     data["payment_raw"] = "do-not-send-orders"
     monkeypatch.setattr(bot_directory.management_report, "fetch_operations", lambda *_: data)
     registration = owner.get(API).json()["bots"]
-    assert len(registration) == 1 and registration[0]["telegram_id"] == 456
+    assert [row["id"] for row in registration] == ["food_porn", "numerologicsbot"]
+    assert registration[0]["telegram_id"] == 456
+    assert registration[1]["telegram_id"] is None and registration[1]["public_origin"] is None
+    numerologics = API + "/numerologicsbot"
+    assert owner.get(numerologics + "/health").json()["selected_graph_version"] is None
+    assert owner.get(numerologics + "/stats").json()["state"] == "unconfigured"
+    assert owner.get(numerologics + "/railway-preview?level=INFO").status_code == 404
     assert registration[0]["railway"]["environment"] == "production"
     health = owner.get(BOT + "/health").json()
     assert health["state"] == "fresh" and health["last_signal_utc"].endswith(" UTC")

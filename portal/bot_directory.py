@@ -15,7 +15,7 @@ LOG_LEVELS = ("INFO", "WARNING", "ERROR")
 class RailwayTarget(BaseModel):
     project_id: str = Field(description="UUID целевого проекта Railway.")
     environment_id: str = Field(description="UUID окружения внутри проекта. Не выбирается вызывающим.")
-    service_id: str = Field(description="UUID сервиса бота. В пилоте это приложение Food_Porn, не база данных.")
+    service_id: str = Field(description="UUID сервиса бота. Это приложение бота, не база данных.")
     environment: Literal["production"] = Field(
         default="production", description="Имя окружения, к которому привязан бот.",
     )
@@ -31,7 +31,7 @@ class RegisteredBot(BaseModel):
     )
     delivery_mode: Literal["polling"] = Field(default="polling", description="Как процесс бота получает события Telegram.")
     repository: str = Field(description="Ссылка на исходный репозиторий; GitHub-права не меняются.")
-    public_origin: str = Field(description="Базовый HTTPS-адрес приложения, без пути или параметров.")
+    public_origin: str | None = Field(description="Базовый HTTPS-адрес приложения; null у сервиса без домена.")
     railway: RailwayTarget = Field(description="Привязка к Railway. Только идентификаторы, без переменных и секретов.")
 
 
@@ -48,7 +48,19 @@ FOOD = RegisteredBot(
     public_origin=bot_passport.FOOD_ORIGIN,
     railway=FOOD_TARGET,
 )
-REGISTRY = {FOOD.id: FOOD}
+NUMEROLOGICS = RegisteredBot(
+    id="numerologicsbot",
+    title="NumerologicsBot",
+    telegram_username="NumerologicsBot",
+    repository="https://github.com/BondarevEugene/numerology_project",
+    public_origin=None,
+    railway=RailwayTarget(
+        project_id="6fcc8700-232c-4077-8ef9-d53393356d03",
+        environment_id="e52f898a-7c63-4885-b73f-fa9349c6d105",
+        service_id="8783938c-d74b-484a-9e39-fef4fb443929",
+    ),
+)
+REGISTRY = {FOOD.id: FOOD, NUMEROLOGICS.id: NUMEROLOGICS}
 
 
 class RegistryResponse(BaseModel):
@@ -66,7 +78,7 @@ class BotHealth(BaseModel):
         default=None, description="Момент последнего подтверждённого сигнала в UTC или null.",
         examples=["2026-12-19 10:25:00 UTC"],
     )
-    selected_graph_version: int = Field(description="Выбранная в OmniFactory версия графа; 0 — встроенный сценарий.")
+    selected_graph_version: int | None = Field(description="0 — встроенный сценарий; null — управление не подключено.")
     confirmed_graph_version: int | None = Field(
         default=None, description="Версия, если получено свежее подтверждение именно выбранного графа.",
     )

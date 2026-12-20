@@ -1,19 +1,25 @@
-"""Operator-only Bot Registry and scoped OpenAPI. Read only, no Railway connector calls."""
+"""Operator bot registry, owner pricing, scoped API; no Railway connector calls."""
 
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Path, Query, Request, Response
+from fastapi import APIRouter, Form, HTTPException, Path, Query, Request, Response
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from core.templates import render
 from portal import bot_directory as directory
-from portal import bot_passport, fleet_direct, management_report
+from portal import bot_passport, fleet_direct, management_report, numerologics_pricing
 from portal.bot_api_examples import annotate_examples
 from portal.bot_finance import finance_operator_ids
 from portal.db import session_factory
-from portal.security import SESSION_COOKIE
+from portal.security import (
+    SESSION_COOKIE,
+    issue_csrf,
+    new_csrf_token,
+    secure_request,
+    verify_csrf,
+)
 from portal.support_admin import require_operator
 
 pages = APIRouter(include_in_schema=False)
@@ -72,11 +78,13 @@ def lookup(bot_id):
 
 
 def identity(db, bot):
+    if bot.id != directory.FOOD.id:
+        return bot, directory.BotHealth(state="unconfigured", selected_graph_version=None, receipt_state="unreported")
     return directory.health(bot, bot_passport.owned_identity(db, food=True))
 
 
 @api.get("", response_model=directory.RegistryResponse, summary="Список собственных ботов",
-         description="Выдаёт все записи пилотного реестра. Сейчас одна запись Food_Porn, параметры и пагинация не нужны.")
+         description="Выдаёт все записи пилотного реестра. Параметры и пагинация не нужны.")
 def list_bots(request: Request, response: Response):
     with session_factory()() as db:
         authorized(db, request)
@@ -117,9 +125,11 @@ def bot_health(request: Request, response: Response, bot_id: BotKey):
 def bot_stats(request: Request, response: Response, bot_id: BotKey, days: Days = "30"):
     with session_factory()() as db:
         authorized(db, request)
-        lookup(bot_id)
+        bot = lookup(bot_id)
     response.headers.update(PRIVATE)
     window = int(days)
+    if bot.id != directory.FOOD.id:
+        return directory.BotStats(state="unconfigured", days=window)
     secret = fleet_direct.configured_secret()
     if not secret:
         return directory.BotStats(state="unconfigured", days=window)
@@ -148,6 +158,8 @@ def railway_preview(request: Request, response: Response, bot_id: BotKey, level:
     with session_factory()() as db:
         authorized(db, request)
         bot = lookup(bot_id)
+        if bot.id != directory.FOOD.id:
+            raise HTTPException(404, "Предпросмотр выката не настроен для этого бота", headers=PRIVATE)
     response.headers.update(PRIVATE)
     return directory.RailwayPreview(target=bot.railway, proposed=level)
 
@@ -205,11 +217,65 @@ def bot_registry_page(request: Request, level: directory.LogLevel | None = None)
                 return RedirectResponse("/account/login?next=/admin/fleet/registry", status_code=303, headers=PRIVATE)
             raise
         bot, state = identity(db, directory.FOOD)
+        tariff, revision = numerologics_pricing.current(db)
+        can_edit_tariff = numerologics_pricing.can_edit(operator.id)
+    token = new_csrf_token() if can_edit_tariff else None
     preview = directory.RailwayPreview(target=bot.railway, proposed=level) if level else None
     response = render(
         request, "admin_bot_registry.html", bot=bot, health=state, preview=preview,
         log_levels=directory.LOG_LEVELS, railway_url=bot_passport.FOOD_RAILWAY,
         finance_enabled=operator.id.lower() in finance_operator_ids(),
+        numerologics=directory.NUMEROLOGICS, tariff=tariff, revision=revision,
+        max_stars=numerologics_pricing.MAX_STARS, token_configured=numerologics_pricing.token_configured(),
+        can_edit_tariff=can_edit_tariff, csrf_token=token,
     )
+    if token:
+        issue_csrf(response, request, token)
     response.headers.update(PRIVATE)
     return response
+
+
+@pages.post("/admin/fleet/registry/numerologicsbot/pdf-pricing")
+def update_numerologics_pricing(
+    request: Request, csrf_token: Annotated[str, Form()] = "",
+    mode: Annotated[str, Form()] = "", amount: Annotated[str, Form()] = "",
+    revision: Annotated[str, Form()] = "",
+):
+    with session_factory()() as db:
+        actor = authorized(db, request)
+        if not numerologics_pricing.can_edit(actor.id):
+            raise HTTPException(403, "Только владелец может менять тариф", headers=PRIVATE)
+        try:
+            verify_csrf(request, csrf_token)
+        except HTTPException as exc:
+            raise HTTPException(exc.status_code, exc.detail, headers=PRIVATE) from None
+        if (
+            mode not in {"free", "paid"}
+            or not amount.isascii() or not amount.isdecimal() or len(amount) > 5
+            or not 1 <= int(amount) <= numerologics_pricing.MAX_STARS
+            or not revision.isascii() or not revision.isdecimal() or len(revision) > 10
+        ):
+            raise HTTPException(422, "Проверьте режим и целое число Stars", headers=PRIVATE)
+        settings = numerologics_pricing.PricingConfig(enabled=mode == "paid", amount=int(amount))
+        try:
+            numerologics_pricing.save(db, expected_revision=int(revision), settings=settings, actor_id=actor.id)
+        except numerologics_pricing.StalePricing:
+            raise HTTPException(409, "Тариф уже изменился. Обновите страницу и повторите.", headers=PRIVATE) from None
+    return RedirectResponse("/admin/fleet/registry#numerologics-tariff", status_code=303, headers=PRIVATE)
+
+
+@pages.get("/api/internal/bots/numerologicsbot/pdf-pricing", response_model=numerologics_pricing.PricingConfig)
+def numerologics_pricing_config(request: Request, response: Response):
+    try:
+        secure_request(request)
+    except HTTPException as exc:
+        raise HTTPException(exc.status_code, exc.detail, headers=PRIVATE) from None
+    headers = request.headers.getlist("authorization")
+    if len(headers) != 1 or not numerologics_pricing.token_allowed(headers[0]):
+        raise HTTPException(401, "Service authentication required", headers={
+            **PRIVATE, "WWW-Authenticate": "Bearer", "Vary": "Authorization",
+        })
+    response.headers.update({**PRIVATE, "Vary": "Authorization"})
+    with session_factory()() as db:
+        config, _ = numerologics_pricing.current(db)
+    return config

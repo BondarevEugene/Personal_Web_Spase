@@ -1,13 +1,13 @@
 {% extends "operator_console.html" %}
 {% block section_key %}fleet{% endblock %}
 {% block title %}Реестр ботов · OmniFactory{% endblock %}
-{% block assets %}<link rel="stylesheet" href="/studio-assets/bot-directory.css?v=1">{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/bot-directory.css?v=2">{% endblock %}
 {% block content %}
 <div class="bot-directory">
   <header class="bd-head">
     <p>OMNIFACTORY / СОБСТВЕННЫЙ БОТ</p><h1>Реестр ботов</h1>
-    <p>Пилот: Food_Porn. Здесь регистрационная карточка и предварительный просмотр выката. Данные клиента и значения ключей не копируются.</p>
-    <nav aria-label="Раздел ботов"><a href="/admin/fleet">Все подключения ↗</a><a href="/admin/bots/api">API · Swagger ↗</a><a href="/sitemap">Карта сайта ↗</a></nav>
+    <p>Регистрация и настройки собственных ботов. Данные клиента и значения ключей не копируются.</p>
+    <nav aria-label="Раздел ботов"><a href="#numerologics-tariff">Тариф NumerologicsBot ↓</a><a href="/admin/fleet">Все подключения ↗</a><a href="/admin/bots/api">API · Swagger ↗</a><a href="/sitemap">Карта сайта ↗</a></nav>
   </header>
   <section class="bd-panel" aria-labelledby="bd-registration">
     <h2 id="bd-registration">{{ bot.title }} · Регистрация</h2>
@@ -46,6 +46,34 @@
     <div class="bd-plan"><strong>План не применён</strong>
       <dl class="bd-list"><div><dt>Назначение</dt><dd>Food_Porn · {{ preview.target.environment }}</dd></div><div><dt>Текущее значение</dt><dd>Не запрашивалось</dd></div><div><dt>Предлагаемое</dt><dd><code>{{ preview.variable }}={{ preview.proposed }}</code></dd></div><div><dt>После утверждения</dt><dd>Нужен новый деплой сервиса</dd></div></dl>
     </div>
+    {% endif %}
+  </section>
+  <section id="numerologics-tariff" class="bd-panel" aria-labelledby="bd-numerologics">
+    <h2 id="bd-numerologics">{{ numerologics.title }} · Тариф PDF</h2>
+    <dl class="bd-list">
+      <div><dt>Telegram</dt><dd><a href="https://t.me/{{ numerologics.telegram_username }}" rel="noreferrer">@{{ numerologics.telegram_username }}</a></dd></div>
+      <div><dt>Репозиторий</dt><dd><a href="{{ numerologics.repository }}" rel="noreferrer">GitHub ↗</a></dd></div>
+      <div><dt>Сохранённый режим</dt><dd>{{ 'Платно · ' ~ tariff.amount ~ ' ⭐' if tariff.enabled else 'Бесплатно' }}</dd></div>
+      <div><dt>Доступ бота к тарифу</dt><dd>{{ 'Ключ настроен' if token_configured else 'Ключ не настроен' }} · состояние бота не проверяется здесь</dd></div>
+    </dl>
+    <p>Платный режим требует отдельного включения в боте. Изменения здесь действуют только на новые счета. Уже выставленные сохраняют цену до истечения срока; возврат в бесплатный режим не отменяет их.</p>
+    {% if can_edit_tariff %}
+    <form class="bd-form" method="post" action="/admin/fleet/registry/numerologicsbot/pdf-pricing">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="revision" value="{{ revision }}">
+      <label>Режим выдачи
+        <select name="mode">
+          <option value="free"{% if not tariff.enabled %} selected{% endif %}>Бесплатно</option>
+          <option value="paid"{% if tariff.enabled %} selected{% endif %}>Платно</option>
+        </select>
+      </label>
+      <label>Цена при платном режиме, ⭐
+        <input type="number" name="amount" value="{{ tariff.amount }}" min="1" max="{{ max_stars }}" step="1" inputmode="numeric" required>
+      </label>
+      <button type="submit">Сохранить тариф</button>
+    </form>
+    {% else %}
+    <p>Менять тариф может только назначенный владелец.</p>
     {% endif %}
   </section>
 </div>
