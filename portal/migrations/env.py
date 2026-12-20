@@ -4,6 +4,7 @@ from sqlalchemy import create_engine, pool
 
 from portal.db import Base, migration_url
 import portal.models  # noqa: F401
+import portal.numerologics_pricing  # noqa: F401
 import portal.cloud_hub  # noqa: F401
 import portal.client_cloud_access  # noqa: F401
 import portal.platform_roles  # noqa: F401

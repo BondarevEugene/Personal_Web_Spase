@@ -2,6 +2,7 @@
 
 from portal.bot_directory import (
     FOOD,
+    NUMEROLOGICS,
     BotHealth,
     BotStats,
     ProductCounts,
@@ -16,6 +17,7 @@ EXAMPLE_TARGET = RailwayTarget(
     service_id="33333333-3333-4333-8333-333333333333",
 )
 EXAMPLE_BOT = FOOD.model_copy(update={"telegram_id": 123456789, "railway": EXAMPLE_TARGET})
+EXAMPLE_NUMEROLOGICS = NUMEROLOGICS.model_copy(update={"railway": EXAMPLE_TARGET})
 EMPTY = ProductCounts(
     created=0, draft=0, commercial=0, converted=0, vip=0, unclassified=0, paid_cash=0, paid_stars=0,
     conversion_pct=None,
@@ -34,7 +36,9 @@ FRESH = BotStats(
     incidents={"wayforpay_overdue": 1, "gift_delivery_error": 0, "book_delivery_review": 0, "menu_failed_7d": 1},
 )
 EXAMPLES = {
-    "": {"registry": {"summary": "Реестр с одним ботом", "value": {"bots": [EXAMPLE_BOT.model_dump(mode="json")]}}},
+    "": {"registry": {"summary": "Собственные боты", "value": {"bots": [
+        EXAMPLE_BOT.model_dump(mode="json"), EXAMPLE_NUMEROLOGICS.model_dump(mode="json"),
+    ]}}},
     "/{bot_id}": {"bot": {"summary": "Зарегистрированный бот", "value": EXAMPLE_BOT.model_dump(mode="json")}},
     "/{bot_id}/health": {
         "confirmed": {
