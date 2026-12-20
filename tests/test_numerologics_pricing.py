@@ -116,7 +116,7 @@ def test_mobile_operator_updates_tariff_using_registered_card(db_ready, monkeypa
                 with page.expect_response(lambda response: response.url == origin + EDIT) as saved:
                     page.get_by_role("button", name="Сохранить тариф").click()
                 assert saved.value.status == 303
-                playwright.expect(page.get_by_text("Платно · 12 ⭐", exact=True)).to_be_visible(timeout=10_000)
+                browser_api.expect(page.get_by_text("Платно · 12 ⭐", exact=True)).to_be_visible(timeout=10_000)
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         finally:
             server.should_exit = True
