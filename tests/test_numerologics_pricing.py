@@ -113,8 +113,10 @@ def test_mobile_operator_updates_tariff_using_registered_card(db_ready, monkeypa
                 assert page.get_by_role("heading", name="NumerologicsBot · Тариф PDF").is_visible()
                 page.get_by_label("Режим выдачи").select_option("paid")
                 page.get_by_label("Цена при платном режиме").fill("12")
-                page.get_by_role("button", name="Сохранить тариф").click()
-                assert page.get_by_text("Платно · 12 ⭐").is_visible()
+                with page.expect_response(lambda response: response.url == origin + EDIT) as saved:
+                    page.get_by_role("button", name="Сохранить тариф").click()
+                assert saved.value.status == 303
+                playwright.expect(page.get_by_text("Платно · 12 ⭐", exact=True)).to_be_visible(timeout=10_000)
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         finally:
             server.should_exit = True
