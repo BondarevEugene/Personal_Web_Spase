@@ -12,11 +12,11 @@ import httpx
 from sqlalchemy import and_, case, func, or_, select
 
 from portal.fleet_direct import configured_secret, observation
-from portal.numerologics_monitor import BOT_KEY as NUMEROLOGICS_KEY
 from portal.fleet_gateway import fleet_observations
 from portal.growth_admin import ACTIVE_STATUSES
 from portal.growth_records import priority_order
 from portal.models import GrowthLead
+from portal.numerologics_monitor import BOT_KEY as NUMEROLOGICS_KEY
 from portal.support_attention import support_reply_queue
 from portal.telegram_service_models import TelegramCase
 
