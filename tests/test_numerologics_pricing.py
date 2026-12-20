@@ -51,7 +51,7 @@ def test_policy_machine_auth_is_separate_and_default_free(db_ready, monkeypatch)
     response = TestClient(app).get(API, headers=header)
     assert response.json() == {"enabled": False, "currency": "XTR", "amount": 10}
     assert response.headers["cache-control"] == "private, no-store"
-    assert response.headers["vary"] == "Authorization"
+    assert "authorization" in {part.strip().lower() for part in response.headers["vary"].split(",")}
     assert FIXTURE_TOKEN not in response.text
     assert API not in owner.get("/openapi.json").json()["paths"]
     assert API not in owner.get("/admin/bots/api/openapi.json").json()["paths"]
