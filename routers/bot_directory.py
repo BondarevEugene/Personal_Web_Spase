@@ -13,7 +13,13 @@ from portal import bot_passport, fleet_direct, management_report, numerologics_p
 from portal.bot_api_examples import annotate_examples
 from portal.bot_finance import finance_operator_ids
 from portal.db import session_factory
-from portal.security import SESSION_COOKIE, issue_csrf, new_csrf_token, secure_request, verify_csrf
+from portal.security import (
+    SESSION_COOKIE,
+    issue_csrf,
+    new_csrf_token,
+    secure_request,
+    verify_csrf,
+)
 from portal.support_admin import require_operator
 
 pages = APIRouter(include_in_schema=False)
