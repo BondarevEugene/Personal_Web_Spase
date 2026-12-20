@@ -81,7 +81,7 @@ def test_service_is_bound_to_bot_identity_and_strict_payload(db_ready, monkeypat
         page = owner.get(path)
         assert page.status_code == 200 and "Мониторинг своих ботов" in page.text
         assert "Food_Porn" in page.text and "NumerologicsBot" in page.text
-        assert "PDF выдано</dt><dd>3" in page.text
+        assert 'PDF выдано</dt><dd data-monitor-field="delivered">3</dd>' in page.text
         assert TEST_TOKEN not in page.text and ("1" * 32) not in page.text
 
 
