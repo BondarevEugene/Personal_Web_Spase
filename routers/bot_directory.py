@@ -1,18 +1,28 @@
 """Operator bot registry, owner pricing, scoped API; no Railway connector calls."""
 
+import json
 from functools import lru_cache
 from typing import Annotated
 
 from fastapi import APIRouter, Form, HTTPException, Path, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from sqlalchemy.exc import SQLAlchemyError
+from starlette.requests import ClientDisconnect
 
 from core.templates import render
 from portal import bot_directory as directory
-from portal import bot_passport, fleet_direct, management_report, numerologics_pricing
+from portal import (
+    bot_passport,
+    fleet_direct,
+    management_report,
+    numerologics_monitor,
+    numerologics_pricing,
+)
 from portal.bot_api_examples import annotate_examples
 from portal.bot_finance import finance_operator_ids
-from portal.db import session_factory
+from portal.db import lead_intake_configured, session_factory
 from portal.security import (
     SESSION_COOKIE,
     issue_csrf,
@@ -78,8 +88,12 @@ def lookup(bot_id):
 
 
 def identity(db, bot):
-    if bot.id != directory.FOOD.id:
-        return bot, directory.BotHealth(state="unconfigured", selected_graph_version=None, receipt_state="unreported")
+    if bot.id == directory.NUMEROLOGICS.id:
+        live = numerologics_monitor.snapshot()
+        return bot.model_copy(update={"telegram_id": live.telegram_id}), directory.BotHealth(
+            state=live.state, last_signal_utc=live.last_seen or None,
+            selected_graph_version=None, receipt_state="unreported",
+        )
     return directory.health(bot, bot_passport.owned_identity(db, food=True))
 
 
@@ -216,7 +230,8 @@ def bot_registry_page(request: Request, level: directory.LogLevel | None = None)
             if exc.status_code == 401:
                 return RedirectResponse("/account/login?next=/admin/fleet/registry", status_code=303, headers=PRIVATE)
             raise
-        bot, state = identity(db, directory.FOOD)
+        food_identity = bot_passport.owned_identity(db, food=True)
+        bot, state = directory.health(directory.FOOD, food_identity)
         tariff, revision = numerologics_pricing.current(db)
         can_edit_tariff = numerologics_pricing.can_edit(operator.id)
     token = new_csrf_token() if can_edit_tariff else None
@@ -226,6 +241,7 @@ def bot_registry_page(request: Request, level: directory.LogLevel | None = None)
         log_levels=directory.LOG_LEVELS, railway_url=bot_passport.FOOD_RAILWAY,
         finance_enabled=operator.id.lower() in finance_operator_ids(),
         numerologics=directory.NUMEROLOGICS, tariff=tariff, revision=revision,
+        food_monitor=food_identity["observation"], numerologics_monitor=numerologics_monitor.snapshot(),
         max_stars=numerologics_pricing.MAX_STARS, token_configured=numerologics_pricing.token_configured(),
         can_edit_tariff=can_edit_tariff, csrf_token=token,
     )
@@ -279,3 +295,63 @@ def numerologics_pricing_config(request: Request, response: Response):
     with session_factory()() as db:
         config, _ = numerologics_pricing.current(db)
     return config
+
+
+@pages.get("/admin/fleet/monitoring-snapshot")
+def owned_monitoring_snapshot(request: Request):
+    with session_factory()() as db:
+        authorized(db, request)
+        food = fleet_direct.observation(db)
+    pulse = numerologics_monitor.snapshot()
+    return JSONResponse({
+        "food": {
+            "status": food.status if food else "Прямой сигнал не настроен",
+            "state": "fresh" if food and food.status == "Сигнал получен" else "unknown",
+            "last_seen": food.heartbeat_utc if food else "",
+        },
+        "numerologics": {
+            "status": pulse.status, "state": pulse.state, "last_seen": pulse.last_seen,
+            "pdf_delivered": pulse.pdf_delivered, "pdf_failed": pulse.pdf_failed,
+        },
+    }, headers=PRIVATE)
+
+
+def _unique_pairs(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Repeated heartbeat field")
+    return result
+
+
+@pages.post("/api/internal/bots/numerologicsbot/monitoring", status_code=204)
+async def receive_numerologics_monitoring(request: Request):
+    headers = {**PRIVATE, "Vary": "Authorization"}
+    try:
+        secure_request(request)
+    except HTTPException as exc:
+        raise HTTPException(exc.status_code, exc.detail, headers=headers) from None
+    telegram_id = numerologics_monitor.authorized_id(request.headers.getlist("authorization"))
+    if telegram_id is None:
+        raise HTTPException(401, "Service authentication required", headers={
+            **headers, "WWW-Authenticate": "Bearer",
+        })
+    if request.headers.get("content-type", "").partition(";")[0].strip().lower() != "application/json":
+        raise HTTPException(415, "Heartbeat requires JSON", headers=headers)
+    body = bytearray()
+    try:
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > numerologics_monitor.MAX_BODY:
+                raise HTTPException(413, "Heartbeat too large", headers=headers)
+            body.extend(chunk)
+        pulse = numerologics_monitor.Pulse.model_validate(json.loads(body, object_pairs_hook=_unique_pairs))
+    except (ValueError, RecursionError, ClientDisconnect):
+        raise HTTPException(422, "Invalid heartbeat", headers=headers) from None
+    if pulse.telegram_id != telegram_id:
+        raise HTTPException(403, "Heartbeat bot identity mismatch", headers=headers)
+    if not lead_intake_configured():
+        raise HTTPException(503, "Heartbeat store unavailable", headers=headers)
+    try:
+        await run_in_threadpool(numerologics_monitor.store, pulse, numerologics_monitor.epoch())
+    except SQLAlchemyError:
+        raise HTTPException(503, "Heartbeat store unavailable", headers=headers) from None
+    return Response(status_code=204, headers=headers)

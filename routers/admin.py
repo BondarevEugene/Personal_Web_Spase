@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from core.templates import render
 from portal import bot_passport as passports
 from portal import management_report as management
+from portal import numerologics_monitor
 from portal import operator_attention as attention
 from portal.bot_finance import (
     PERIOD_OPTIONS,
@@ -123,7 +124,7 @@ def attention_queue(request: Request, area: str = "", page: int = Query(1, ge=1,
         finance_enabled = user.id.lower() in finance_operator_ids()
         work, totals = attention.work_rows(db, today=_queue_today(), ids=operator_ids(), area=area, page=page)
         direct = attention.direct_observation(db)
-    bot, bots_known = attention.bot_rows(direct) if area in {"all", "bots"} else ([], False)
+    bot, bots_known = attention.bot_rows(direct, monitoring=numerologics_monitor.snapshot()) if area in {"all", "bots"} else ([], False)
     delivery, delivery_state = attention.delivery_rows(direct, show=area in {"all", "delivery"})
     order = {"critical": 0, "urgent": 1, "warning": 2}
     rows = sorted(work + bot + delivery, key=lambda row: order[row.severity])
@@ -230,14 +231,19 @@ def bot_fleet(request: Request, page: int = 1, q: str = ""):
         }
     bots, fleet_message = fleet_observations()
     studio = SUPPORT_CONFIRMATION
+    monitoring = numerologics_monitor.snapshot()
     observed = [bot for bot in bots if not (direct and (bot.key == direct.key
                 or bot.username.casefold() == direct.username.casefold()))]
+    if monitoring.state != "unconfigured":
+        observed = [bot for bot in observed if bot.key.casefold() != numerologics_monitor.BOT_KEY
+                    and bot.username.casefold().lstrip("@") != numerologics_monitor.BOT_KEY]
     if direct and fleet_message == "OmniBotCRM gateway is not connected.":
         fleet_message = ""
     response = render(
         request, "admin_fleet.html", projects=projects[:50], services=services, metrics=metrics,
         page_number=page, q=q, has_next=len(projects) > 50, observed=observed, fleet_message=fleet_message,
         bot_statuses=BOT_SIGNALS, direct=direct, studio=studio, studio_ready=all(studio_support_settings()),
+        food_monitor=direct, numerologics_monitor=monitoring,
         food_graph=FOOD_MENU, food_graph_ready=food_graph_ready, food_active=active, food_receipt=receipt,
         finance_enabled=finance_enabled,
     )

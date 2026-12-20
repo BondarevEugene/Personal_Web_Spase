@@ -9,6 +9,8 @@
 <div class="grid">{% for label,value in metrics.items() %}<article class="tile"><small>{{ label }}</small><strong>{{ value }}</strong></article>{% endfor %}</div>
 </section>
 <link rel="stylesheet" href="/studio-assets/fleet-map.css?v=2">
+<link rel="stylesheet" href="/studio-assets/owned-bot-monitor.css?v=1">
+{% include "_owned_bot_monitor.html" %}
 <section class="ops-module fleet-map" aria-labelledby="fleet-map-title">
   <header class="fleet-map-hub">
     <div><small>OMNIFACTORY / BOT FLEET</small><h2 id="fleet-map-title">Карта подключённых ботов</h2>
