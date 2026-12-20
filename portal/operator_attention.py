@@ -12,6 +12,7 @@ import httpx
 from sqlalchemy import and_, case, func, or_, select
 
 from portal.fleet_direct import configured_secret, observation
+from portal.numerologics_monitor import BOT_KEY as NUMEROLOGICS_KEY
 from portal.fleet_gateway import fleet_observations
 from portal.growth_admin import ACTIVE_STATUSES
 from portal.growth_records import priority_order
@@ -108,7 +109,7 @@ def work_rows(db, *, today: date, ids: set[str], area: str, page: int):
     return rows, totals
 
 
-def bot_rows(direct):
+def bot_rows(direct, *, monitoring=None):
     alternatives, message = fleet_observations()
     merged = alternatives
     if direct:
@@ -116,6 +117,10 @@ def bot_rows(direct):
                             and v.username.casefold() != direct.username.casefold()]]
         if message == "OmniBotCRM gateway is not connected.":
             message = ""
+    configured = monitoring is not None and monitoring.state != "unconfigured"
+    if configured:
+        merged = [bot for bot in merged if bot.key.casefold() != NUMEROLOGICS_KEY
+                  and bot.username.casefold().lstrip("@") != NUMEROLOGICS_KEY]
     rows = [
         AttentionRow(f"@{bot.username}", bot.status + (f" · {bot.heartbeat_utc}" if bot.heartbeat_utc else ""),
                      "Проверить бота", "/admin/fleet", "warning", "bots")
@@ -124,7 +129,13 @@ def bot_rows(direct):
     if message and (merged or message != "OmniBotCRM gateway is not connected."):
         rows.append(AttentionRow("Реестр ботов", "Не удалось получить статус реестра.",
                                  "Открыть реестр", "/admin/fleet", "warning", "bots"))
-    return rows, bool(merged)
+    if configured and monitoring.state != "fresh":
+        details = monitoring.status + (f" · {monitoring.last_seen}" if monitoring.last_seen else "")
+        rows.append(AttentionRow(
+            "@NumerologicsBot", details, "Проверить бота", "/admin/fleet#own-bot-monitor",
+            "warning", "bots",
+        ))
+    return rows, bool(merged) or configured
 
 
 def fetch_food_report(secret: str, *, now: datetime | None = None, client=None, timeout=7):

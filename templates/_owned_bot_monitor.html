@@ -1,0 +1,38 @@
+<section class="ops-module own-bot-monitor" id="own-bot-monitor" aria-labelledby="own-bot-monitor-title">
+  <header class="own-bot-monitor-head">
+    <div>
+      <small>OMNIFACTORY / BOT FLEET</small>
+      <h2 id="own-bot-monitor-title">Мониторинг своих ботов</h2>
+      <p>Последние принятые данные. Открытая панель обновляется каждые 30 секунд без команд ботам.</p>
+    </div>
+    <div class="own-bot-monitor-actions">
+      <a href="/admin/attention?area=bots">Требует внимания ↗</a>
+      <button type="button" data-monitor-refresh hidden>Обновить</button>
+    </div>
+  </header>
+  <div class="own-bot-monitor-grid">
+    <article class="own-bot-monitor-card">
+      <h3>Food_Porn</h3>
+      <p class="monitor-state" data-monitor-field="food-status" data-state="{{ 'fresh' if food_monitor and food_monitor.status == 'Сигнал получен' else 'unknown' }}">
+        {{ food_monitor.status if food_monitor else 'Прямой сигнал не настроен' }}
+      </p>
+      <p>Последний сигнал: <span data-monitor-field="food-last">{{ food_monitor.heartbeat_utc if food_monitor and food_monitor.heartbeat_utc else '—' }}</span></p>
+      <a href="/admin/fleet/food_porn/passport">Паспорт и сводка Food_Porn ↗</a>
+    </article>
+    <article class="own-bot-monitor-card">
+      <h3>NumerologicsBot</h3>
+      <p class="monitor-state" data-monitor-field="numerologics-status" data-state="{{ numerologics_monitor.state }}">{{ numerologics_monitor.status }}</p>
+      <p>Последний сигнал: <span data-monitor-field="numerologics-last">{{ numerologics_monitor.last_seen or '—' }}</span></p>
+      <div data-monitor-counts{% if numerologics_monitor.pdf_delivered is none %} hidden{% endif %}>
+        <dl class="own-bot-counts">
+          <div><dt>PDF выдано</dt><dd data-monitor-field="delivered">{{ numerologics_monitor.pdf_delivered }}</dd></div>
+          <div><dt>Ошибки PDF</dt><dd data-monitor-field="failed">{{ numerologics_monitor.pdf_failed }}</dd></div>
+        </dl>
+        <small>С запуска процесса, на момент последнего сигнала. Не статистика оплат.</small>
+      </div>
+      <p data-monitor-empty{% if numerologics_monitor.pdf_delivered is not none %} hidden{% endif %}>Данных о выдаче PDF пока нет.</p>
+    </article>
+  </div>
+  <p data-monitor-error role="status" hidden>Не удалось обновить данные. Показан предыдущий снимок.</p>
+</section>
+<script defer src="/studio-assets/owned-bot-monitor.js?v=1"></script>

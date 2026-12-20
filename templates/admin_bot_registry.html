@@ -1,7 +1,7 @@
 {% extends "operator_console.html" %}
 {% block section_key %}fleet{% endblock %}
 {% block title %}Реестр ботов · OmniFactory{% endblock %}
-{% block assets %}<link rel="stylesheet" href="/studio-assets/bot-directory.css?v=2">{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/bot-directory.css?v=2"><link rel="stylesheet" href="/studio-assets/owned-bot-monitor.css?v=1">{% endblock %}
 {% block content %}
 <div class="bot-directory">
   <header class="bd-head">
@@ -9,6 +9,7 @@
     <p>Регистрация и настройки собственных ботов. Данные клиента и значения ключей не копируются.</p>
     <nav aria-label="Раздел ботов"><a href="#numerologics-tariff">Тариф NumerologicsBot ↓</a><a href="/admin/fleet">Все подключения ↗</a><a href="/admin/bots/api">API · Swagger ↗</a><a href="/sitemap">Карта сайта ↗</a></nav>
   </header>
+  {% include "_owned_bot_monitor.html" %}
   <section class="bd-panel" aria-labelledby="bd-registration">
     <h2 id="bd-registration">{{ bot.title }} · Регистрация</h2>
     <dl class="bd-list">

@@ -68,10 +68,11 @@ class RegistryResponse(BaseModel):
 
 
 class BotHealth(BaseModel):
-    state: Literal["fresh", "stale", "awaiting_signal", "unconfigured", "unavailable"] = Field(
+    state: Literal["fresh", "stale", "awaiting_signal", "unconfigured", "unavailable", "degraded"] = Field(
         description=(
-            "fresh — сигнал не старше 5 минут; stale — старше; awaiting_signal — сигнал ещё не поступал; "
-            "unconfigured — источник не подключён; unavailable — сигнал сейчас нельзя проверить."
+            "fresh — свежий сигнал; stale — срок истёк (Food_Porn: 5 минут; NumerologicsBot: 3 минуты); "
+            "awaiting_signal — первый сигнал не поступил; unconfigured — источник не подключён; "
+            "unavailable — сигнал нельзя проверить; degraded — сообщена проблема с Telegram."
         )
     )
     last_signal_utc: str | None = Field(
