@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nexus · OmniFactory</title>
+  <link rel="stylesheet" href="/studio-assets/nexus.css?v=1">
+</head>
+<body>
+  <header class="bar">
+    <a href="/account">← Мой кабинет</a>
+    <span>OMNIFACTORY / PRIVATE WORKSPACE</span>
+  </header>
+  <div class="workspace">
+    <aside class="rail">
+      <p class="tag">GENESIS / ORCHESTRATOR</p>
+      <h1>Nexus</h1>
+      <p>Приватный архив Genesis HR v8.2. Граф модулей и ручные проверки.</p>
+      <nav aria-label="Узлы Nexus">
+      {% for key, entry in nodes.items() %}
+        <a href="/account/nexus/{{ key }}#inspector"{% if key == selected %} aria-current="page"{% endif %}>
+          {{ entry.label }}{% if entry.archived %}<small>архив</small>{% endif %}
+        </a>
+      {% endfor %}
+      </nav>
+    </aside>
+    <main class="board" aria-label="Связи между модулями">
+      <p class="tag">КАРТА МОДУЛЕЙ</p>
+      <svg viewBox="0 0 640 490" role="group" aria-label="Интерактивный граф Nexus">
+        <defs>
+          <pattern id="grid" patternUnits="userSpaceOnUse" width="32" height="32"><path d="M0 32V0H32" fill="none" stroke="#32291a"/></pattern>
+        </defs>
+        <rect x="1" y="1" width="638" height="488" fill="url(#grid)"/>
+        <g class="orbit" fill="none" aria-hidden="true">
+          <ellipse cx="320" cy="243" rx="271" ry="197"/><ellipse cx="320" cy="243" rx="247" ry="174"/>
+        </g>
+        {% for source, dest, a, b in edges %}
+          <line x1="{{ a.x * 6.4 }}" y1="{{ a.y * 4.9 }}" x2="{{ b.x * 6.4 }}" y2="{{ b.y * 4.9 }}"
+            class="edge{% if selected in (source, dest) %} related{% endif %}" aria-hidden="true"/>
+        {% endfor %}
+        {% for key, entry in nodes.items() %}
+          <a href="/account/nexus/{{ key }}#inspector" aria-label="{{ entry.label }}"
+             class="node{% if entry.archived %} archive-node{% endif %}{% if key == selected %} selected{% endif %}"
+             {% if key == selected %}aria-current="page"{% endif %}>
+            <g transform="translate({{ entry.x * 6.4 }} {{ entry.y * 4.9 }})">
+              <circle class="hit" r="30"/>
+              <path d="M0 -20 L20 0 0 20 -20 0 Z"/>
+              <circle class="pin" r="4"/>
+              <text y="40" text-anchor="middle">{{ entry.label }}</text>
+            </g>
+          </a>
+        {% endfor %}
+      </svg>
+      <p>Выбери узел на карте или в списке. Подсвеченные линии показывают его связи.</p>
+    </main>
+    <section class="inspect" id="inspector" aria-labelledby="selected-node">
+      <p class="tag">ИНСПЕКТОР / {{ selected | upper }}</p>
+      <h2 id="selected-node">{{ node.label }}</h2>
+      <p>{{ node.purpose }}</p>
+      {% if node.parents %}
+        <p class="linked">Связи: {% for parent in node.parents %}<a href="/account/nexus/{{ parent }}#inspector">{{ nodes[parent].label }}</a>{{ ', ' if not loop.last else '' }}{% endfor %}</p>
+      {% endif %}
+      {% if node.protocol %}
+        <form action="/account/nexus/{{ selected }}#inspector" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit">Проверить на тестовом примере</button>
+        </form>
+        <p class="linked">Тест использует фиксированные даты и ничего не сохраняет.</p>
+      {% endif %}
+      {% if outcome %}
+        <div class="terminal" role="status">
+          <strong>{{ 'Проверка пройдена' if outcome.ok else 'Проверка не пройдена' }}</strong>
+          <p>{{ outcome.detail }}</p>
+        </div>
+      {% elif node.archived %}
+        <p class="terminal">Архивный узел · Недоступен для запуска</p>
+      {% endif %}
+    </section>
+  </div>
+  <footer>{{ notice }}</footer>
+</body>
+</html>

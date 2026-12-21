@@ -11,6 +11,9 @@
 <h1>{{ t("Рабочий кабинет") }}</h1>
 <p class="account-dashboard-lede">{{ t("Здравствуйте,") }} <strong>{{ user.display_name }}</strong> {{ t("· Организация") }} <strong>{{ org.name }}</strong> {{ t("· Аккаунт") }} <strong>{{ user.username }}</strong> {{ t("· Роль") }} <strong>{{ user.role }}</strong></p>
 {% if success %}<p class="account-success" role="status">{{ t("Настройки сохранены.") }}</p>{% endif %}
+{% if nexus_available %}
+<p><a class="button button-line" href="/account/nexus">◈ Nexus · {{ t("Карта модулей") }}</a></p>
+{% endif %}
 <section class="workspace-attention" aria-label="Требует внимания">
   <div class="workspace-attention-heading"><h2>{{ t("Сейчас требует внимания") }}</h2><span>{{ t("Фактические данные вашей организации") }}</span></div>
   <div class="workspace-attention-grid">
