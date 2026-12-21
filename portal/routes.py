@@ -324,7 +324,8 @@ def nexus(request: Request, selected: str = "core", csrf_token: str = Form("")):
             # Match missing-page behavior; no privilege or node details are disclosed.
             return HTMLResponse("Not found", status_code=404, headers={"Cache-Control": "private, no-store"})
         node = NEXUS_NODES.get(selected)
-        if not node:
+        view = request.query_params.get("view", "modules")
+        if not node or view not in {"modules", "checks", "graph", "archive"}:
             return HTMLResponse("Not found", status_code=404, headers={"Cache-Control": "private, no-store"})
         outcome = None
         if request.method == "POST":
@@ -335,6 +336,11 @@ def nexus(request: Request, selected: str = "core", csrf_token: str = Form("")):
         response = form_page(
             request, "nexus.html", user=user, settings=db.get(CustomerSettings, user.id),
             nodes=NEXUS_NODES, selected=selected, node=node, outcome=outcome, notice=NEXUS_NOTICE,
+            view=view, show_details="selected" in request.path_params, rows=[(key, entry) for key, entry in NEXUS_NODES.items()
+                             if view == "modules" or (view == "checks" and entry.protocol)
+                             or (view == "archive" and entry.archived)],
+            check_count=sum(bool(entry.protocol) for entry in NEXUS_NODES.values()),
+            archive_count=sum(entry.archived for entry in NEXUS_NODES.values()),
             edges=[(source, dest, NEXUS_NODES[source], child)
                    for dest, child in NEXUS_NODES.items() for source in child.parents],
         )

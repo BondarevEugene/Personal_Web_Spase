@@ -63,7 +63,10 @@ def test_existing_session_and_private_link(clients):
     assert login(owner, "test_owner", "/account/nexus") == "/account/nexus"
     login(peer, "test_peer")
     r = owner.get("/account/nexus")
-    assert r.status_code == 200 and "Интерактивный граф Nexus" in r.text
+    assert r.status_code == 200 and "Реестр модулей" in r.text
+    assert '<table aria-label="Модули Nexus">' in r.text
+    assert "Интерактивный граф Nexus" not in r.text
+    assert peer.get("/account/nexus?view=graph").status_code == 404
     assert r.headers["Cache-Control"] == "private, no-store"
     assert r.headers["X-Robots-Tag"] == "noindex, nofollow"
     assert 'href="/account/nexus"' in owner.get("/account").text
@@ -105,3 +108,22 @@ def test_expired_session_loses_access(clients):
         db.commit()
     assert owner.get("/account/nexus", follow_redirects=False).status_code == 303
     assert owner.post("/account/nexus/pdf").status_code == 404
+
+
+def test_sections_and_diagnostics_round_trip(clients):
+    owner, *_ = clients
+    login(owner, "test_owner")
+    graph = owner.get("/account/nexus?view=graph")
+    assert graph.status_code == 200 and "Интерактивный граф Nexus" in graph.text
+    assert "?view=graph#inspector" in graph.text
+    checks = owner.get("/account/nexus?view=checks")
+    assert checks.status_code == 200 and checks.text.count('aria-label="Проверить:') == 4
+    assert "Forge / админка" not in checks.text
+    archive = owner.get("/account/nexus?view=archive")
+    assert "Forge / админка" in archive.text and 'aria-label="Проверить:' not in archive.text
+    assert owner.get("/account/nexus?view=unknown").status_code == 404
+    result = owner.post("/account/nexus/matrix?view=checks", data={
+        "csrf_token": owner.cookies["omni_portal_csrf"],
+    })
+    assert result.status_code == 200 and "Проверка пройдена" in result.text
+    assert 'href="/account/nexus?view=checks" aria-current="page"' in result.text
