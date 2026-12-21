@@ -157,7 +157,9 @@ def test_android_sized_page_accepts_fragment_invite(db_ready, monkeypatch):  # n
                                            for name, value in admin.cookies.items()])
                 roles.goto(origin + HUB)
                 assert roles.evaluate("document.documentElement.scrollWidth === innerWidth")
-                roles.get_by_role("heading", name="Закрытая регистрация").wait_for()
+                roles.get_by_role("link", name="Приглашения", exact=True).click()
+                roles.get_by_role("heading", name="Приглашения", exact=True).wait_for()
+                assert roles.evaluate("location.hash") == "#invitations"
         finally:
             server.should_exit = True
             worker.join(5)
