@@ -4,28 +4,39 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Nexus · OmniFactory</title>
-  <link rel="stylesheet" href="/studio-assets/nexus.css?v=1">
+  <link rel="stylesheet" href="/studio-assets/nexus.css?v=2">
 </head>
 <body>
   <header class="bar">
     <a href="/account">← Мой кабинет</a>
-    <span>OMNIFACTORY / PRIVATE WORKSPACE</span>
+    <span>Только владелец</span>
   </header>
   <div class="workspace">
     <aside class="rail">
-      <p class="tag">GENESIS / ORCHESTRATOR</p>
-      <h1>Nexus</h1>
-      <p>Приватный архив Genesis HR v8.2. Граф модулей и ручные проверки.</p>
-      <nav aria-label="Узлы Nexus">
-      {% for key, entry in nodes.items() %}
-        <a href="/account/nexus/{{ key }}#inspector"{% if key == selected %} aria-current="page"{% endif %}>
-          {{ entry.label }}{% if entry.archived %}<small>архив</small>{% endif %}
-        </a>
+      <span class="tag">OMNIFACTORY</span>
+      <strong class="brand">Nexus</strong>
+      <nav aria-label="Разделы Nexus">
+      {% for key, label in (("modules", "Модули"), ("checks", "Диагностика"), ("graph", "Граф связей"), ("archive", "Архив")) %}
+        <a href="/account/nexus{% if key != 'modules' %}?view={{ key }}{% endif %}"{% if key == view %} aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
       </nav>
     </aside>
-    <main class="board" aria-label="Связи между модулями">
-      <p class="tag">КАРТА МОДУЛЕЙ</p>
+    <main class="content" id="main">
+      <header class="heading">
+        <p class="tag">NEXUS / GENESIS HR v8.2</p>
+        <h1>{{ {"modules": "Реестр модулей", "checks": "Диагностика", "graph": "Граф связей", "archive": "Архив"}[view] }}</h1>
+      </header>
+      {% if view == "modules" %}
+      <dl class="metrics">
+        <div><dt>Модули</dt><dd>{{ nodes|length }}</dd></div>
+        <div><dt>Доступные проверки</dt><dd>{{ check_count }}</dd></div>
+        <div><dt>В архиве</dt><dd>{{ archive_count }}</dd></div>
+      </dl>
+      {% endif %}
+      {% if view == "checks" %}<p class="hint">Ручные проверки на фиксированных примерах. Клиентские данные не используются, результаты не сохраняются.</p>{% endif %}
+      {% if view == "archive" %}<p class="hint">Эти модули сохранены в реестре, но не подключены к кабинету и недоступны для запуска.</p>{% endif %}
+      {% if view == "graph" %}
+      <div class="board">
       <svg viewBox="0 0 640 490" role="group" aria-label="Интерактивный граф Nexus">
         <defs>
           <pattern id="grid" patternUnits="userSpaceOnUse" width="32" height="32"><path d="M0 32V0H32" fill="none" stroke="#32291a"/></pattern>
@@ -39,7 +50,7 @@
             class="edge{% if selected in (source, dest) %} related{% endif %}" aria-hidden="true"/>
         {% endfor %}
         {% for key, entry in nodes.items() %}
-          <a href="/account/nexus/{{ key }}#inspector" aria-label="{{ entry.label }}"
+          <a href="/account/nexus/{{ key }}?view=graph#inspector" aria-label="{{ entry.label }}"
              class="node{% if entry.archived %} archive-node{% endif %}{% if key == selected %} selected{% endif %}"
              {% if key == selected %}aria-current="page"{% endif %}>
             <g transform="translate({{ entry.x * 6.4 }} {{ entry.y * 4.9 }})">
@@ -51,32 +62,51 @@
           </a>
         {% endfor %}
       </svg>
-      <p>Выбери узел на карте или в списке. Подсвеченные линии показывают его связи.</p>
-    </main>
-    <section class="inspect" id="inspector" aria-labelledby="selected-node">
-      <p class="tag">ИНСПЕКТОР / {{ selected | upper }}</p>
-      <h2 id="selected-node">{{ node.label }}</h2>
-      <p>{{ node.purpose }}</p>
-      {% if node.parents %}
-        <p class="linked">Связи: {% for parent in node.parents %}<a href="/account/nexus/{{ parent }}#inspector">{{ nodes[parent].label }}</a>{{ ', ' if not loop.last else '' }}{% endfor %}</p>
+      </div>
+      {% else %}
+      <div class="registry">
+        <table aria-label="Модули Nexus">
+          <thead><tr><th scope="col">Модуль</th><th scope="col">Статус</th><th scope="col" class="deps">Зависимости</th><th scope="col">Действие</th></tr></thead>
+          <tbody>
+          {% for key, entry in rows %}
+            <tr{% if key == selected %} class="current"{% endif %}>
+              <th scope="row">{{ entry.label }}</th>
+              <td><span class="badge{% if entry.protocol %} ready{% endif %}">{{ "Архив" if entry.archived else "Есть тест" if entry.protocol else "Без теста" }}</span></td>
+              <td class="deps">{% for parent in entry.parents %}{{ nodes[parent].label }}{{ ", " if not loop.last else "" }}{% else %}—{% endfor %}</td>
+              <td>{% if view == "checks" %}
+                <form method="post" action="/account/nexus/{{ key }}?view=checks#inspector">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <button type="submit" aria-label="Проверить: {{ entry.label }}">Запустить</button>
+                </form>
+              {% else %}
+                <a href="/account/nexus/{{ key }}?view={{ view }}#inspector" aria-label="Открыть: {{ entry.label }}">Открыть</a>
+              {% endif %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
       {% endif %}
-      {% if node.protocol %}
-        <form action="/account/nexus/{{ selected }}#inspector" method="post">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button type="submit">Проверить на тестовом примере</button>
-        </form>
-        <p class="linked">Тест использует фиксированные даты и ничего не сохраняет.</p>
-      {% endif %}
-      {% if outcome %}
+      {% if view == "graph" or (show_details and selected in rows|map(attribute=0)|list) %}
+      <section class="inspect" id="inspector" aria-labelledby="selected-node">
+        <p class="tag">КАРТОЧКА МОДУЛЯ</p>
+        <h2 id="selected-node">{{ node.label }}</h2>
+        <p>{{ node.purpose }}</p>
+        {% if node.parents %}
+        <p class="hint">Зависимости: {% for parent in node.parents %}<a href="/account/nexus/{{ parent }}?view={{ 'graph' if view == 'graph' else 'modules' }}#inspector">{{ nodes[parent].label }}</a>{{ ', ' if not loop.last else '' }}{% endfor %}</p>
+        {% endif %}
+        {% if outcome %}
         <div class="terminal" role="status">
-          <strong>{{ 'Проверка пройдена' if outcome.ok else 'Проверка не пройдена' }}</strong>
+          <strong>{{ "Проверка пройдена" if outcome.ok else "Проверка не пройдена" }}</strong>
           <p>{{ outcome.detail }}</p>
         </div>
-      {% elif node.archived %}
-        <p class="terminal">Архивный узел · Недоступен для запуска</p>
+        {% elif node.protocol %}
+        <a href="/account/nexus?view=checks">К ручным проверкам →</a>
+        {% endif %}
+      </section>
       {% endif %}
-    </section>
+      <footer>{{ notice }}</footer>
+    </main>
   </div>
-  <footer>{{ notice }}</footer>
 </body>
 </html>

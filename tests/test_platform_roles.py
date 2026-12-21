@@ -40,7 +40,10 @@ def test_role_console_is_private_and_operator_cannot_escalate(db_ready, monkeypa
     assert ordinary.get(HUB).status_code == 403
     assert TestClient(app).get(HUB, follow_redirects=False).headers["location"] == "/account/login?next=/admin/roles"
     ops = operator(monkeypatch)
-    assert "ID аккаунта" in ops.get(HUB).text
+    read_only = ops.get(HUB)
+    assert "ID аккаунта" in read_only.text
+    assert 'aria-label="Таблица ролей"' in read_only.text
+    assert 'aria-label="Таблица приглашений"' not in read_only.text
     assert "Назначения" not in ops.get(HUB).text
     assert ops.post(HUB + "/assignment", data=_form(
         ops, username="ordinaryroles", role="support", action="grant",
@@ -67,7 +70,11 @@ def test_one_time_invitation_fixes_identity_and_does_not_grant_roles(db_ready, m
     with session_factory()() as db:
         row = db.scalar(select(RegistrationInvite).where(RegistrationInvite.username == "pilot_invitee"))
         assert row.token_hash != code and row.used_at is None
-    assert code not in admin.get(HUB).text
+    console = admin.get(HUB)
+    assert code not in console.text
+    assert all(f'aria-label="{title}"' in console.text for title in (
+        "Таблица ролей", "Таблица назначений", "Таблица приглашений", "Журнал изменений",
+    ))
     would_overwrite = admin.post(HUB + "/invites", data=_form(
         admin, username="alreadythere", email="elsewhere@example.test", name="Pilot", organization="Company",
     ))
@@ -150,7 +157,9 @@ def test_android_sized_page_accepts_fragment_invite(db_ready, monkeypatch):  # n
                                            for name, value in admin.cookies.items()])
                 roles.goto(origin + HUB)
                 assert roles.evaluate("document.documentElement.scrollWidth === innerWidth")
-                roles.get_by_role("heading", name="Закрытая регистрация").wait_for()
+                roles.get_by_role("link", name="Приглашения", exact=True).click()
+                roles.get_by_role("heading", name="Приглашения", exact=True).wait_for()
+                assert roles.evaluate("location.hash") == "#invitations"
         finally:
             server.should_exit = True
             worker.join(5)
