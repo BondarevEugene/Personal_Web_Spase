@@ -1,39 +1,50 @@
 {% extends "operator_console.html" %}
 {% block title %}Роли и доступ · OmniFactory{% endblock %}
 {% block section_key %}overview{% endblock %}
-{% block assets %}<link rel="stylesheet" href="/studio-assets/cloud-hub.css?v=1">{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/cloud-hub.css?v=1"><link rel="stylesheet" href="/studio-assets/platform-roles.css?v=1">{% endblock %}
 {% block content %}
-<div class="ch-shell">
+<div class="ch-shell access-console">
 <nav class="ch-tabs" aria-label="Управление доступом"><a href="/admin">Панель управления</a><span aria-current="page">Роли и доступ</span></nav>
 <header class="ch-intro"><p class="ch-kicker">OMNIFACTORY / ACCESS</p><h1>Роли и доступ</h1>
 <p>Кто может работать с поддержкой, финансами и облаком клиентов. Роли кабинета клиента не дают доступа к панели управления.</p></header>
-<section class="ch-panel"><h2>Мой доступ</h2><p>Логин: <strong>{{ user.username }}</strong>. ID аккаунта: <code>{{ user.id }}</code></p>
-<p>{% for key in own %}<span class="ch-badge">{{ roles[key][0] }}</span> {% endfor %}</p>
-{% if not writable %}<p>Здесь видны ваши права. Выдавать роли и приглашения может закреплённый администратор. Для точного назначения можно передать ему ID аккаунта, не пароль.</p>{% endif %}</section>
-<section class="ch-panel"><h2>Матрица доступа</h2><div class="ch-matrix">
-{% for key, value in roles.items() %}<article><h3>{{ value[0] }}</h3><p>{{ value[1] }}</p>
-<p>{{ "Можно назначить в панели." if key in editable else "Не назначается из интерфейса." }}</p></article>{% endfor %}
-</div></section>
+<nav class="access-nav" aria-label="Разделы управления доступом">
+<a href="#matrix">Роли</a>
+{% if writable %}<a href="#assignments">Назначения</a><a href="#invitations">Приглашения</a><a href="#journal">Журнал</a>{% endif %}
+<a href="#my-access">Мой доступ</a>
+</nav>
+<section class="ch-panel" aria-labelledby="my-access">
+<h2 id="my-access">Мой доступ</h2>
+<dl class="access-identity"><div><dt>Логин</dt><dd>{{ user.username }}</dd></div><div><dt>ID аккаунта</dt><dd><code>{{ user.id }}</code></dd></div>
+<div><dt>Роли</dt><dd>{% for key in own %}<span class="ch-badge">{{ roles[key][0] }}</span> {% else %}Нет назначенных ролей{% endfor %}</dd></div></dl>
+{% if not writable %}<p>Назначать роли и создавать приглашения может только администратор доступа.</p>{% endif %}
+</section>
+<section class="ch-panel" aria-labelledby="matrix"><h2 id="matrix">Матрица доступа</h2>
+<div class="access-table" tabindex="0" role="region" aria-label="Таблица ролей">
+<table><thead><tr><th scope="col">Роль</th><th scope="col">Разрешения</th><th scope="col">Назначение</th></tr></thead><tbody>
+{% for key, value in roles.items() %}<tr><th scope="row">{{ value[0] }}</th><td>{{ value[1] }}</td>
+<td>{{ "Через панель" if key in editable else "Только в настройках" }}</td></tr>{% endfor %}
+</tbody></table></div></section>
 {% if writable %}
-<section class="ch-panel"><h2>Назначения</h2>
+<section class="ch-panel" aria-labelledby="assignments"><h2 id="assignments">Назначения</h2>
 <form class="ch-form ch-inline" action="/admin/roles/assignment" method="post">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 <label>Логин существующего аккаунта<input name="username" maxlength="32" required autocomplete="off"></label>
 <label>Роль<select name="role">{% for key in editable %}<option value="{{ key }}">{{ roles[key][0] }}</option>{% endfor %}</select></label>
 <button type="submit" name="action" value="grant">Выдать роль</button>
 </form>
-{% for person, assigned in assignments %}
-<article class="ch-resource"><h3>{{ person.username }}</h3>
-{% for key, pinned in assigned %}
-<div class="ch-assignment"><p>{{ roles[key][0] }}{% if pinned %} · задана конфигурацией{% endif %}</p>
-{% if not pinned %}<form action="/admin/roles/assignment" method="post" class="ch-form">
+<div class="access-table" tabindex="0" role="region" aria-label="Таблица назначений">
+<table><thead><tr><th scope="col">Аккаунт</th><th scope="col">Роль</th><th scope="col">Действие</th></tr></thead><tbody>
+{% for person, assigned in assignments %}{% for key, pinned in assigned %}
+<tr><th scope="row">{{ person.username }}</th><td>{{ roles[key][0] }}</td><td>
+{% if pinned %}Задано в настройках{% else %}<form action="/admin/roles/assignment" method="post" class="ch-form">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="username" value="{{ person.username }}">
 <input type="hidden" name="role" value="{{ key }}"><button name="action" value="revoke" type="submit">Отозвать</button>
-</form>{% endif %}</div>{% endfor %}</article>
-{% endfor %}
+</form>{% endif %}</td></tr>
+{% endfor %}{% else %}<tr><td colspan="3">Нет назначений.</td></tr>{% endfor %}
+</tbody></table></div>
 </section>
 <section class="ch-panel" aria-labelledby="invitations">
-<h2 id="invitations">Закрытая регистрация</h2>
+<h2 id="invitations">Приглашения</h2>
 <p>Логин и email задаются заранее. Приглашение действует сутки, создаёт обычный аккаунт и не выдаёт ролей админки.</p>
 {% if invite_link %}
 <div class="ch-resource"><h3>Приглашение создано</h3><p role="status">{{ invite_status }}</p>
@@ -50,20 +61,28 @@
 {% else %}<p>Отправка с портала ещё не настроена. Можно открыть письмо в почтовом приложении или скопировать ссылку.</p>{% endif %}
 <button class="ch-primary" type="submit">Создать приглашение</button>
 </form>
-{% for row in invites %}
-<article class="ch-resource"><h3>{{ row.username }}</h3>
-<p>{{ "Использовано" if row.used_at else "Отозвано" if row.revoked_at else "Истекло" if row.expires_at <= now else "Ждёт регистрации" }} · до {{ row.expires_at.strftime('%Y-%m-%d %H:%M') }} UTC</p>
-{% if not row.used_at and not row.revoked_at and row.expires_at > now %}
+<div class="access-table" tabindex="0" role="region" aria-label="Таблица приглашений">
+<table><thead><tr><th scope="col">Аккаунт</th><th scope="col">Статус</th><th scope="col">Действует до (UTC)</th><th scope="col">Действие</th></tr></thead><tbody>
+{% for row in invites %}<tr><th scope="row">{{ row.username }}</th>
+<td>{{ "Использовано" if row.used_at else "Отозвано" if row.revoked_at else "Истекло" if row.expires_at <= now else "Ждёт регистрации" }}</td>
+<td><time datetime="{{ row.expires_at.strftime('%Y-%m-%dT%H:%MZ') }}">{{ row.expires_at.strftime('%d.%m.%Y %H:%M') }}</time></td>
+<td>{% if not row.used_at and not row.revoked_at and row.expires_at > now %}
 <form class="ch-form" action="/admin/roles/invites/{{ row.id }}/revoke" method="post">
-<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">Отозвать приглашение</button>
-</form>{% endif %}
-</article>{% endfor %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">Отозвать приглашение</button></form>
+{% else %}—{% endif %}</td></tr>{% else %}<tr><td colspan="4">Нет приглашений.</td></tr>{% endfor %}
+</tbody></table></div>
 </section>
-<section class="ch-panel"><h2>Журнал</h2><ul class="ch-journal">
+<section class="ch-panel" aria-labelledby="journal"><h2 id="journal">Журнал</h2>
 {% set labels = {'grant':'Роль выдана','revoke':'Роль отозвана','invite':'Приглашение создано','mail':'Письмо принято почтовым сервером','cancel':'Приглашение отозвано','accepted':'Новый аккаунт зарегистрирован'} %}
+<div class="access-table" tabindex="0" role="region" aria-label="Журнал изменений">
+<table><thead><tr><th scope="col">Дата (UTC)</th><th scope="col">Кто</th><th scope="col">Событие</th><th scope="col">Аккаунт</th><th scope="col">Роль</th></tr></thead><tbody>
 {% for event in events %}
-<li>{{ event.occurred_at.strftime('%Y-%m-%d %H:%M') }} UTC · {{ actors.get(event.actor_id, "Аккаунт недоступен") }} → {{ labels[event.action] }} · {{ event.subject }}{% if event.role %} · {{ roles[event.role][0] }}{% endif %}</li>
-{% endfor %}</ul>{% if not events %}<p>Записей ещё нет.</p>{% endif %}</section>
+<tr><td><time datetime="{{ event.occurred_at.strftime('%Y-%m-%dT%H:%MZ') }}">{{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }}</time></td>
+<td>{{ actors.get(event.actor_id, "Аккаунт недоступен") }}</td><td>{{ labels.get(event.action, event.action) }}</td><td>{{ event.subject }}</td>
+<td>{{ roles[event.role][0] if event.role else "—" }}</td></tr>
+{% else %}<tr><td colspan="5">Записей ещё нет.</td></tr>{% endfor %}
+</tbody></table></div>
+</section>
 {% endif %}
 </div>
 {% endblock %}
