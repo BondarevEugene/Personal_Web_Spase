@@ -36,6 +36,9 @@ from portal.models import (
     SupportTicket,
     utcnow,
 )
+from portal.nexus import NODES as NEXUS_NODES
+from portal.nexus import NOTICE as NEXUS_NOTICE
+from portal.nexus import is_nexus_owner, run_protocol
 from portal.platform_roles import RegistrationInvite
 from portal.security import (
     SESSION_COOKIE,
@@ -109,7 +112,7 @@ def unsuccessful_login(key: str):
 WORKSPACE_LOGIN_TARGETS = frozenset({
     "/automation/canvas", "/automation/studio/runs", "/bots/lab",
     "/admin/bots/api", "/admin/fleet/registry", "/admin/integrations",
-    "/admin/roles", "/bots/lab/cloud-access", "/admin/integrations/clients",
+    "/account/nexus", "/admin/roles", "/bots/lab/cloud-access", "/admin/integrations/clients",
     "/admin/fleet/food_porn/passport/cloud", "/admin/fleet/web_factory/passport/cloud",
 })
 
@@ -301,7 +304,49 @@ def account(request: Request):
                              "cancelled": "Отменён",
                          },
                          support_statuses=_SUPPORT_STATUS,
+                         nexus_available=is_nexus_owner(user),
                          success=request.query_params.get("updated") == "1")
+
+
+@router.get("/nexus", response_class=HTMLResponse, include_in_schema=False)
+@router.get("/nexus/{selected}", response_class=HTMLResponse, include_in_schema=False)
+@router.post("/nexus/{selected}", response_class=HTMLResponse, include_in_schema=False)
+def nexus(request: Request, selected: str = "core", csrf_token: str = Form("")):
+    secure_request(request)
+    with session_factory()() as db:
+        user = current_customer(request, db)
+        if not user and request.method == "GET":
+            return RedirectResponse(
+                "/account/login?next=%2Faccount%2Fnexus", status_code=303,
+                headers={"Cache-Control": "private, no-store"},
+            )
+        if not is_nexus_owner(user):
+            # Match missing-page behavior; no privilege or node details are disclosed.
+            return HTMLResponse("Not found", status_code=404, headers={"Cache-Control": "private, no-store"})
+        node = NEXUS_NODES.get(selected)
+        if not node:
+            return HTMLResponse("Not found", status_code=404, headers={"Cache-Control": "private, no-store"})
+        outcome = None
+        if request.method == "POST":
+            verify_csrf(request, csrf_token)
+            if not node.protocol or node.archived:
+                raise HTTPException(status_code=405, detail="No active test", headers={"Allow": "GET"})
+            outcome = run_protocol(node.protocol)
+        response = form_page(
+            request, "nexus.html", user=user, settings=db.get(CustomerSettings, user.id),
+            nodes=NEXUS_NODES, selected=selected, node=node, outcome=outcome, notice=NEXUS_NOTICE,
+            edges=[(source, dest, NEXUS_NODES[source], child)
+                   for dest, child in NEXUS_NODES.items() for source in child.parents],
+        )
+        response.headers.update({
+            "Cache-Control": "private, no-store",
+            "Referrer-Policy": "no-referrer",
+            "X-Robots-Tag": "noindex, nofollow",
+            "Vary": "Cookie",
+        })
+        if outcome and not outcome["ok"]:
+            response.status_code = 500
+        return response
 
 
 @router.post("/language")
