@@ -1,0 +1,106 @@
+{% extends "operator_console.html" %}
+{% block title %}{{ "Веб-продукты" if registry else product_title ~ " · Управление" }} · OmniFactory{% endblock %}
+{% block section_key %}sites{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/managed-web.css?v=1">{% endblock %}
+{% macro field(label, value) %}<div><dt>{{ label }}</dt><dd>{{ value if value is not none else "Нет данных" }}</dd></div>{% endmacro %}
+{% block content %}
+<div class="mw">
+<header class="operator-head mw-head">
+<div><p class="mw-kicker">OMNIFACTORY / WEB CONTROL</p><h1>{{ "Сайты и порталы" if registry else product_title }}</h1>
+<p>{{ "Реестр собственных веб-продуктов" if registry else product_subtitle }}</p></div>
+{% if not registry %}<a class="operator-primary" href="{{ product_url }}" rel="noreferrer">Открыть сайт {{ icon('arrow') }}</a>{% endif %}
+</header>
+{% if registry %}
+{% for item in products %}
+{% set resource = item.resource %}
+<section class="ops-module">
+<div class="mw-product">
+<div class="mw-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M11 4c0 18 26 22 26 40M37 4c0 18-26 22-26 40M15 10h18M18 17h12M18 31h12M15 38h18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></div>
+<div><p class="mw-kicker">0{{ loop.index }} / PRODUCTION</p><h2>{{ item.name }}</h2><p>{{ item.about }} · отдельный сервис Railway</p></div>
+<div class="mw-product-state"><span class="mw-pill">{{ "В реестре" if resource and resource.enabled else "На паузе" if resource else "Не зарегистрирован" }}</span>
+<a href="{{ item.path }}" class="operator-primary">Управление {{ icon('arrow') }}</a></div>
+</div>
+<dl class="mw-facts">{{ field("Облачный контур", "Railway production") }}{{ field("Защищённый API", item.api) }}{{ field("Последняя проверка Railway", resource.checked_at.strftime('%d.%m.%Y %H:%M') ~ " UTC" if resource and resource.checked_at else "Не выполнялась") }}</dl>
+</section>
+{% endfor %}
+{% else %}
+<nav class="mw-tabs" aria-label="Управление {{ product_title }}">
+<a href="/admin/sites">← Реестр</a>
+{% for key, label in tabs.items() if (not numerology and (key != "cms" or is_owner)) or (numerology and key == "overview") %}<a href="{{ product_path }}{% if not numerology %}?tab={{ key }}{% endif %}"{% if tab == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+{% if error %}<p class="mw-alert" role="status">{{ error }}</p>{% endif %}
+{% if message %}<p class="mw-alert" role="status">{{ message }}</p>{% endif %}
+{% if tab == "overview" %}
+<section class="ops-module mw-panel">
+<h2>Инфраструктура</h2>
+{% if resource %}
+{% set cloud = resource.snapshot %}
+<dl class="mw-facts">
+{{ field("Реестр", "Активен" if resource.enabled else "Пауза в OmniFactory") }}
+{{ field("Последний деплой", cloud.deployment or none) }}
+{{ field("Регион", cloud.region or none) }}
+{{ field("Реплики", cloud.replicas if cloud and cloud.replicas is defined else none) }}
+</dl>
+<p>{% if resource.checked_at %}{{ "Снимок устарел." if resource.checked_at < stale_before else "Снимок Railway." if cloud else "Railway недоступен." }} {{ resource.checked_at.strftime('%d.%m.%Y %H:%M') }} UTC.{% else %}Состояние из Railway ещё не прочитано в OmniFactory.{% endif %} Деплой не означает, что клиентские функции исправны.</p>
+{% if resource.enabled %}<form class="mw-inline" action="/admin/integrations/resources/{{ resource.id }}/check" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="revision" value="{{ resource.revision }}"><button type="submit">Проверить Railway</button></form>{% endif %}
+<a href="/admin/integrations#resource-{{ resource.id }}">Облачный реестр</a> ·
+{% else %}<p>Ресурс ещё не зарегистрирован.</p>{% endif %}
+<a href="{{ railway_url }}" rel="noreferrer">Railway ↗</a> · <a href="{{ repo_url }}" rel="noreferrer">Репозиторий ↗</a>
+</section>
+{% if numerology %}
+<section class="ops-module mw-panel"><h2>Следующий этап подключения</h2><p>Инфраструктура зарегистрирована в режиме наблюдения. Публичный сайт и его клиентский кабинет остаются в отдельном сервисе NumerologyPortal. Управление CMS, SEO, рекламой и API будет подключено к восстановленной версии; это не включает автоматический деплой или изменение текущих текстов.</p></section>
+{% else %}
+<section class="ops-module mw-panel"><div class="mw-title"><h2>Служебное API</h2><a class="operator-primary" href="?tab=overview&amp;check=true">Проверить API</a></div>
+<p>{{ "Связь подтверждена, версия " ~ status.version if status else "Сервисный ключ настроен, связь не проверена на этом экране." if configured else "Сервисный ключ ещё не настроен." }}</p>
+{% if catalog %}<dl class="mw-facts">{{ field("Профессии", catalog.occupations) }}{{ field("Навыки / инструменты", catalog.skills) }}{{ field("Методики разума", catalog.methods) }}{{ field("Профессии с методикой", catalog.occupations_with_method) }}{{ field("Практики тела", catalog.body_exercises) }}{{ field("Практики души", catalog.soul_practices) }}</dl><p>Источник: {{ catalog.source }}. Покрытие методиками не означает полную квалификацию.</p>{% endif %}
+<p>Личные данные, авторизация и прогресс пользователей остаются в GEN-OS. Ни доступа к их БД, ни копирования записей в OmniFactory.</p></section>
+<section class="ops-module mw-panel"><h2>Рабочие модули</h2><div class="ops-tool-grid">
+{% if is_owner %}<a class="operator-link" href="?tab=cms"><strong>CMS / SEO</strong>{{ icon('arrow') }}</a>{% endif %}
+<a class="operator-link" href="?tab=ads"><strong>Реклама и входящий трафик</strong>{{ icon('arrow') }}</a>
+<a class="operator-link" href="?tab=api"><strong>API / диагностика</strong>{{ icon('arrow') }}</a>
+<a class="operator-link" href="{{ product_url }}/account?lang=ru" rel="noreferrer"><strong>Кабинет GEN-OS</strong>{{ icon('arrow') }}</a></div></section>
+{% endif %}
+{% elif tab == "cms" %}
+<section class="ops-module mw-panel"><h2>Редакция публичной страницы</h2><p>Русская версия первого экрана и SEO. Черновик отдельно от публикации; личный кабинет не изменяется.</p>
+{% if content %}
+<dl class="mw-facts">{{ field("Ревизия черновика", content.revision) }}{{ field("Ревизия публикации", content.published_revision) }}</dl>
+<form class="mw-form" method="post" action="/admin/sites/gen-os/cms/draft">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="revision" value="{{ content.revision }}">
+{% for name, spec in fields.items() %}
+<label>{{ spec[0] }} <small>До {{ spec[1] }} символов</small>
+{% if spec[1] > 100 %}<textarea rows="3" name="{{ name }}" maxlength="{{ spec[1] }}" required>{{ content.draft[name] }}</textarea>{% else %}<input name="{{ name }}" value="{{ content.draft[name] }}" maxlength="{{ spec[1] }}" required>{% endif %}</label>
+<small>Опубликовано: {{ content.published[name] }}</small>
+{% endfor %}<button type="submit">Сохранить черновик</button></form>
+{% if content.draft != content.published %}
+<form class="mw-form mw-publish" method="post" action="/admin/sites/gen-os/cms/publish">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="revision" value="{{ content.revision }}">
+<h3>Публикация</h3><p>Внимание: изменения станут видны всем посетителям сразу.</p><label>Введите ПУБЛИКУЮ<input name="confirm" maxlength="24" required autocomplete="off"></label><button type="submit">Опубликовать черновик</button></form>
+{% else %}<p>Неопубликованных изменений нет.</p>{% endif %}
+{% endif %}
+</section>
+{% elif tab == "ads" %}
+<section class="ops-module mw-panel"><h2>Конструктор рекламных ссылок</h2><p>Отмечайте канал, формат и кампанию; код кампании не должен содержать имён или иных личных сведений.</p>
+<form class="mw-form" method="get" action="/admin/sites/gen-os"><input type="hidden" name="tab" value="ads">
+<label>Канал<select name="source">{% for option in sources %}<option{% if source == option %} selected{% endif %}>{{ option }}</option>{% endfor %}</select></label>
+<label>Формат<select name="medium">{% for option in mediums %}<option{% if medium == option %} selected{% endif %}>{{ option }}</option>{% endfor %}</select></label>
+<label>Код кампании<input name="campaign" value="{{ campaign }}" placeholder="start_genesis" pattern="[a-z0-9_-]{1,50}" maxlength="50" required></label><button type="submit">Сформировать ссылку</button></form>
+{% if link %}<label class="mw-url">Ссылка для рекламного объявления<input type="url" readonly value="{{ link }}"></label><a href="{{ link }}" rel="noreferrer">Открыть ссылку ↗</a>{% endif %}
+</section>
+<section class="ops-module mw-panel"><h2>Входящий рекламный трафик</h2>
+{% if analytics and analytics.available %}<dl class="mw-facts">{{ field("Запросы к главной по UTM", analytics.landing_views) }}{{ field("Период (UTC)", analytics.from_date ~ " – " ~ analytics.through_date) }}{{ field("Уникальные посетители", none) }}{{ field("Конверсии", none) }}</dl>
+<div class="mw-scroll"><table><thead><tr><th>Канал</th><th>Формат</th><th>Кампания</th><th>Запросы</th></tr></thead><tbody>{% for row in analytics.campaigns %}<tr><td>{{ row.source }}</td><td>{{ row.medium }}</td><td>{{ row.campaign }}</td><td>{{ row.landing_views }}</td></tr>{% else %}<tr><td colspan="4">Пока нет зарегистрированных переходов.</td></tr>{% endfor %}</tbody></table></div>
+{% if analytics.truncated %}<p>Показана ограниченная выборка кампаний; общее число включает все учтённые запросы.</p>{% endif %}
+{% else %}<p>Данные пока недоступны. Отсутствие данных не означает нулевой трафик.</p>{% endif %}
+<p>Это агрегированные запросы, а не уникальные люди, продажи или результаты рекламных кабинетов. Платные кампании, бюджеты и списания не запускаются из этого модуля.</p></section>
+{% elif tab == "api" %}
+<section class="ops-module mw-panel"><h2>Контракт GEN-OS v1</h2><p><code>{{ api_base }}</code> · HTTPS, серверная авторизация Bearer; ключи не выводятся в браузер. Запись разрешена только через CMS с подтверждением.</p>
+<div class="mw-scroll"><table><thead><tr><th>Метод</th><th>Маршрут</th><th>Назначение</th><th>Действие</th></tr></thead><tbody>
+{% for verb, path, description, key in docs if not (path.startswith('/content') and not is_owner) %}
+<tr><td><span class="mw-verb">{{ verb }}</span></td><td><code>{{ path }}</code></td><td>{{ description }}</td><td>{% if key %}<a href="?tab=api&amp;method={{ key }}">Проверить</a>{% elif is_owner %}<a href="?tab=cms">CMS</a>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if preview is not none %}<h3>Ответ · {{ method }}</h3><pre>{{ preview | tojson(indent=2) }}</pre><a href="/admin/sites/gen-os/api/{{ method }}">JSON для оператора</a>{% endif %}
+<p>401/403 — нет прав; 409 — устаревшая ревизия; 503 — соединение недоступно. Клиентские записи не являются частью этого контракта.</p></section>
+{% endif %}
+{% endif %}
+</div>
+{% endblock %}

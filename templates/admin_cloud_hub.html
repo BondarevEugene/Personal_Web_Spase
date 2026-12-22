@@ -31,7 +31,7 @@
 <a href="/admin/fleet/{{ bot_key }}/passport">Паспорт бота</a><span aria-current="page">Облако</span>
 <a href="/admin/integrations">Реестр интеграций</a>
 {% else %}
-<a href="/admin/fleet">Боты</a><span aria-current="page">Облачные интеграции</span>
+<a href="/admin/fleet">Боты</a><a href="/admin/sites">Сайты и порталы</a><span aria-current="page">Облачные интеграции</span>
 <a href="/admin/integrations/clients">Клиентские боты</a>
 <a href="/cloud-integrations">Публичная страница ↗</a>
 {% endif %}
@@ -105,7 +105,7 @@
 {% endif %}</dl>
 {% if row.provider == "railway" %}
 {% if row.checked_at %}<p class="ch-status">{% if not snapshot %}Не удалось прочитать ресурс.{% elif row.checked_at < stale_before %}Снимок устарел.{% else %}Состояние прочитано из Railway.{% endif %}
-{{ row.checked_at.strftime('%Y-%m-%d %H:%M:%S') }} UTC. Деплой не подтверждает здоровье самого бота.</p>
+{{ row.checked_at.strftime('%Y-%m-%d %H:%M:%S') }} UTC. Деплой не подтверждает здоровье приложения.</p>
 {% else %}<p class="ch-status">Состояние Railway ещё не проверено из OmniFactory.</p>{% endif %}
 {% if row.enabled %}<form class="ch-form ch-inline" action="/admin/integrations/resources/{{ row.id }}/check" method="post">
 {{ hidden(row) }}<button type="submit">Прочитать состояние Railway</button>
