@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import re
+from time import monotonic
 from typing import Annotated, Literal
 from urllib.parse import urlencode
 
@@ -40,6 +41,7 @@ NUMEROLOGY_RAILWAY = (
 TOKEN_ENV = "OMNI_GENOS_MANAGEMENT_TOKEN"
 API_BASE = "/api/ops/v1"
 MAX_RESPONSE = 128 * 1024
+MAX_HISTORY_RESPONSE = 160 * 1024  # 50 bounded UTF-8 public revisions + baseline
 FIELDS = {
     "page_title": ("Заголовок страницы", 80),
     "meta_description": ("Описание для поисковых систем", 160),
@@ -63,6 +65,7 @@ class Status(Payload):
     product: Literal["gen-os"]
     status: Literal["ok"]
     capabilities: list[Literal["status", "content", "catalog", "analytics"]] = Field(max_length=8)
+    extensions: list[Literal["content_history", "analytics_totals"]] = Field(default_factory=list, max_length=8)
 
 
 class Content(Payload):
@@ -73,6 +76,19 @@ class Content(Payload):
     defaults: dict[str, ShortText]
     # Upstream display metadata deliberately stays on the service; use fixed
     # field limits on both sides rather than trusting arbitrary remote fields.
+
+
+class HistoryEntry(Payload):
+    revision: Number
+    published_at: str | None = Field(default=None, max_length=40)
+    content: dict[str, ShortText]
+
+
+class History(Payload):
+    revision: Number
+    published_revision: Number
+    retention: int = Field(ge=1, le=50)
+    entries: list[HistoryEntry] = Field(max_length=51)
 
 
 class Catalog(Payload):
@@ -101,20 +117,26 @@ class Analytics(Payload):
     from_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     through_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     landing_views: Number | None = None
+    total_landing_views: Number | None = None
+    tagged_landing_views: Number | None = None
+    total_counting_since: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     visitors: None = None
     conversions: None = None
     campaigns: list[Campaign] = Field(default_factory=list, max_length=100)
     truncated: bool = False
 
 
-READS = {"status": Status, "catalog": Catalog, "content": Content, "analytics": Analytics}
-WRITES = {"content/draft": Content, "content/publish": Content}
+READS = {"status": Status, "catalog": Catalog, "content": Content, "analytics": Analytics,
+         "content/history": History}
+WRITES = {"content/draft": Content, "content/publish": Content, "content/restore": Content}
 DOCS = (
     ("GET", "/status", "Доступность и версия контракта", "status"),
     ("GET", "/catalog", "Реальные размеры справочников и покрытие навыков", "catalog"),
     ("GET", "/content", "Поля, черновик, публикация и ревизия", "content"),
     ("POST", "/content/draft", "Редактировать черновик: revision, values", ""),
     ("POST", "/content/publish", "Опубликовать явным действием: revision", ""),
+    ("GET", "/content/history", "История публикаций и исходный текст", "content/history"),
+    ("POST", "/content/restore", "Вернуть публикацию в черновик: revision, source_revision", ""),
     ("GET", "/analytics", "Агрегированные рекламные переходы без идентификации", "analytics"),
 )
 
@@ -158,10 +180,14 @@ def call(method: str, endpoint: str, body: dict | None = None) -> dict:
     if schema is None or not configured():
         raise ManagementError("unconfigured" if schema is not None else "invalid")
     if method == "POST":
-        expected = {"revision", "values"} if endpoint == "content/draft" else {"revision"}
+        expected = ({"revision", "values"} if endpoint == "content/draft" else
+                    {"revision", "source_revision"} if endpoint == "content/restore" else {"revision"})
         if not isinstance(body, dict) or set(body) != expected or type(body["revision"]) is not int:
             raise ManagementError("invalid")
         if not 0 <= body["revision"] <= 2**53:
+            raise ManagementError("invalid")
+        if endpoint == "content/restore" and (type(body["source_revision"]) is not int
+                                               or not 0 <= body["source_revision"] <= 2**53):
             raise ManagementError("invalid")
         if endpoint == "content/draft":
             if not isinstance(body["values"], dict):
@@ -182,6 +208,8 @@ def call(method: str, endpoint: str, body: dict | None = None) -> dict:
                 raise ManagementError("unauthorized")
             if response.status_code == 503:
                 raise ManagementError("unavailable")
+            if response.status_code == 404 and endpoint in ("content/history", "content/restore"):
+                raise ManagementError("unsupported")
             if response.status_code in (400, 422):
                 raise ManagementError("invalid")
             if response.status_code != 200:
@@ -189,12 +217,84 @@ def call(method: str, endpoint: str, body: dict | None = None) -> dict:
             chunks = bytearray()
             for chunk in response.iter_bytes(chunk_size=8192):
                 chunks.extend(chunk)
-                if len(chunks) > MAX_RESPONSE:
+                if len(chunks) > (MAX_HISTORY_RESPONSE if schema is History else MAX_RESPONSE):
                     raise ManagementError("unavailable")
-        result = schema.model_validate_json(bytes(chunks)).model_dump()
+        model = schema.model_validate_json(bytes(chunks))
+        result = model.model_dump()
+        if schema is Status and "extensions" not in model.model_fields_set:
+            result.pop("extensions")
+        if schema is Analytics:
+            for key in ("total_landing_views", "tagged_landing_views", "total_counting_since"):
+                if key not in model.model_fields_set:
+                    result.pop(key)
+            total, tagged, since = (result.get(key) for key in (
+                "total_landing_views", "tagged_landing_views", "total_counting_since",
+            ))
+            if (total is None) != (tagged is None) or (total is None) != (since is None):
+                raise ManagementError("unavailable")
+            if total is not None and tagged > total:
+                raise ManagementError("unavailable")
+        if schema is History:
+            for row in result["entries"]:
+                row["content"] = validate_copy(row["content"])
         if schema is Content:
             for key in ("draft", "published", "defaults"):
                 result[key] = validate_copy(result[key])
         return result
     except (httpx.HTTPError, ValidationError, ValueError):
         raise ManagementError("unavailable") from None
+
+
+
+def check_landing(product):
+    """Explicit check of public root using HEAD, never a tagged/countable GET."""
+    origin = {"gen-os": GENOS_ORIGIN, "numerology": NUMEROLOGY_ORIGIN}.get(product)
+    if origin is None:
+        raise ManagementError("invalid")
+    started = monotonic()
+    try:
+        with httpx.Client(timeout=5, follow_redirects=False, trust_env=False) as client:
+            response = client.head(origin + "/")
+        return {"state": "response", "http_status": response.status_code,
+                "duration_ms": min(120000, int((monotonic() - started) * 1000))}
+    except httpx.HTTPError:
+        return {"state": "unavailable", "http_status": None, "duration_ms": None}
+
+
+def observe(product, *, owner=False):
+    """Return bounded diagnostics; never persist content copy or campaign dimensions."""
+    result = {"landing": check_landing(product)}
+    if product != "gen-os":
+        return {**result, "api": {"state": "unsupported"}, "catalog": {"state": "unsupported"},
+                "analytics": {"state": "unsupported"}, "cms": {"state": "unsupported"}}
+    if not configured():
+        return {**result, "api": {"state": "unconfigured"}, "catalog": {"state": "not_checked"},
+                "analytics": {"state": "not_checked"}, "cms": {"state": "not_checked"}}
+    try:
+        status = call("GET", "status")
+        result["api"] = {"state": "ok", "version": status["version"],
+                         "extensions": status.get("extensions", [])}
+    except ManagementError as error:
+        return {**result, "api": {"state": error.code}, "catalog": {"state": "not_checked"},
+                "analytics": {"state": "not_checked"}, "cms": {"state": "not_checked"}}
+    for section, endpoint in (("catalog", "catalog"), ("analytics", "analytics"), ("cms", "content")):
+        if section == "cms" and not owner:
+            result[section] = {"state": "not_checked"}
+            continue
+        try:
+            data = call("GET", endpoint)
+            if section == "cms":
+                result[section] = {"state": "ok", "revision": data["revision"],
+                                   "published_revision": data["published_revision"],
+                                   "draft_changes": sum(data["draft"][key] != data["published"][key] for key in FIELDS)}
+            elif section == "analytics":
+                result[section] = {"state": "ok" if data["available"] else "unavailable",
+                                   **{key: data.get(key) for key in (
+                                       "landing_views", "from_date", "through_date", "total_landing_views",
+                                       "tagged_landing_views", "total_counting_since",
+                                   )}}
+            else:
+                result[section] = {"state": "ok", **data}
+        except ManagementError as error:
+            result[section] = {"state": error.code}
+    return result

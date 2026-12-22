@@ -1,8 +1,41 @@
 {% extends "operator_console.html" %}
 {% block title %}{{ "Веб-продукты" if registry else product_title ~ " · Управление" }} · OmniFactory{% endblock %}
 {% block section_key %}sites{% endblock %}
-{% block assets %}<link rel="stylesheet" href="/studio-assets/managed-web.css?v=1">{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/managed-web.css?v=2">{% endblock %}
 {% macro field(label, value) %}<div><dt>{{ label }}</dt><dd>{{ value if value is not none else "Нет данных" }}</dd></div>{% endmacro %}
+{% macro state_text(state) -%}
+{{ {'ok':'Подтверждено','response':'HTTP-ответ','unconfigured':'Ключ не настроен','unsupported':'Не подключено','unavailable':'Недоступно','unauthorized':'Нет сервисного доступа','not_checked':'Не проверялось','invalid':'Некорректный ответ','conflict':'Конфликт ревизии'}.get(state, "Не проверялось") }}
+{%- endmacro %}
+{% macro checked(observation) %}
+{% if observation and observation.checked_at %}
+<small>{{ observation.checked_at.strftime('%d.%m.%Y %H:%M') }} UTC{% if observation.checked_at < stale_before %} · устарело{% endif %}</small>
+{% else %}<small>Проверки не было</small>{% endif %}
+{% endmacro %}
+{% macro landing(view) %}
+{% if view.landing and view.landing.state == 'response' %}
+<strong>HTTP {{ view.landing.http_status }}</strong><small>HEAD · {{ view.landing.duration_ms }} мс</small>
+{% elif view.landing %}<strong>Нет HTTP-ответа</strong>{% else %}<strong>Не измерялось</strong>{% endif %}
+{% endmacro %}
+{% macro deploy(resource) %}
+{% if resource %}
+{% if resource.snapshot and resource.snapshot.deployment %}<strong>{{ resource.snapshot.deployment }}</strong>
+{% elif resource.checked_at %}<strong>Чтение не удалось</strong>{% else %}<strong>Не прочитано</strong>{% endif %}
+<small>{{ "Реестр активен" if resource.enabled else "Ресурс на паузе" }}</small>
+{% if resource.checked_at %}<small>{{ resource.checked_at.strftime('%d.%m.%Y %H:%M') }} UTC{% if resource.checked_at < stale_before %} · устарело{% endif %}</small>{% endif %}
+{% else %}<strong>Нет ресурса</strong>{% endif %}
+{% endmacro %}
+{% macro traffic(view) %}
+{% if view.analytics and view.analytics.state == 'ok' %}
+{% if view.analytics.get('total_landing_views') is not none %}<strong>{{ view.analytics.total_landing_views }} запросов</strong><small>С {{ view.analytics.total_counting_since }} UTC · с метками {{ view.analytics.tagged_landing_views }}</small>
+{% else %}<strong>Общий трафик не измерялся</strong>{% endif %}
+{% if view.analytics.get('landing_views') is not none %}<small>UTM: {{ view.analytics.landing_views }} · {{ view.analytics.from_date }} – {{ view.analytics.through_date }}</small>{% endif %}
+{% else %}<strong>{% if view.analytics %}{{ state_text(view.analytics.state) }}{% else %}Нет данных{% endif %}</strong>{% endif %}
+{% endmacro %}
+{% macro refresh_form(key, return_to) %}
+<form class="mw-inline" method="post" action="/admin/sites/{{ key }}/refresh">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="return_to" value="{{ return_to }}">
+<button type="submit">Обновить снимок</button></form>
+{% endmacro %}
 {% block content %}
 <div class="mw">
 <header class="operator-head mw-head">
@@ -11,18 +44,31 @@
 {% if not registry %}<a class="operator-primary" href="{{ product_url }}" rel="noreferrer">Открыть сайт {{ icon('arrow') }}</a>{% endif %}
 </header>
 {% if registry %}
+<section class="ops-module mw-panel mw-workbench">
+<header class="mw-title"><div><h2>Пульт веб-продуктов</h2><p>Каждая строка — независимый сервис. Обновление делает явную проверку сайта и разрешённых API; Railway проверяется отдельно.</p></div></header>
+<table class="mw-registry"><thead><tr><th scope="col">Продукт</th><th scope="col">Сайт / HTTP</th><th scope="col">Railway</th><th scope="col">Сервис и CMS</th><th scope="col">Трафик</th><th scope="col">Действия</th></tr></thead><tbody>
 {% for item in products %}
-{% set resource = item.resource %}
-<section class="ops-module">
-<div class="mw-product">
-<div class="mw-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M11 4c0 18 26 22 26 40M37 4c0 18-26 22-26 40M15 10h18M18 17h12M18 31h12M15 38h18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></div>
-<div><p class="mw-kicker">0{{ loop.index }} / PRODUCTION</p><h2>{{ item.name }}</h2><p>{{ item.about }} · отдельный сервис Railway</p></div>
-<div class="mw-product-state"><span class="mw-pill">{{ "В реестре" if resource and resource.enabled else "На паузе" if resource else "Не зарегистрирован" }}</span>
-<a href="{{ item.path }}" class="operator-primary">Управление {{ icon('arrow') }}</a></div>
-</div>
-<dl class="mw-facts">{{ field("Облачный контур", "Railway production") }}{{ field("Защищённый API", item.api) }}{{ field("Последняя проверка Railway", resource.checked_at.strftime('%d.%m.%Y %H:%M') ~ " UTC" if resource and resource.checked_at else "Не выполнялась") }}</dl>
-</section>
+{% set view = item.observation.snapshot if item.observation else {} %}
+<tr>
+<th scope="row"><a class="mw-site-name" href="{{ item.path }}">{{ item.name }}</a><small>{{ item.about }}</small><a href="{{ item.url }}" rel="noreferrer">Сайт ↗</a></th>
+<td data-label="HTTP">{{ landing(view) }}{{ checked(item.observation) }}</td>
+<td data-label="Railway">{{ deploy(item.resource) }}<a href="{{ item.railway_url }}" rel="noreferrer">Railway ↗</a></td>
+<td data-label="Сервис и CMS">
+<strong>{{ state_text(view.api.state) if view.api else item.api }}</strong>
+{% if view.api and view.api.state == 'ok' %}<small>API v{{ view.api.version }}{% if view.catalog and view.catalog.state == 'ok' %} · {{ view.catalog.occupations }} профессий{% endif %}</small>{% endif %}
+{% if view.catalog and view.catalog.state != 'ok' %}<small>Справочник: {{ state_text(view.catalog.state) }}</small>{% endif %}
+{% if item.key == 'gen-os' and not configured %}<small>Сейчас сервисный ключ не настроен.</small>{% endif %}
+{% if is_owner and view.cms and view.cms.state == 'ok' %}<small>CMS: публикация {{ view.cms.published_revision }} · изменения {{ view.cms.draft_changes }}</small>
+{% elif item.key == 'gen-os' %}<small>CMS: {{ state_text(view.cms.state) if is_owner and view.cms else "только владелец" if not is_owner else "не проверялась" }}</small>{% else %}<small>CMS: не подключена</small>{% endif %}
+</td>
+<td data-label="Трафик">{{ traffic(view) }}</td>
+<td data-label="Действия"><a href="{{ item.path }}" class="operator-primary">Управление {{ icon('arrow') }}</a>{{ refresh_form(item.key, 'registry') }}
+{% if item.resource %}<a href="/admin/integrations#resource-{{ item.resource.id }}">Облачный реестр</a>{% endif %}</td>
+</tr>
 {% endfor %}
+</tbody></table>
+<p class="mw-footnote">Снимки со временем устаревают. HTTP-ответ не подтверждает клиентские функции, деплой не подтверждает доступность, запросы не равны уникальным посетителям. Неизвестные значения не заменяются нулями.</p>
+</section>
 {% else %}
 <nav class="mw-tabs" aria-label="Управление {{ product_title }}">
 <a href="/admin/sites">← Реестр</a>
@@ -31,6 +77,17 @@
 {% if error %}<p class="mw-alert" role="status">{{ error }}</p>{% endif %}
 {% if message %}<p class="mw-alert" role="status">{{ message }}</p>{% endif %}
 {% if tab == "overview" %}
+{% set view = observation.snapshot if observation else {} %}
+<section class="ops-module mw-panel mw-status">
+<div class="mw-title"><div><h2>Последняя проверка сайта</h2>{{ checked(observation) }}</div>{{ refresh_form('numerology' if numerology else 'gen-os', 'product') }}</div>
+<div class="mw-status-grid">
+<div><span>Доступность главной</span>{{ landing(view) }}</div>
+<div><span>Служебное API</span><strong>{{ state_text(view.api.state) if view.api else 'Не проверялось' }}</strong>{% if view.api and view.api.state == 'ok' %}<small>Версия {{ view.api.version }}</small>{% endif %}</div>
+<div><span>Трафик</span>{{ traffic(view) }}</div>
+{% if is_owner %}<div><span>CMS</span>{% if view.cms and view.cms.state == 'ok' %}<strong>Версия {{ view.cms.published_revision }}</strong><small>Неопубликованных полей: {{ view.cms.draft_changes }}</small>{% else %}<strong>{{ state_text(view.cms.state) if view.cms else 'Не проверялось' }}</strong>{% endif %}</div>{% endif %}
+</div>
+<p class="mw-footnote">Проверка сайта использует HEAD и не добавляет рекламные переходы. Снимок API хранится отдельно от Railway; его обновление не меняет сайт.</p>
+</section>
 <section class="ops-module mw-panel">
 <h2>Инфраструктура</h2>
 {% if resource %}
@@ -50,9 +107,10 @@
 {% if numerology %}
 <section class="ops-module mw-panel"><h2>Следующий этап подключения</h2><p>Инфраструктура зарегистрирована в режиме наблюдения. Публичный сайт и его клиентский кабинет остаются в отдельном сервисе NumerologyPortal. Управление CMS, SEO, рекламой и API будет подключено к восстановленной версии; это не включает автоматический деплой или изменение текущих текстов.</p></section>
 {% else %}
-<section class="ops-module mw-panel"><div class="mw-title"><h2>Служебное API</h2><a class="operator-primary" href="?tab=overview&amp;check=true">Проверить API</a></div>
-<p>{{ "Связь подтверждена, версия " ~ status.version if status else "Сервисный ключ настроен, связь не проверена на этом экране." if configured else "Сервисный ключ ещё не настроен." }}</p>
-{% if catalog %}<dl class="mw-facts">{{ field("Профессии", catalog.occupations) }}{{ field("Навыки / инструменты", catalog.skills) }}{{ field("Методики разума", catalog.methods) }}{{ field("Профессии с методикой", catalog.occupations_with_method) }}{{ field("Практики тела", catalog.body_exercises) }}{{ field("Практики души", catalog.soul_practices) }}</dl><p>Источник: {{ catalog.source }}. Покрытие методиками не означает полную квалификацию.</p>{% endif %}
+<section class="ops-module mw-panel"><div class="mw-title"><h2>Служебное API и справочники</h2><a href="?tab=api">Методы API</a></div>
+<p>{{ "Связь подтверждена, версия " ~ status.version if status else "Сервисный ключ настроен." if configured else "Сервисный ключ ещё не настроен." }}</p>
+{% set catalog = catalog or (view.catalog if view.catalog and view.catalog.state == 'ok' else none) %}
+{% if catalog %}<dl class="mw-facts">{{ field("Профессии", catalog.occupations) }}{{ field("Навыки / инструменты", catalog.skills) }}{{ field("Методики разума", catalog.methods) }}{{ field("Профессии с методикой", catalog.occupations_with_method) }}{{ field("Практики тела", catalog.body_exercises) }}{{ field("Практики души", catalog.soul_practices) }}</dl><p>Источник: {{ catalog.source }}. Покрытие методиками не означает полную квалификацию.</p>{% else %}<p>Нет подтверждённых размеров справочника. Обновите снимок.</p>{% endif %}
 <p>Личные данные, авторизация и прогресс пользователей остаются в GEN-OS. Ни доступа к их БД, ни копирования записей в OmniFactory.</p></section>
 <section class="ops-module mw-panel"><h2>Рабочие модули</h2><div class="ops-tool-grid">
 {% if is_owner %}<a class="operator-link" href="?tab=cms"><strong>CMS / SEO</strong>{{ icon('arrow') }}</a>{% endif %}
@@ -63,13 +121,13 @@
 {% elif tab == "cms" %}
 <section class="ops-module mw-panel"><h2>Редакция публичной страницы</h2><p>Русская версия первого экрана и SEO. Черновик отдельно от публикации; личный кабинет не изменяется.</p>
 {% if content %}
-<dl class="mw-facts">{{ field("Ревизия черновика", content.revision) }}{{ field("Ревизия публикации", content.published_revision) }}</dl>
+<dl class="mw-facts">{{ field("Ревизия черновика", content.revision) }}{{ field("Ревизия публикации", content.published_revision) }}{{ field("Статус", "Есть неопубликованные изменения" if content.draft != content.published else "Черновик совпадает с публикацией") }}</dl>
 <form class="mw-form" method="post" action="/admin/sites/gen-os/cms/draft">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="revision" value="{{ content.revision }}">
 {% for name, spec in fields.items() %}
 <label>{{ spec[0] }} <small>До {{ spec[1] }} символов</small>
 {% if spec[1] > 100 %}<textarea rows="3" name="{{ name }}" maxlength="{{ spec[1] }}" required>{{ content.draft[name] }}</textarea>{% else %}<input name="{{ name }}" value="{{ content.draft[name] }}" maxlength="{{ spec[1] }}" required>{% endif %}</label>
-<small>Опубликовано: {{ content.published[name] }}</small>
+<small class="{{ 'mw-changed' if content.draft[name] != content.published[name] else '' }}">{{ "Изменено · " if content.draft[name] != content.published[name] else "" }}Опубликовано: {{ content.published[name] }}</small>
 {% endfor %}<button type="submit">Сохранить черновик</button></form>
 {% if content.draft != content.published %}
 <form class="mw-form mw-publish" method="post" action="/admin/sites/gen-os/cms/publish">
@@ -77,6 +135,33 @@
 <h3>Публикация</h3><p>Внимание: изменения станут видны всем посетителям сразу.</p><label>Введите ПУБЛИКУЮ<input name="confirm" maxlength="24" required autocomplete="off"></label><button type="submit">Опубликовать черновик</button></form>
 {% else %}<p>Неопубликованных изменений нет.</p>{% endif %}
 {% endif %}
+</section>
+<section class="ops-module mw-panel" id="publication-history">
+<header class="mw-title"><div><h2>История публикаций</h2><p>Сравнение с текущей опубликованной страницей. Восстановление не публикует текст.</p></div></header>
+{% if history and content %}
+<div class="mw-scroll"><table><thead><tr><th>Версия</th><th>Опубликовано, UTC</th><th>Состояние</th><th>Действие</th></tr></thead><tbody>
+{% for row in history.entries %}
+<tr{% if selected_history and row.revision == selected_history.revision %} class="mw-selected"{% endif %}><td>{{ "Исходный текст" if row.revision == 0 else row.revision }}</td>
+<td>{{ row.published_at[:19].replace('T',' ') if row.published_at else 'В составе релиза' }}</td><td>{{ "Текущая" if row.revision == history.published_revision else "Архив" }}</td>
+<td><a href="?tab=cms&amp;history_revision={{ row.revision }}#publication-history">Сравнить</a></td></tr>
+{% endfor %}</tbody></table></div>
+{% if selected_history %}
+<h3>Версия {{ selected_history.revision }} и текущая публикация</h3>
+<div class="mw-comparison">
+{% for name, spec in fields.items() %}
+<div class="mw-compare-row{% if selected_history.content[name] != content.published[name] %} mw-difference{% endif %}">
+<h4>{{ spec[0] }}{% if selected_history.content[name] != content.published[name] %} · изменено{% endif %}</h4>
+<div><span>Архив / исходный текст</span><p>{{ selected_history.content[name] }}</p></div>
+<div><span>Сейчас на сайте</span><p>{{ content.published[name] }}</p></div>
+</div>{% endfor %}
+</div>
+<form class="mw-form mw-publish" method="post" action="/admin/sites/gen-os/cms/restore">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="revision" value="{{ content.revision }}"><input type="hidden" name="source_revision" value="{{ selected_history.revision }}">
+<p>Текущий черновик будет заменён выбранным текстом. Действующая публикация останется прежней.</p>
+<label class="mw-confirm"><input type="checkbox" name="confirm" value="restore" required> Подтверждаю замену черновика</label>
+<button type="submit">Восстановить в черновик</button></form>
+{% endif %}
+{% else %}<p>{{ history_error or "История пока недоступна. Черновик и публикация проверяются отдельно." }}</p>{% endif %}
 </section>
 {% elif tab == "ads" %}
 <section class="ops-module mw-panel"><h2>Конструктор рекламных ссылок</h2><p>Отмечайте канал, формат и кампанию; код кампании не должен содержать имён или иных личных сведений.</p>
@@ -87,7 +172,7 @@
 {% if link %}<label class="mw-url">Ссылка для рекламного объявления<input type="url" readonly value="{{ link }}"></label><a href="{{ link }}" rel="noreferrer">Открыть ссылку ↗</a>{% endif %}
 </section>
 <section class="ops-module mw-panel"><h2>Входящий рекламный трафик</h2>
-{% if analytics and analytics.available %}<dl class="mw-facts">{{ field("Запросы к главной по UTM", analytics.landing_views) }}{{ field("Период (UTC)", analytics.from_date ~ " – " ~ analytics.through_date) }}{{ field("Уникальные посетители", none) }}{{ field("Конверсии", none) }}</dl>
+{% if analytics and analytics.available %}<dl class="mw-facts">{{ field("Все запросы к главной", analytics.get("total_landing_views")) }}{{ field("Из них с валидными UTM", analytics.get("tagged_landing_views")) }}{{ field("Общий счётчик с даты (UTC)", analytics.get("total_counting_since")) }}{{ field("Учтённые UTM-кампании", analytics.landing_views) }}{{ field("Окно UTM (UTC)", analytics.from_date ~ " – " ~ analytics.through_date) }}{{ field("Уникальные посетители", none) }}{{ field("Конверсии", none) }}</dl><p>Общий счётчик накоплен только с начала измерений новой версии. Старые UTM не пересчитываются в общий трафик; период может различаться.</p>
 <div class="mw-scroll"><table><thead><tr><th>Канал</th><th>Формат</th><th>Кампания</th><th>Запросы</th></tr></thead><tbody>{% for row in analytics.campaigns %}<tr><td>{{ row.source }}</td><td>{{ row.medium }}</td><td>{{ row.campaign }}</td><td>{{ row.landing_views }}</td></tr>{% else %}<tr><td colspan="4">Пока нет зарегистрированных переходов.</td></tr>{% endfor %}</tbody></table></div>
 {% if analytics.truncated %}<p>Показана ограниченная выборка кампаний; общее число включает все учтённые запросы.</p>{% endif %}
 {% else %}<p>Данные пока недоступны. Отсутствие данных не означает нулевой трафик.</p>{% endif %}
