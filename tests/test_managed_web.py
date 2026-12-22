@@ -9,6 +9,7 @@ from test_creative_content_studio import db_ready, operator, registered  # noqa:
 from portal import managed_web as web
 from portal.cloud_hub import CloudBotLink, CloudResource, target_signature
 from portal.db import session_factory
+from portal.managed_web_observation import ManagedWebObservation
 from portal.models import Customer
 from server import app
 
@@ -97,6 +98,9 @@ def test_owner_cms_and_service_tabs(db_ready, monkeypatch):  # noqa: F811
             return CATALOG
         if endpoint == "analytics":
             return ANALYTICS
+        if endpoint == "content/history":
+            return {"revision": state["revision"], "published_revision": state["published_revision"], "retention": 50,
+                    "entries": [{"revision": 0, "published_at": None, "content": VALUES}]}
         if endpoint == "content/draft":
             if payload["revision"] != state["revision"]:
                 raise web.ManagementError("conflict")
@@ -197,7 +201,10 @@ def test_mobile_and_desktop_product_navigation(db_ready, monkeypatch):  # noqa: 
     payloads = {"status": STATUS, "catalog": CATALOG, "analytics": ANALYTICS,
                 "content": {"revision": 2, "published_revision": 1, "draft": VALUES,
                             "published": VALUES, "defaults": VALUES}}
+    payloads["content/history"] = {"revision": 2, "published_revision": 1, "retention": 50,
+                                   "entries": [{"revision": 0, "published_at": None, "content": VALUES}]}
     monkeypatch.setattr(web, "call", lambda method, endpoint: payloads[endpoint])
+    monkeypatch.setattr(web, "check_landing", lambda product: {"state": "response", "http_status": 200, "duration_ms": 42})
     with socket.socket() as listener, api.sync_playwright() as playwright:
         chromium = os.getenv("OMNI_TEST_CHROMIUM") or playwright.chromium.executable_path
         if not Path(chromium).is_file():
@@ -223,12 +230,14 @@ def test_mobile_and_desktop_product_navigation(db_ready, monkeypatch):  # noqa: 
                     page.get_by_role("link", name="Управление").first.click()
                     page.wait_for_url("**/admin/sites/gen-os")
                     page.get_by_role("heading", name="GEN-OS", exact=True).wait_for(state="visible")
-                    page.get_by_role("link", name="Проверить API", exact=True).click()
+                    page.get_by_role("button", name="Обновить снимок", exact=True).click()
                     page.get_by_text("1016", exact=True).wait_for(state="visible")
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     tabs = page.get_by_role("navigation", name="Управление GEN-OS")
                     tabs.get_by_role("link", name="CMS", exact=True).click()
                     page.get_by_role("button", name="Сохранить черновик").wait_for(state="visible")
+                    page.get_by_role("heading", name="История публикаций").wait_for(state="visible")
+                    page.get_by_role("button", name="Восстановить в черновик").wait_for(state="visible")
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     tabs.get_by_role("link", name="Реклама", exact=True).click()
                     page.get_by_label("Канал").select_option("instagram")
@@ -248,3 +257,118 @@ def test_mobile_and_desktop_product_navigation(db_ready, monkeypatch):  # noqa: 
         finally:
             server.should_exit = True
             thread.join(5)
+
+
+def test_refresh_persists_real_separate_observation_and_no_automatic_requests(db_ready, monkeypatch):  # noqa: F811
+    owner = _owner(monkeypatch)
+    monkeypatch.setenv(web.TOKEN_ENV, SECRET)
+    calls = []
+    wire_content = {**VALUES, "hero_intro": "Приватный черновик для владельца"}
+    with_totals = {**ANALYTICS, "total_landing_views": 23, "tagged_landing_views": 8,
+                   "total_counting_since": "2026-12-21"}
+
+    def read(method, endpoint):
+        calls.append((method, endpoint))
+        if endpoint == "status":
+            return {**STATUS, "extensions": ["content_history", "analytics_totals"]}
+        if endpoint == "catalog":
+            return CATALOG
+        if endpoint == "content":
+            return {"revision": 6, "published_revision": 5, "draft": wire_content, "published": VALUES}
+        if endpoint == "analytics":
+            return with_totals
+        raise AssertionError(endpoint)
+
+    monkeypatch.setattr(web, "call", read)
+    monkeypatch.setattr(web, "check_landing", lambda name: calls.append(("HEAD", name)) or {
+        "state": "response", "http_status": 200 if name == "gen-os" else 405, "duration_ms": 33,
+    })
+    assert owner.get(ROOT).status_code == 200 and calls == []
+    assert owner.post(PAGE + "/refresh", data={"csrf_token": "wrong", "return_to": "registry"}).status_code == 403
+    assert calls == []
+    response = owner.post(PAGE + "/refresh", data={"csrf_token": _csrf(owner), "return_to": "registry"})
+    assert response.status_code == 200
+    assert calls == [("HEAD", "gen-os"), ("GET", "status"), ("GET", "catalog"),
+                     ("GET", "analytics"), ("GET", "content")]
+    assert "HTTP 200" in response.text and "33 мс" in response.text and "23 запросов" in response.text
+    assert "1016 профессий" in response.text and "публикация 5" in response.text
+    assert "Не прочитано" in response.text  # Separate Railway state, not HTTP availability.
+    assert wire_content["hero_intro"] not in response.text
+    source = owner.get(ROOT)
+    assert source.status_code == 200 and len(calls) == 5
+    with session_factory()() as db:
+        observation = db.get(ManagedWebObservation, "gen-os")
+        assert observation.checked_at is not None
+        assert observation.snapshot["cms"]["draft_changes"] == 1
+        assert observation.snapshot["analytics"]["total_landing_views"] == 23
+        assert wire_content["hero_intro"] not in observation.payload_json
+        assert "genesis_1" not in observation.payload_json and SECRET not in observation.payload_json
+    assert owner.post(ROOT + "/numerology/refresh", data={"csrf_token": _csrf(owner),
+                                                          "return_to": "registry"}).status_code == 200
+    assert calls[-1] == ("HEAD", "numerology")
+    result = owner.get(ROOT).text
+    assert "HTTP 405" in result and "Не подключено" in result
+
+    monkeypatch.setattr(web, "call", lambda *_: (_ for _ in ()).throw(web.ManagementError("unauthorized")))
+    assert owner.post(PAGE + "/refresh", data={"csrf_token": _csrf(owner), "return_to": "registry"}).status_code == 200
+    result = owner.get(ROOT).text
+    assert "Нет сервисного доступа" in result and "23 запросов" not in result
+    monkeypatch.delenv("OMNI_NEXUS_OWNER_ID", raising=False)
+    assert owner.get(PAGE + "/api/content/history").status_code == 403
+    assert owner.post(PAGE + "/cms/restore", data={"csrf_token": _csrf(owner), "revision": 6,
+                                                   "source_revision": 0, "confirm": "restore"}).status_code == 403
+
+
+def test_history_preview_restore_is_explicit_and_owner_only(db_ready, monkeypatch):  # noqa: F811
+    owner = _owner(monkeypatch)
+    monkeypatch.setenv(web.TOKEN_ENV, SECRET)
+    earlier = {**VALUES, "hero_intro": "Первая публикация"}
+    published = {**VALUES, "hero_intro": "Действующая публикация"}
+    state = {"revision": 7, "published_revision": 6, "draft": dict(VALUES), "published": published,
+             "defaults": VALUES}
+    writes = []
+
+    def fake(method, endpoint, payload=None):
+        if endpoint == "content":
+            return state
+        if endpoint == "content/history":
+            return {"revision": state["revision"], "published_revision": state["published_revision"],
+                    "retention": 50, "entries": [
+                        {"revision": 6, "published_at": "2026-12-22T10:00:00+00:00", "content": published},
+                        {"revision": 4, "published_at": "2026-12-21T10:00:00+00:00", "content": earlier},
+                        {"revision": 0, "published_at": None, "content": VALUES},
+                    ]}
+        if endpoint == "content/restore":
+            writes.append(payload)
+            if payload["revision"] != state["revision"]:
+                raise web.ManagementError("conflict")
+            state["revision"] += 1
+            state["draft"] = earlier
+            return state
+        raise AssertionError(endpoint)
+
+    monkeypatch.setattr(web, "call", fake)
+    page = owner.get(PAGE + "?tab=cms&history_revision=4")
+    assert page.status_code == 200
+    assert "Первая публикация" in page.text and "Действующая публикация" in page.text
+    assert "Восстановить в черновик" in page.text and 'value="4"' in page.text
+    form = {"csrf_token": _csrf(owner), "revision": 7, "source_revision": 4}
+    assert owner.post(PAGE + "/cms/restore", data={**form, "confirm": "no"}).status_code == 422
+    assert owner.post(PAGE + "/cms/restore", data={**form, "csrf_token": "bad", "confirm": "restore"}).status_code == 403
+    assert writes == []
+    response = owner.post(PAGE + "/cms/restore", data={**form, "confirm": "restore"})
+    assert response.status_code == 200 and "Версия восстановлена в черновик" in response.text
+    assert writes == [{"revision": 7, "source_revision": 4}]
+    assert state["draft"] == earlier and state["published"] == published
+    response = owner.post(PAGE + "/cms/restore", data={**form, "csrf_token": _csrf(owner), "confirm": "restore"})
+    assert "Ревизия изменилась" in response.text
+
+    def legacy(method, endpoint, payload=None):
+        if endpoint == "content":
+            return state
+        raise web.ManagementError("unsupported")
+
+    monkeypatch.setattr(web, "call", legacy)
+    page = owner.get(PAGE + "?tab=cms")
+    assert page.status_code == 200 and "Сохранить черновик" in page.text
+    assert "ещё не поддерживает историю" in page.text

@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy import select
 
 from portal import managed_web as web
+from portal import managed_web_observation as observations
 from portal.bot_finance import finance_operator_ids
 from portal.cloud_hub import CloudResource, target_signature
 from portal.db import session_factory
@@ -38,6 +39,9 @@ MESSAGES = {
     "invalid_campaign": "Выберите канал и формат; код кампании — до 50 строчных латинских букв, цифр, - или _.",
     "draft_saved": "Черновик сохранён. Публичная страница не изменена.",
     "published": "Публикация подтверждена GEN-OS.",
+    "restored": "Версия восстановлена в черновик. Публичная страница не изменена.",
+    "unsupported": "Текущая версия GEN-OS ещё не поддерживает историю и восстановление.",
+    "not_checked": "Не проверялось",
 }
 
 
@@ -93,12 +97,16 @@ def registry(request: Request):
             return _login(ROOT)
         resource = _get_resource(db)
         numerology_resource = _get_resource(db, web.NUMEROLOGY_TARGET)
+        genos_observation = db.get(observations.ManagedWebObservation, "gen-os")
+        numerology_observation = db.get(observations.ManagedWebObservation, "numerology")
     products = (
-        {"name": "GEN-OS", "about": "Портал развития человека", "path": GENOS,
-         "url": web.GENOS_ORIGIN, "resource": resource, "api": "Ключ настроен" if web.configured() else "Не настроен"},
-        {"name": "NumerologyPortal", "about": "Портал нумерологии · подготовка восстановления",
+        {"key": "gen-os", "name": "GEN-OS", "about": "Портал развития человека", "path": GENOS,
+         "url": web.GENOS_ORIGIN, "resource": resource, "observation": genos_observation,
+         "railway_url": web.RAILWAY_URL, "api": "Ключ настроен" if web.configured() else "Не настроен"},
+        {"key": "numerology", "name": "NumerologyPortal", "about": "Портал нумерологии · подготовка восстановления",
          "path": ROOT + "/numerology", "url": web.NUMEROLOGY_ORIGIN,
-         "resource": numerology_resource, "api": "После восстановления"},
+         "resource": numerology_resource, "observation": numerology_observation,
+         "railway_url": web.NUMEROLOGY_RAILWAY, "api": "После восстановления"},
     )
     return _page(request, user, resource, registry=True, products=products)
 
@@ -110,7 +118,8 @@ def numerology_passport(request: Request):
         if user is None:
             return _login(ROOT + "/numerology")
         resource = _get_resource(db, web.NUMEROLOGY_TARGET)
-    return _page(request, user, resource, registry=False, numerology=True, tab="overview")
+        observation = db.get(observations.ManagedWebObservation, "numerology")
+    return _page(request, user, resource, registry=False, numerology=True, tab="overview", observation=observation)
 
 
 @router.get("/gen-os", response_class=HTMLResponse)
@@ -119,24 +128,35 @@ def passport(
     check: bool = False, method: str = Query("", max_length=20),
     source: str = Query("", max_length=16), medium: str = Query("", max_length=16),
     campaign: str = Query("", max_length=50), result: str = Query("", max_length=24),
+    history_revision: int | None = Query(None, ge=0, le=2**53),
 ):
     with session_factory()() as db:
         user = _html_customer(request, db)
         if user is None:
             return _login(GENOS)
         resource = _get_resource(db)
+        observation = db.get(observations.ManagedWebObservation, "gen-os")
     if tab not in TABS:
         raise HTTPException(404)
     if tab == "cms" and not is_nexus_owner(user):
         raise HTTPException(403, "CMS доступна только владельцу платформы")
-    payload = catalog = None
-    error = link = ""
+    payload = catalog = history = selected_history = None
+    error = link = history_error = ""
     if tab == "overview" and check:
         payload, error = _read("status")
         if payload:
             catalog, error = _read("catalog")
     elif tab == "cms":
         payload, error = _read("content")
+        if payload:
+            history, history_error = _read("content/history")
+            if history and history["revision"] != payload["revision"]:
+                history, history_error = None, MESSAGES["conflict"]
+            if history:
+                entries = history["entries"]
+                selected_history = next((row for row in entries if row["revision"] == history_revision), None)
+                if selected_history is None:
+                    selected_history = next((row for row in entries if row["revision"] != payload["published_revision"]), None)
     elif tab == "ads":
         payload, error = _read("analytics") if web.configured() else (None, MESSAGES["unconfigured"])
         if source or medium or campaign:
@@ -147,7 +167,7 @@ def passport(
     elif tab == "api" and method:
         if method not in web.READS:
             raise HTTPException(404)
-        if method == "content" and not is_nexus_owner(user):
+        if method.startswith("content") and not is_nexus_owner(user):
             raise HTTPException(403)
         payload, error = _read(method)
     return _page(
@@ -155,23 +175,45 @@ def passport(
         catalog=catalog, content=payload if tab == "cms" else None,
         analytics=payload if tab == "ads" else None, preview=payload if tab == "api" else None,
         method=method, error=error, message=MESSAGES.get(result, ""), link=link,
-        source=source, medium=medium, campaign=campaign,
+        source=source, medium=medium, campaign=campaign, observation=observation,
+        history=history, selected_history=selected_history, history_error=history_error,
     )
 
 
-@router.get("/gen-os/api/{endpoint}")
+@router.get("/gen-os/api/{endpoint:path}")
 def service_read(request: Request, endpoint: str):
     with session_factory()() as db:
         user = require_operator(request, db)
     if endpoint not in web.READS:
         raise HTTPException(404)
-    if endpoint == "content" and not is_nexus_owner(user):
+    if endpoint.startswith("content") and not is_nexus_owner(user):
         raise HTTPException(403)
     payload, error = _read(endpoint)
     return JSONResponse(
         payload if payload is not None else {"error": error},
         status_code=200 if payload is not None else 503, headers=PRIVATE,
     )
+
+
+@router.post("/{product}/refresh")
+def refresh(
+    request: Request, product: str, csrf_token: str = Form(..., max_length=200),
+    return_to: str = Form("product", max_length=16),
+):
+    if product not in ("gen-os", "numerology") or return_to not in ("registry", "product"):
+        raise HTTPException(404)
+    with session_factory()() as db:
+        user = require_operator(request, db)
+        verify_csrf(request, csrf_token)
+        owner = is_nexus_owner(user)
+    # Do not retain a DB transaction during remote network requests.
+    checked_at = utcnow()
+    payload = web.observe(product, owner=owner)
+    with session_factory()() as db:
+        observations.record(db, product, checked_at, payload)
+        db.commit()
+    location = ROOT if return_to == "registry" else ROOT + "/" + product
+    return RedirectResponse(location, status_code=303, headers=PRIVATE)
 
 
 def _owner_post(request, csrf_token):
@@ -218,3 +260,15 @@ def publish(
     if confirm != "ПУБЛИКУЮ":
         raise HTTPException(422, "Введите ПУБЛИКУЮ для публикации")
     return _submit("content/publish", {"revision": revision}, "published")
+
+
+@router.post("/gen-os/cms/restore")
+def restore_draft(
+    request: Request, csrf_token: str = Form(..., max_length=200),
+    revision: int = Form(..., ge=0, le=2**53), source_revision: int = Form(..., ge=0, le=2**53),
+    confirm: str = Form(..., max_length=16),
+):
+    _owner_post(request, csrf_token)
+    if confirm != "restore":
+        raise HTTPException(422, "Подтвердите замену черновика")
+    return _submit("content/restore", {"revision": revision, "source_revision": source_revision}, "restored")
