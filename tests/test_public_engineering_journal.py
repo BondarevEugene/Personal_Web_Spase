@@ -48,7 +48,10 @@ def test_public_homepage_links_actual_journal_and_presets():
     for preset in ("food", "crm", "bot"):
         assert 'data-growth-preset="' + preset + '"' in response.text
     assert "Иллюстративные сценарии" in response.text
-    assert 'href="/studio#contact"' in response.text
+    # Home CTA now opens the qualified inquiry flow (PR #271), not the generic studio anchor.
+    assert 'href="/studio?from_page=%2F&amp;form=1#contact"' in response.text
+    inquiry = CLIENT.get("/studio?from_page=%2F&form=1")
+    assert inquiry.status_code == 200 and 'name="source_path"' in inquiry.text
     assert "не фактические показатели" in response.text
 
 

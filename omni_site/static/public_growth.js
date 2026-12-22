@@ -5,23 +5,6 @@
   if (!form) return;
   const number = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
   const money = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
-  const solutions = Object.freeze({
-    clients: {
-      title: "CRM и управление заказами",
-      description: "Единый реестр проектов, этапов, документов и клиентских согласований.",
-      href: "/account/projects", link: "Посмотреть рабочий кабинет ↗"
-    },
-    dialogues: {
-      title: "Telegram-боты и диалоговые сценарии",
-      description: "Создавайте ветвящиеся диалоги, проверяйте их в симуляторе и экспортируйте Python-проект.",
-      href: "/architect", link: "Открыть Graph Studio ↗"
-    },
-    processes: {
-      title: "Автоматизация процессов",
-      description: "Проектируйте последовательности действий, условия и проверки процессов в Automation Studio.",
-      href: "/automation/studio", link: "Открыть Automation Studio ↗"
-    }
-  });
   function numeric(id, min, max) {
     const element = document.getElementById(id);
     const value = Number(element.value);
@@ -70,18 +53,26 @@
   form.addEventListener("input", recalculate);
   form.addEventListener("submit", function(event){event.preventDefault();recalculate();});
   recalculate();
-  document.querySelectorAll("[data-solution]").forEach(function(button) {
-    button.addEventListener("click", function () {
-      const selection = solutions[button.dataset.solution];
-      if (!selection) return;
-      document.querySelectorAll("[data-solution]").forEach(function(item) {
-        item.setAttribute("aria-pressed", String(item === button));
+  // Qualifier is a native GET form. Only bounded campaign codes may follow it;
+  // free-text problem and contact are never included in its URL.
+  const qualifier = document.getElementById("growth-solution");
+  if (qualifier) {
+    const params = new URLSearchParams(window.location.search);
+    ["utm_source", "utm_medium", "utm_campaign"].forEach(function(key) {
+      const value = (params.get(key) || "").trim();
+      if (!/^[\p{L}\p{N}_.-]{1,80}$/u.test(value)) return;
+      const input = document.createElement("input");
+      input.type = "hidden";
+      input.name = key;
+      input.value = value;
+      qualifier.append(input);
+      // Direct contact links on the showroom retain the same attribution.
+      document.querySelectorAll('a[href*="form=1"]').forEach(function(link) {
+        const url = new URL(link.href);
+        if (url.origin !== window.location.origin || url.pathname !== "/studio") return;
+        url.searchParams.set(key, value);
+        link.href = url.pathname + url.search + url.hash;
       });
-      document.getElementById("growth-solution-title").textContent = selection.title;
-      document.getElementById("growth-solution-desc").textContent = selection.description;
-      const link = document.getElementById("growth-solution-link");
-      link.setAttribute("href", selection.href);
-      link.textContent = selection.link;
     });
-  });
+  }
 }());
