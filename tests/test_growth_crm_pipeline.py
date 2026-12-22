@@ -29,7 +29,10 @@ def test_growth_model_and_statuses():
 
 
 def test_public_form_and_operator_page_are_wired():
-    page = (ROOT / "omni_site/templates/studio.html").read_text(encoding="utf-8")
+    page = (ROOT / "omni_site/templates/_project_inquiry_form.html").read_text(encoding="utf-8")
+    for name in ("studio.html", "project_inquiry.html"):
+        shell = (ROOT / "omni_site/templates" / name).read_text(encoding="utf-8")
+        assert '{% include "_project_inquiry_form.html" %}' in shell
     js = (ROOT / "omni_site/static/site.js").read_text(encoding="utf-8")
     operator = (ROOT / "portal/templates/growth_inbox.html").read_text(encoding="utf-8")
     assert 'name="consent"' in page

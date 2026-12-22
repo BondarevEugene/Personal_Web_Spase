@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,follow"><meta name="theme-color" content="#0a0b0d">
+<title>Обсудить проект · OmniFactory</title>
+<link rel="stylesheet" href="/studio-assets/site.css?v=3"><script defer src="/studio-assets/site.js?v=6"></script>
+<style>
+body.of-request{background:radial-gradient(ellipse at 85% 0%,#28303a,transparent 45rem),#0a0b0d;color:#edf0f3;font-family:system-ui,sans-serif;overflow-x:hidden}
+.of-request a:focus-visible,.of-request input:focus-visible,.of-request select:focus-visible,.of-request textarea:focus-visible,.of-request button:focus-visible{outline:2px solid #afcbd4;outline-offset:3px}
+.of-request-wrap{width:min(100% - 2rem,1120px);margin-inline:auto;min-width:0}
+.of-request-top{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:68px;border-bottom:1px solid #3f4750}
+.of-request-top strong{font-size:.87rem;letter-spacing:.14em}
+.of-request-top a{display:inline-flex;min-height:44px;align-items:center;color:#d2dde9;text-decoration:underline;text-underline-offset:.25rem}
+.of-request main{padding-block:clamp(2rem,6vw,5rem);min-width:0}
+.of-request section{scroll-margin-top:0;display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:clamp(1rem,5vw,4rem);align-items:start;min-width:0}
+.of-request section>*{min-width:0}
+.of-request h1{font:700 clamp(2.1rem,4.8vw,3.65rem)/1.06 system-ui,sans-serif;letter-spacing:-.05em;margin:.5rem 0 1rem}
+.of-request .of-request-kicker{font-size:.76rem;letter-spacing:.15em;color:#a9c6ce;font-weight:700}
+.of-request-copy p,.of-request-copy li{color:#bbc6cf;line-height:1.55}
+.of-request-copy ol{padding-left:1.25rem}
+.of-request-copy li{margin-bottom:.55rem}
+.of-request-copy a{color:#c9d8e7;text-decoration:underline;text-underline-offset:.2em}
+.of-request .form-shell{background:#151a20;border:1px solid #4b5661;border-radius:26px;padding:clamp(1rem,3vw,2rem);min-width:0;box-shadow:0 20px 48px #0005}
+.of-request .form-head{color:#d8e2eb}
+.of-request .form-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.of-request #lead-form label{min-width:0;color:#e5eaf0;font-size:.83rem}.of-request .form-shell form{padding:clamp(.5rem,2vw,1.5rem)}
+.of-request #lead-form input:not([type=checkbox]),.of-request #lead-form select,.of-request #lead-form textarea{min-width:0;width:100%;font-size:16px;color:#edf0f3;background:#0e1115;border-color:#596772}
+.of-request #lead-form input::placeholder,.of-request #lead-form textarea::placeholder{color:#9ba8b5;opacity:1}
+.of-request #lead-form label.lead-consent{display:flex;gap:.65rem;align-items:start;min-height:44px;line-height:1.5}
+.of-request #lead-form .lead-consent input{appearance:auto;flex:none;width:1.15rem;height:1.15rem;min-height:0;margin-top:.2rem;accent-color:#95baaf}
+.of-request #lead-form .button-primary{background:#d1dfeb;color:#151a20;box-shadow:none;font-weight:700}
+.of-request #lead-form .form-status,.of-request .brief-note,.of-request .form-unavailable{color:#c2ced9}
+.of-request .inquiry-origin{color:#dae4ec;overflow-wrap:anywhere}
+.of-request .inquiry-origin a{color:inherit;text-decoration:underline}
+.of-request-footer{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.5rem;padding-block:1.3rem;border-top:1px solid #3f4750;color:#b9c4ce;font-size:.9rem}
+.of-request-footer a{min-height:44px;display:inline-flex;align-items:center;text-decoration:underline;text-underline-offset:.2em}
+@media(max-width:730px){.of-request section,.of-request .form-grid{grid-template-columns:minmax(0,1fr)}.of-request .form-head{flex-wrap:wrap;gap:.35rem}.of-request main{padding-top:1.5rem}.of-request .of-request-top{gap:.5rem}.of-request-top a{font-size:.85rem}.of-request .form-shell{padding:1rem}}
+</style>
+</head>
+<body class="of-request">
+<a class="skip-link" href="#contact">Перейти к заявке</a>
+<header class="of-request-top of-request-wrap"><strong>◈ OMNIFACTORY</strong><a href="/#services">← Выбрать другое решение</a></header>
+<main class="of-request-wrap">
+<section id="contact" aria-labelledby="inquiry-title">
+  <div class="of-request-copy">
+    <p class="of-request-kicker">ЗАЯВКА НА ПРОЕКТ</p>
+    <h1 id="inquiry-title">От задачи — к решению.</h1>
+    <p>{% if lead_topic and lead_stage %}Вы выбрали направление и стадию.{% else %}Выберите направление и стадию (если известны).{% endif %} Добавьте описание процесса и контакт.</p>
+    <ol><li>Что сегодня требует ручной работы или создаёт проблему?</li><li>Какой результат должен получить пользователь или команда?</li><li>Какие системы уже используются и что важно сохранить?</li></ol>
+    <p>После обращения обсуждаем выполнимость, объём, сроки и бюджет. Это не заказ на оплату и не готовая смета.</p>
+    <p><a href="/trust/security">Как работаем с данными ↗</a></p>
+  </div>
+  {% include "_project_inquiry_form.html" %}
+</section>
+</main>
+<footer class="of-request-wrap of-request-footer"><span>OMNIFACTORY / PYTHON ENGINEERING</span><a href="/">Главная</a><a href="/services">Услуги</a><a href="/cases">Кейсы</a><a href="/trust">Как работаем</a></footer>
+</body></html>

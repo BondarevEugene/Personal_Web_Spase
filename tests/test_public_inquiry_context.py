@@ -109,3 +109,71 @@ def test_context_passes_consent_and_is_visible_only_in_operator_crm(db_ready, mo
     assert page.status_code == 200
     assert 'href="/cases/client-workspace">Страница: Client Workspace</a>' in page.text
     assert "instagram / case01" in page.text
+
+@pytest.mark.parametrize("topic", TOPICS)
+def test_home_qualification_uses_real_routes_and_carries_stage(topic):
+    client = TestClient(app)
+    homepage = client.get("/")
+    assert homepage.status_code == 200
+    assert 'action="/studio#contact" method="get"' in homepage.text
+    assert f'name="topic" value="{topic}"' in homepage.text
+    assert 'name="from_page" value="/"' in homepage.text
+    assert 'name="stage" required' in homepage.text
+    page = client.get("/studio", params={
+        "from_page": "/", "topic": topic, "stage": "build",
+        "utm_source": "instagram", "utm_campaign": "brief01",
+    })
+    assert page.status_code == 200
+    assert 'class="of-request"' in page.text
+    assert 'id="contact"' in page.text and 'id="lead-form"' in page.text
+    assert 'class="hero-stage reveal"' not in page.text
+    assert f"<option selected>{topic}</option>" in page.text
+    assert '<option value="build" selected>Нужно создать первую рабочую версию</option>' in page.text
+    assert _Form(page.text).inputs["source_path"] == "/"
+    assert _Form(page.text).inputs["utm_campaign"] == "brief01"
+    assert 'method="post" action="/studio/api/lead"' in page.text
+
+def test_home_qualification_stores_only_consented_lead_with_stage(db_ready, monkeypatch):  # noqa: F811
+    monkeypatch.delenv("OMNI_STUDIO_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("RAILWAY_ENVIRONMENT_ID", raising=False)
+    monkeypatch.setattr(telegram_leads, "_CLIENT_HITS", telegram_leads.defaultdict(telegram_leads.deque))
+    client = TestClient(app)
+    invalid = client.get("/studio", params={"stage": "<script>unsafe</script>"})
+    assert "<script>unsafe</script>" not in invalid.text
+    assert '<option value="evolve" selected>' not in invalid.text
+    form = client.get("/studio", params={
+        "from_page": "/", "topic": TOPICS[0], "stage": "evolve",
+        "utm_campaign": "brief_2026",
+    })
+    assert '<option value="evolve" selected>' in form.text
+    payload = {
+        **_Form(form.text).inputs, "name": "Synthetic client", "contact": "synthetic@example.invalid",
+        "topic": TOPICS[0], "message": "Сейчас заявки остаются в нескольких чатах.",
+        "stage": "evolve",
+    }
+    with session_factory()() as db:
+        assert not db.scalars(select(GrowthLead)).all()
+    assert client.post("/studio/api/lead", json=payload).status_code == 422
+    payload["consent"] = True
+    assert client.post("/studio/api/lead", json={**payload, "stage": "untrusted"}).status_code == 422
+    assert client.post("/studio/api/lead", json=payload).json() == {"ok": True}
+    with session_factory()() as db:
+        lead = db.scalars(select(GrowthLead)).one()
+        assert lead.source_path == "/" and lead.topic == TOPICS[0]
+        assert lead.utm_campaign == "brief_2026"
+        assert lead.message == "Стадия проекта: Есть система, нужно улучшить или связать\n\n" + payload["message"]
+        assert lead.telegram_status == "not_configured"
+    assert client.get("/support/growth").status_code == 401
+
+
+def test_direct_home_cta_uses_focused_form_without_preselecting_goal():
+    client = TestClient(app)
+    url = "/studio?from_page=%2F&form=1#contact"
+    assert 'href="/studio?from_page=%2F&amp;form=1#contact"' in client.get("/").text
+    page = client.get(url)
+    assert page.status_code == 200
+    assert 'class="of-request"' in page.text
+    assert 'id="lead-form"' in page.text and "<option selected>" not in page.text
+    assert _Form(page.text).inputs["source_path"] == "/"
+    assert client.get("/studio").status_code == 200
+    assert "Архитектура." in client.get("/studio").text

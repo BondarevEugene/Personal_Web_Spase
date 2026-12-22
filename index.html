@@ -15,10 +15,10 @@
 <meta name="twitter:title" content="OMNIFACTORY — Python Engineering">
 <meta name="twitter:description" content="CRM, автоматизация и Telegram-боты для бизнеса.">
 <title>OMNIFACTORY — CRM, Telegram-боты и автоматизация для бизнеса</title>
-<link rel="stylesheet" href="/studio-assets/home_page.bundle.css?v=4">
+<link rel="stylesheet" href="/studio-assets/home_page.bundle.css?v=5">
 
 <script defer src="/studio-assets/site.js?v=3"></script>
-<script defer src="/studio-assets/public_growth.js?v=1"></script>
+<script defer src="/studio-assets/public_growth.js?v=2"></script>
 </head>
 <body class="platform-app of-home">
 <a class="skip-link" href="#main">Перейти к содержанию</a>
@@ -44,7 +44,7 @@
     <h1>Собираем сложное.<br><span class="gradient-text">Упрощаем работу.</span></h1>
     <p>Проектируем CRM, Telegram-ботов и AI-ассистентов под ваши процессы. Заявки, заказы и документы работают вместе, а команда меньше переносит данные вручную.</p>
     <div class="of-actions">
-      <a class="of-primary" href="/studio#contact">Обсудить проект <span aria-hidden="true">→</span></a>
+      <a class="of-primary" href="/studio?from_page=%2F&amp;form=1#contact">Обсудить проект <span aria-hidden="true">→</span></a>
       <a class="of-secondary" href="#cases">Посмотреть работы <span aria-hidden="true">↓</span></a>
     </div>
   </div>
@@ -71,18 +71,59 @@
     </div>
   </figure>
 </section>
-<section class="of-wrap of-section" id="services" aria-labelledby="of-services">
-  <div class="of-section-head"><div><p class="of-kicker">01 / УСЛУГИ</p><h2 id="of-services">Что можем собрать</h2></div><a class="of-secondary" href="/services">Все услуги →</a></div>
-  <div class="of-services">
-    <a href="/services/custom-crm"><span>01 / CRM</span><strong>Вести заявки и проекты без таблиц</strong><p>CRM и личные кабинеты: роли, этапы, документы и приёмка.</p><b aria-hidden="true">→</b></a>
-    <a href="/services/telegram-bots"><span>02 / TELEGRAM</span><strong>Принимать заказы прямо в чате</strong><p>Telegram-боты: общение с клиентом, сбор материалов и выдача результата.</p><b aria-hidden="true">→</b></a>
-    <a href="/services/business-automation"><span>03 / ИНТЕГРАЦИИ</span><strong>Связать сервисы без ручной работы</strong><p>Заявки, уведомления и отчёты двигаются по заданным правилам.</p><b aria-hidden="true">→</b></a>
-    <a href="/services/ai-solutions"><span>04 / AI</span><strong>Дать команде помощника по документам</strong><p>AI-ассистенты с вашими источниками и проверкой важных ответов.</p><b aria-hidden="true">→</b></a>
-  </div>
+<section class="of-wrap of-section of-brief" id="services" aria-labelledby="of-services">
+  <div class="of-section-head"><div><p class="of-kicker">01 / НАЧНИТЕ С ПРОБЛЕМЫ</p><h2 id="of-services">Что должно работать по-другому?</h2></div><a class="of-secondary" href="/services">Каталог услуг →</a></div>
+  <p class="of-brief-intro">Выберите результат, который нужен вашему бизнесу. Покажем, из чего можно собрать первую рабочую версию, а при обращении передадим выбранное направление в заявку.</p>
+  <form id="growth-solution" class="of-brief-form" action="/studio#contact" method="get">
+    <input type="hidden" name="from_page" value="/">
+    <fieldset class="of-offer-grid" id="solutions">
+      <legend>1. Выберите направление</legend>
+      <article class="of-offer">
+        <label><input type="radio" name="topic" value="CRM / управление бизнесом" required><span>01 / CRM</span><strong>Заявки теряются в чатах и таблицах</strong><span class="of-offer-desc">Клиенты, заказы, роли, статусы и документы в одном кабинете.</span></label>
+        <dl><dt>Критерий приёмки</dt><dd>Оператор видит, кто ведёт заявку и какое действие требуется дальше.</dd></dl>
+        <nav aria-label="Примеры CRM"><a href="/services/custom-crm">Что входит →</a><a href="/demo/crm">Демо ↗</a><a href="/cases/client-workspace">Наш кейс ↗</a></nav>
+      </article>
+      <article class="of-offer">
+        <label><input type="radio" name="topic" value="Telegram Bot / Mini App" required><span>02 / TELEGRAM</span><strong>Клиентов нужно обслуживать вручную</strong><span class="of-offer-desc">Диалог, сбор данных, заказ, выдача результата; панель оператора.</span></label>
+        <dl><dt>Критерий приёмки</dt><dd>Клиент проходит согласованный сценарий и получает результат; отказ виден оператору.</dd></dl>
+        <nav aria-label="Примеры Telegram"><a href="/services/telegram-bots">Что входит →</a><a href="/demo/telegram">Демо ↗</a><a href="/cases/food-porn">Наш кейс ↗</a></nav>
+      </article>
+      <article class="of-offer">
+        <label><input type="radio" name="topic" value="AI / автоматизация" required><span>03 / ИНТЕГРАЦИИ</span><strong>Команда повторяет одни и те же операции</strong><span class="of-offer-desc">Триггеры, обмен между системами, проверки, уведомления и журнал ошибок.</span></label>
+        <dl><dt>Критерий приёмки</dt><dd>На тестовых данных событие запускает действие, а исключение не теряется.</dd></dl>
+        <nav aria-label="Примеры автоматизации"><a href="/services/business-automation">Что входит →</a><a href="/demo/automation">Демо ↗</a><a href="/cases/automation-studio">Наш кейс ↗</a></nav>
+      </article>
+      <article class="of-offer">
+        <label><input type="radio" name="topic" value="AI / интеллектуальные системы" required><span>04 / AI</span><strong>Поиск ответов в документах отнимает время</strong><span class="of-offer-desc">AI-помощник с согласованными источниками, бюджетом и проверкой оператором.</span></label>
+        <dl><dt>Критерий приёмки</dt><dd>Ответ проверяется по тестовым примерам; непроверенный ответ не становится решением автоматически.</dd></dl>
+        <nav aria-label="Примеры AI"><a href="/services/ai-solutions">Что входит →</a><a href="/demo/ai">Демо ↗</a><a href="/cases/food-porn">Кейс генеративного продукта ↗</a></nav>
+      </article>
+      <article class="of-offer of-offer-other">
+        <label><input type="radio" name="topic" value="Веб-портал / Full-Stack" required><span>05 / ВЕБ-ПЛАТФОРМА</span><strong>Нужен новый веб-сервис или личный кабинет</strong><span class="of-offer-desc">Пользовательские сценарии, интерфейс, API, данные и разграничение доступа.</span></label>
+        <dl><dt>Критерий приёмки</dt><dd>Пользователь проходит согласованный маршрут, а действие сохраняется в системе.</dd></dl>
+        <nav aria-label="Примеры веб-платформ"><a href="/cases/client-workspace">Разобрать наш кабинет ↗</a><a href="/demo/blueprint">Архитектурный бриф ↗</a></nav>
+      </article>
+      <article class="of-offer of-offer-other">
+        <label><input type="radio" name="topic" value="Другая задача" required><span>06 / РАЗБОР ЗАДАЧИ</span><strong>Пока не ясно, какое решение выбрать</strong><span class="of-offer-desc">Опишем текущий процесс, ограничения и возможный первый полезный сценарий.</span></label>
+        <dl><dt>Результат первого этапа</dt><dd>Понятные границы работ и критерии результата до разработки.</dd></dl>
+        <nav aria-label="О работе со студией"><a href="/trust/process">Как работаем →</a><a href="/demo/blueprint">Собрать план ↗</a></nav>
+      </article>
+    </fieldset>
+    <div class="of-brief-next">
+      <label for="brief-stage">2. На какой стадии проект?
+      <select id="brief-stage" name="stage" required>
+        <option value="">Выберите стадию</option><option value="idea">Есть идея, нужен план</option>
+        <option value="build">Нужно создать первую рабочую версию</option>
+        <option value="evolve">Есть система, нужно улучшить или связать</option>
+        <option value="unsure">Пока не определились</option>
+      </select></label>
+      <div><p>Заявка ещё не отправляется. На следующем экране дополните задачу и оставьте контакт. Срок, стоимость и состав решения согласуем отдельно.</p><button class="of-primary" type="submit">Перейти к заявке <span aria-hidden="true">→</span></button></div>
+    </div>
+  </form>
 </section>
 <section class="of-wrap of-section" id="cases" aria-labelledby="of-cases">
-  <div class="of-section-head"><div><p class="of-kicker">02 / РАБОТЫ</p><h2 id="of-cases">Что уже работает</h2></div><a class="of-secondary" href="/cases">Все кейсы →</a></div>
-  <div class="of-cases">
+  <div class="of-section-head"><div><p class="of-kicker">02 / РАБОТЫ</p><h2 id="of-cases">Наши разработки и сценарии</h2></div><a class="of-secondary" href="/cases">Все кейсы →</a></div>
+  <p class="of-brief-intro">Собственные продукты и инструменты, а не вымышленные отзывы или проценты экономии. В кейсах указано, какие функции реализованы и что требует проверки перед запуском.</p><div class="of-cases">
     <a class="of-case of-case-featured" href="/cases/food-porn">
       <span>01 / ЦИФРОВОЙ ПРОДУКТ В TELEGRAM</span>
       <div class="of-mini-flow" aria-hidden="true"><i>Заказ</i><i>Меню</i><i>PDF</i></div>
@@ -90,6 +131,7 @@
     </a>
     <a class="of-case" href="/cases/client-workspace"><span>02 / КЛИЕНТСКИЙ КАБИНЕТ</span><strong>Client Workspace</strong><p>Этапы, документы и согласования проекта в одном месте.</p><b>Разобрать кейс →</b></a>
     <a class="of-case" href="/cases/graph-studio"><span>03 / КОНСТРУКТОР БОТОВ</span><strong>Graph Studio</strong><p>Визуальная схема Telegram-бота с экспортом Python-кода.</p><b>Разобрать кейс →</b></a>
+    <a class="of-case" href="/cases/automation-studio"><span>04 / WORKFLOW</span><strong>Automation Studio</strong><p>Условия, переменные и тестовое исполнение. Dry-run не означает подключение всех внешних API.</p><b>Разобрать кейс →</b></a>
   </div>
 </section>
 <section class="of-wrap of-section" id="process" aria-labelledby="of-process">
@@ -97,7 +139,8 @@
   <ol class="of-steps">
     <li><span>01 / ЗАДАЧА</span><strong>Что мешает сейчас?</strong><p>Разбираем ваш процесс и выбираем, что стоит автоматизировать первым.</p></li>
     <li><span>02 / ПЛАН</span><strong>Что получит команда?</strong><p>Согласуем сценарий, интеграции, объём работ и критерии приёмки.</p></li>
-    <li><span>03 / ПРИЁМКА</span><strong>Работает ли решение?</strong><p>Проверяем согласованные сценарии, передаём результат и документацию.</p></li>
+    <li><span>03 / РАЗРАБОТКА</span><strong>Первая рабочая версия</strong><p>Собираем согласованный сценарий, проверяем данные и интеграции в тестовом контуре.</p></li>
+    <li><span>04 / ПРИЁМКА</span><strong>Работает ли решение?</strong><p>Проверяем согласованные сценарии, передаём результат и документацию.</p></li>
   </ol>
 </section>
 <section class="of-wrap of-lab" id="products" aria-labelledby="of-lab">
@@ -133,18 +176,8 @@
 <strong><output id="growth-hours">24</output><small>часов</small></strong>
 <div class="growth-result-financial"><output id="growth-money">6 000</output><span>грн / месяц</span></div>
 <p id="growth-method">300 операций × 8 минут × 60% = 24 часа.</p>
-<a href="/studio#contact" class="button button-primary">Обсудить автоматизацию <span aria-hidden="true">→</span></a>
+<a href="/studio?from_page=%2F&amp;form=1#contact" class="button button-primary">Обсудить автоматизацию <span aria-hidden="true">→</span></a>
 </div>
-</div>
-<div class="growth-picker" id="solutions" aria-labelledby="growth-picker-title">
-<div><span class="eyebrow">02 / SOLUTION PATHS</span><h3 id="growth-picker-title">С чего начать именно вам?</h3><p>Выберите задачу — увидите подходящее направление и прямой путь к действующему разделу.</p></div>
-<div class="growth-choice" role="group" aria-label="Выбор бизнес-задачи">
-<button type="button" class="growth-choice-button" data-solution="clients" aria-pressed="true">Заявки и клиенты</button>
-<button type="button" class="growth-choice-button" data-solution="dialogues" aria-pressed="false">Диалоги и Telegram</button>
-<button type="button" class="growth-choice-button" data-solution="processes" aria-pressed="false">Повторяемые процессы</button>
-</div>
-<div class="growth-solution" id="growth-solution" role="status"><strong id="growth-solution-title">CRM и управление заказами</strong><p id="growth-solution-desc">Единый реестр проектов, этапов, документов и клиентских согласований.</p>
-<a id="growth-solution-link" href="/account/projects">Посмотреть рабочий кабинет →</a><a href="/studio#contact">Обсудить разработку →</a></div>
 </div>
 </section>
 <div class="proof-ribbon"><div class="container proof-inner"><span class="proof-label">ONE ENGINEERING ECOSYSTEM</span><div><strong>SCENARIOS</strong><strong>PYTHON RUNTIME</strong><strong>PROJECTS</strong><strong>INTEGRATIONS</strong></div></div></div>
@@ -212,9 +245,9 @@
 </details>
 <section class="of-wrap of-contact" aria-labelledby="of-contact">
   <div><p class="of-kicker">05 / НАЧНЁМ С ЗАДАЧИ</p><h2 id="of-contact">Что вы хотите упростить?</h2><p>Опишите задачу своими словами. Техническое задание для первого разговора не нужно.</p></div>
-  <a class="of-primary" href="/studio#contact">Обсудить проект <span aria-hidden="true">→</span></a>
+  <a class="of-primary" href="/studio?from_page=%2F&amp;form=1#contact">Обсудить проект <span aria-hidden="true">→</span></a>
 </section>
 </main>
-<footer class="site-footer"><div class="container"><div class="footer-hero"><div><span class="eyebrow">OMNIFACTORY / CONTINUE</span><p>Создавай систему.<br><span>Развивай её дальше.</span></p></div><a class="footer-round" href="/studio#contact" aria-label="Обсудить проект">→</a></div><div class="footer-divider"></div><div class="pf-footer-links"><a href="/studio">О студии</a><a href="#founders">Команда</a><a href="/trust">Как работаем</a><a href="/journal" id="journal">Инженерный журнал</a><a href="/cases">Кейсы и проекты</a><a href="/services">Услуги</a><a href="/demo">Демо</a><a href="/architect">Конструктор</a><a href="/dashboard" id="status">Состояние системы</a><a href="/sitemap">Карта сайта</a></div><div class="footer-bottom"><span>© OMNIFACTORY / PYTHON ENGINEERING</span><span>DESIGN / CODE / SYSTEMS</span><a href="#workspace">НАВЕРХ ↑</a></div></div></footer>
+<footer class="site-footer"><div class="container"><div class="footer-hero"><div><span class="eyebrow">OMNIFACTORY / CONTINUE</span><p>Создавай систему.<br><span>Развивай её дальше.</span></p></div><a class="footer-round" href="/studio?from_page=%2F&amp;form=1#contact" aria-label="Обсудить проект">→</a></div><div class="footer-divider"></div><div class="pf-footer-links"><a href="/studio">О студии</a><a href="#founders">Команда</a><a href="/trust">Как работаем</a><a href="/journal" id="journal">Инженерный журнал</a><a href="/cases">Кейсы и проекты</a><a href="/services">Услуги</a><a href="/demo">Демо</a><a href="/architect">Конструктор</a><a href="/dashboard" id="status">Состояние системы</a><a href="/sitemap">Карта сайта</a></div><div class="footer-bottom"><span>© OMNIFACTORY / PYTHON ENGINEERING</span><span>DESIGN / CODE / SYSTEMS</span><a href="#workspace">НАВЕРХ ↑</a></div></div></footer>
 
 </body></html>

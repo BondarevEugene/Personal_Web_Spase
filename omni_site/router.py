@@ -10,7 +10,9 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.exc import SQLAlchemyError
 
 from omni_site.editorial import ARTICLES, ARTICLE_BY_SLUG
-from omni_site.inquiry_context import TOPICS, campaign, inquiry_url, known_source, topic_for
+from omni_site.inquiry_context import (
+    BRIEF_STAGES, TOPICS, brief_stage, campaign, inquiry_url, known_source, topic_for,
+)
 from omni_site.search_discovery import canonical_origin
 from omni_site.content_store import public_articles, published_article
 from portal.bot_finance import finance_operator_ids
@@ -134,19 +136,27 @@ def studio_home(request: Request):
         with session_factory()() as db:
             item = public_item(db, category, slug)
         origin = item.title if item else None
+    elif source == "/":
+        origin = "Главная OmniFactory"
     elif source == "/demo/blueprint":
         origin = "Архитектурный бриф"
     elif source.startswith("/demo/"):
         origin = BY_SLUG[source.removeprefix("/demo/")].title
+    lead_topic = topic_for(source, params.get("topic", ""))
+    lead_stage = brief_stage(params.get("stage", ""))
+    brief_focused = source == "/" and (params.get("form") == "1" or bool(lead_topic and lead_stage))
     response = templates.TemplateResponse(
-        request=request, name="studio.html",
+        request=request, name="project_inquiry.html" if brief_focused else "studio.html",
         context={
             "lead_intake_configured": lead_intake_configured(),
             "lead_source_path": source,
             "lead_origin": origin,
             "lead_topics": TOPICS,
-            "lead_topic": topic_for(source, params.get("topic", "")),
+            "lead_topic": lead_topic,
             "lead_campaign": campaign(params),
+            "brief_stages": BRIEF_STAGES,
+            "lead_stage": lead_stage,
+            "brief_focused": brief_focused,
         },
     )
     response.headers['Cache-Control'] = 'no-store'

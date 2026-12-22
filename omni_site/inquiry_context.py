@@ -13,6 +13,19 @@ TOPICS = (
     "Веб-портал / Full-Stack",
     "Другая задача",
 )
+BRIEF_STAGES = {
+    "idea": "Есть идея, нужен план",
+    "build": "Нужно создать первую рабочую версию",
+    "evolve": "Есть система, нужно улучшить или связать",
+    "unsure": "Пока не определились",
+}
+
+
+def brief_stage(value: str) -> str:
+    """Allow only the curated stage codes, never arbitrary query copy."""
+    return value if value in BRIEF_STAGES else ""
+
+
 UTM_FIELDS = ("utm_source", "utm_medium", "utm_campaign")
 CASE_TOPICS = {
     "client-workspace": TOPICS[0],
