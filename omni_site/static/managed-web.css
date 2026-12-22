@@ -1,0 +1,36 @@
+.mw { display:grid;gap:12px;min-width:0 }
+.mw-kicker { font-size:11px;letter-spacing:.15em;font-weight:700;color:#9abeb0;margin:0 0 4px }
+.mw-head p:last-child { margin:4px 0;color:var(--muted) }
+.mw-title,.mw-product,.mw-tabs { display:flex;align-items:center;flex-wrap:wrap;gap:10px }
+.mw-title { justify-content:space-between }
+.mw-product { gap:14px }
+.mw-product h2 { font-size:22px;margin:0 }
+.mw-mark { display:grid;place-items:center;width:54px;height:54px;flex:none;border:1px solid #4a7160;background:#172720;border-radius:14px;color:#b1d6bf }
+.mw-mark svg { width:35px;height:35px }
+.mw-product-state { display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap }
+.mw-pill { padding:5px 8px;border:1px solid #486d5d;color:#b7d8c2;background:#22372d;border-radius:16px;font-size:12px }
+.mw-facts { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:8px;margin:12px 0 }
+.mw-facts div { border:1px solid var(--stroke);background:var(--raised);padding:10px;border-radius:12px;min-width:0 }
+.mw-facts dt { color:var(--muted);font-size:12px }
+.mw-facts dd { margin:4px 0 0;font-size:16px;font-weight:650;overflow-wrap:anywhere }
+.mw-tabs a { display:inline-flex;align-items:center;min-height:44px;padding:7px 12px;border:1px solid var(--stroke);border-radius:10px;text-decoration:none }
+.mw-tabs a[aria-current] { background:#294037;border-color:#669a82;color:#eef7f0 }
+.mw-panel { min-width:0 }
+.mw-panel h2 { font-size:18px }
+.mw-panel h3 { margin:.6rem 0 }
+.mw-form { display:grid;gap:10px;max-width:740px;margin:12px 0 }
+.mw-form label,.mw-url { display:grid;gap:4px;color:var(--ink);min-width:0 }
+.mw-form small,.mw-url small { color:var(--muted);overflow-wrap:anywhere }
+.mw-form input,.mw-form select,.mw-form textarea,.mw-url input { min-width:0;width:100%;min-height:44px;background:var(--raised);color:var(--ink);border:1px solid var(--stroke);padding:9px;border-radius:9px;font:inherit }
+.mw-form textarea { resize:vertical }
+.mw-form button,.mw-inline button { min-height:44px;width:fit-content;padding:9px 17px;background:#b6d3bd;color:#15291d;border:0;border-radius:9px;font:inherit;font-weight:700;cursor:pointer }
+.mw-inline { margin:8px 0 }
+.mw-publish { border-top:1px solid var(--stroke);padding-top:14px }
+.mw-alert { padding:11px;border:1px solid #9b825a;background:#24231f;color:#f1d6a8;border-radius:10px;margin:0;overflow-wrap:anywhere }
+.mw-scroll { overflow:auto;max-width:100%;margin:10px 0 }
+.mw-scroll table { border-collapse:collapse;width:100%;font-size:13px }
+.mw-scroll th,.mw-scroll td { text-align:left;padding:10px;border-bottom:1px solid var(--stroke);vertical-align:top;overflow-wrap:anywhere }
+.mw-scroll th { color:var(--muted);font-weight:600 }
+.mw-verb { display:inline-block;border-radius:6px;padding:4px 7px;background:#263b31;color:#bde3c8;font-weight:700 }
+.mw pre { white-space:pre-wrap;overflow-wrap:anywhere;background:var(--raised);padding:12px;border-radius:10px;max-height:30rem;overflow:auto }
+@media(max-width:520px){.mw-product-state{margin-left:0;width:100%}.mw-scroll th,.mw-scroll td{padding:7px;font-size:12px}.mw-head .operator-primary{width:100%;justify-content:center}}

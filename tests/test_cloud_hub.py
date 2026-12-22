@@ -24,7 +24,8 @@ def _form(client, url=HUB, **extra):
 
 def _seed():
     with session_factory()() as db:
-        return db.scalar(select(CloudResource).where(CloudResource.provider == "railway"))
+        return db.scalar(select(CloudResource).where(CloudResource.provider == "railway",
+                                                     CloudResource.label == "Food_Porn · production"))
 
 
 def test_cloud_hub_is_private_and_seed_visible_on_food_card(db_ready, monkeypatch):  # noqa: F811
