@@ -72,3 +72,6 @@
 .content-control .content-preview figcaption{color:#c2cedf;font-size:11px;margin-top:6px}
 .content-control .content-formatted ul,.content-control .content-formatted ol{padding-inline-start:26px}
 .content-control .content-formatted blockquote{border-left:3px solid #b9aedc;margin:8px 0;padding:8px 14px;color:#d5def0;background:#273449}
+
+.content-control .content-media-storage{border:1px solid #46546b;padding:13px;border-radius:8px;margin:16px 0;background:#151e2d;overflow-wrap:anywhere}
+.content-control .content-media-storage h3{margin:6px 0}
