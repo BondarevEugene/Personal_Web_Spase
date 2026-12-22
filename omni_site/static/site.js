@@ -105,7 +105,7 @@
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
           name: data.name, contact: data.contact, topic: data.topic, message: data.message,
-          website: data.website, consent: data.consent === 'yes',
+          website: data.website, consent: data.consent === 'yes', stage: data.stage || '',
           source_path: data.source_path || '/studio', utm_source: data.utm_source || '',
           utm_medium: data.utm_medium || '', utm_campaign: data.utm_campaign || '',
         }),

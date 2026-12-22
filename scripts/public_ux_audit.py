@@ -142,7 +142,7 @@ def audit(base_url: str, output: Path) -> int:
                         hero = page.locator(".of-hero")
                         primary = hero.locator(".of-primary")
                         if (primary.count() != 1 or not primary.is_visible()
-                                or primary.get_attribute("href") != "/studio#contact"):
+                                or primary.get_attribute("href") != "/studio?from_page=%2F&form=1#contact"):
                             issues.append("primary project CTA missing")
                         if page.locator(".of-services a").count() != 4:
                             issues.append("service paths missing")

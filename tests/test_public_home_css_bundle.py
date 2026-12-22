@@ -15,7 +15,7 @@ def test_homepage_loads_generated_bundle_in_one_request():
     assert page.status_code == 200
     html = page.text
     assert html.count('rel="stylesheet"') == 1
-    assert 'href="/studio-assets/home_page.bundle.css?v=4"' in html
+    assert 'href="/studio-assets/home_page.bundle.css?v=5"' in html
     for source in SOURCES:
         assert f'href="/studio-assets/{source}' not in html
     bundled = CLIENT.get("/studio-assets/" + OUTPUT)
@@ -54,7 +54,7 @@ def test_other_public_pages_reuse_shared_base_stylesheet():
 def test_existing_homepage_interactions_remain_in_place():
     html = CLIENT.get("/").text
     assert 'src="/studio-assets/site.js?v=3"' in html
-    assert 'src="/studio-assets/public_growth.js?v=1"' in html
+    assert 'src="/studio-assets/public_growth.js?v=2"' in html
     assert 'id="growth-calculator"' in html
     for path in ("/demo", "/services", "/cases", "/studio"):
         assert f'href="{path}"' in html

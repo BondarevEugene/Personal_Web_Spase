@@ -19,14 +19,14 @@ def test_public_homepage_has_product_first_hero_and_real_conversion_routes():
     body = response.text
     assert "Упрощаем работу." in body
     assert "Собираем сложное." in body
-    assert 'href="/studio#contact"' in body
+    assert 'href="/studio?from_page=%2F&amp;form=1#contact"' in body
     assert 'href="/architect"' in body
     assert 'id="benefit"' in body
     assert 'id="growth-calculator"' in body
     assert 'id="growth-money"' in body
     assert 'id="growth-solution"' in body
-    assert 'home_page.bundle.css?v=4' in body
-    assert 'public_growth.js?v=1' in body
+    assert 'home_page.bundle.css?v=5' in body
+    assert 'public_growth.js?v=2' in body
     assert 'name="description"' in body
     assert 'property="og:title"' in body
     assert body.count('<h1>') == 1
@@ -42,12 +42,16 @@ def test_calculator_markup_is_labeled_bounded_and_explicitly_an_estimate():
     assert "не обещание экономии" in source
     assert "не учтены" in source
     assert 'aria-live="polite"' in source
-    assert 'aria-pressed="true"' in source
+    assert 'aria-pressed="false"' in source
+    assert source.count('type="radio" name="topic"') == 6
     script = (ROOT / "omni_site/static/public_growth.js").read_text(
         encoding="utf-8"
     )
-    for endpoint in ("/account/projects", "/architect", "/automation/studio"):
-        assert endpoint in script
+    for endpoint in ("/demo/crm", "/demo/telegram", "/demo/automation", "/demo/ai"):
+        assert endpoint in source
+    assert 'action="/studio#contact" method="get"' in source
+    assert 'name="stage" required' in source
+    assert "/account/projects" not in script
     assert "fetch(" not in script
     assert "localStorage" not in script
 
@@ -58,7 +62,7 @@ def test_public_javascript_syntax_with_node_if_available():
         pytest.skip("Node.js is not installed; HTML and Python still tested.")
     file = ROOT / "omni_site/static/public_growth.js"
     done = subprocess.run([executable, "--check", str(file)],
-                          capture_output=True, text=True, timeout=12)
+                          capture_output=True, text=True, timeout=12, check=False)
     assert done.returncode == 0, done.stderr
 
 

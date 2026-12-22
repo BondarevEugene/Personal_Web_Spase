@@ -172,7 +172,7 @@ def test_homepage_copy_is_escaped_and_preserves_builder_links(db_ready, monkeypa
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
     assert '<span class="gradient-text">' in html
     assert 'href="/architect"' in html
-    assert 'href="/studio#contact"' in html
+    assert 'href="/studio?from_page=%2F&amp;form=1#contact"' in html
     assert "id=\"growth-calculator\"" in html
     assert client.post(path + "/restore", follow_redirects=False, data={
         "csrf_token": csrf(client, path),

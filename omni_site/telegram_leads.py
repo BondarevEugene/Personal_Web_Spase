@@ -30,12 +30,13 @@ import time
 from collections import defaultdict, deque
 from http.client import HTTPException as HTTPClientError
 from http.client import HTTPSConnection
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.exc import SQLAlchemyError
 
-from omni_site.inquiry_context import campaign, known_source
+from omni_site.inquiry_context import BRIEF_STAGES, campaign, known_source
 from portal.db import lead_intake_configured, session_factory
 from portal.models import GrowthLead
 
@@ -58,6 +59,7 @@ class StudioLead(BaseModel):
     message: str = Field(min_length=10, max_length=3000)
     website: str = Field(default="", max_length=200)
     consent: bool = False
+    stage: Literal["", "idea", "build", "evolve", "unsure"] = ""
     source_path: str = Field(default="/studio", max_length=200)
     utm_source: str = Field(default="", max_length=80)
     utm_medium: str = Field(default="", max_length=80)
@@ -147,10 +149,12 @@ async def create_lead(lead: StudioLead, request: Request) -> dict[str, bool]:
     client_ip = request.client.host if request.client else "unknown"
     await _check_rate_limit(client_ip)
 
+    # Keep qualification with the existing CRM message; no new customer record or schema.
+    text = f"Стадия проекта: {BRIEF_STAGES[lead.stage]}\n\n{lead.message}" if lead.stage else lead.message
     try:
         with session_factory()() as db:
             saved = GrowthLead(name=lead.name, contact=lead.contact, topic=lead.topic,
-                               message=lead.message, source_path=known_source(lead.source_path),
+                               message=text, source_path=known_source(lead.source_path),
                                **campaign(lead.model_dump(include={'utm_source', 'utm_medium', 'utm_campaign'})),
                                telegram_status="pending" if configured else "not_configured")
             db.add(saved)

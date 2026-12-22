@@ -17,7 +17,7 @@ def test_homepage_uses_one_primary_action_and_real_case_routes():
     hero = html.split('<section class="of-wrap of-hero"', 1)[1].split("</section>", 1)[0]
     assert html.count("<h1>") == 1
     assert hero.count('class="of-primary"') == 1
-    assert 'href="/studio#contact"' in hero
+    assert 'href="/studio?from_page=%2F&amp;form=1#contact"' in hero
     assert 'href="#cases"' in hero
     assert 'id="cases"' in html
     assert "Сценарий автоматизации" in hero
@@ -39,7 +39,7 @@ def test_editorial_override_still_matches_markup_and_escapes_input():
     assert HOME_HERO_ORIGINAL not in edited
     assert '<h1>Первый абзац<br><span class="gradient-text">Второй абзац</span></h1>' in edited
     assert "&lt;em&gt;Новый текст&lt;/em&gt;" in edited
-    assert 'href="/studio#contact"' in edited
+    assert 'href="/studio?from_page=%2F&amp;form=1#contact"' in edited
 
 
 def test_mobile_menu_uses_native_details_with_working_routes():
