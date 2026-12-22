@@ -9,7 +9,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.exc import SQLAlchemyError
 
-from omni_site.editorial import ARTICLES, ARTICLE_BY_SLUG
+from omni_site.editorial_entries import KINDS, read_media
+from omni_site.editorial_format import format_body
 from omni_site.inquiry_context import TOPICS, campaign, inquiry_url, known_source, topic_for
 from omni_site.search_discovery import canonical_origin
 from omni_site.content_store import public_articles, published_article
@@ -154,30 +155,48 @@ def studio_home(request: Request):
 
 
 @router.get("/journal", response_class=HTMLResponse, name="engineering_journal")
-def engineering_journal(request: Request):
-    """Static, source-grounded engineering journal with no customer claims."""
+def engineering_journal(request: Request, kind: str = ""):
+    """Published editorial desk and source-grounded technical journal."""
     with session_factory()() as db:
         articles = public_articles(db)
-    return templates.TemplateResponse(
+    selected_kind = kind if kind in KINDS else ""
+    if selected_kind:
+        articles = tuple(item for item in articles if item.kind == selected_kind)
+    response = templates.TemplateResponse(
         request=request,
         name="engineering_journal.html",
-        context={"articles": articles},
+        context={"articles": articles, "kinds": KINDS, "selected_kind": selected_kind},
     )
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @router.get("/journal/{slug}", response_class=HTMLResponse, name="engineering_article")
 def engineering_article(request: Request, slug: str):
-    if slug not in ARTICLE_BY_SLUG:
-        raise HTTPException(status_code=404, detail="Article not found")
     with session_factory()() as db:
         article = published_article(db, slug)
+        if article is None:
+            raise HTTPException(status_code=404, detail="Article not found")
         articles = public_articles(db)
-    return templates.TemplateResponse(
+    response = templates.TemplateResponse(
         request=request,
         name="engineering_article.html",
-        context={"article": article, "articles": articles,
-                 "seo_origin": canonical_origin(os.getenv("OMNI_PUBLIC_ORIGIN", ""))},
+        context={"article": article, "articles": articles, "format_body": format_body,
+                 "seo_origin": canonical_origin(os.getenv("OMNI_PUBLIC_BASE_URL", "") or os.getenv("OMNI_PUBLIC_ORIGIN", ""))},
     )
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@router.get("/journal/{slug}/media/{slot}/{digest}", include_in_schema=False)
+def journal_image(slug: str, slot: int, digest: str):
+    with session_factory()() as db:
+        blob = read_media(db, slug, slot, digest)
+    if blob is None:
+        raise HTTPException(404, "Image not found")
+    return Response(blob, media_type="image/jpeg", headers={
+        "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+    })
 
 
 @router.get("/cases", response_class=HTMLResponse, name="public_case_library")

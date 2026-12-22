@@ -7,7 +7,8 @@ from xml.sax.saxutils import escape
 
 from fastapi import APIRouter
 
-from omni_site.editorial import ARTICLES
+from omni_site.content_store import public_articles
+from portal.db import session_factory
 from omni_site.case_library import CASES
 from omni_site.services_catalog import SERVICES
 from omni_site.trust_content import PAGES
@@ -57,7 +58,9 @@ def sitemap():
     origin = canonical_origin(os.getenv("OMNI_PUBLIC_BASE_URL", ""))
     if origin is None:
         return Response(status_code=404)
-    paths = (*PUBLIC_PATHS, *(f"/journal/{quote(article.slug, safe='')}" for article in ARTICLES),
+    with session_factory()() as db:
+        articles = public_articles(db)
+    paths = (*PUBLIC_PATHS, *(f"/journal/{quote(article.slug, safe='')}" for article in articles),
              *(f"/cases/{quote(item.slug, safe='')}" for item in CASES),
              *(f"/services/{quote(service.slug, safe='')}" for service in SERVICES),
              *(f"/trust/{quote(page.slug, safe='')}" for page in PAGES),
@@ -69,4 +72,4 @@ def sitemap():
     body = '<?xml version="1.0" encoding="UTF-8"?>\n'
     body += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     body += urls + "\n</urlset>\n"
-    return Response(body, media_type="application/xml")
+    return Response(body, media_type="application/xml", headers={"Cache-Control": "no-store"})

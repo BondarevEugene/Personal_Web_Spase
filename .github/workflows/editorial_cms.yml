@@ -1,0 +1,36 @@
+name: OmniFactory Editorial CMS
+on:
+  pull_request:
+    paths:
+      - "portal/public_content_admin.py"
+      - "portal/templates/public_content_*.html"
+      - "portal/templates/editorial_entry_editor.html"
+      - "omni_site/editorial*.py"
+      - "omni_site/content_store.py"
+      - "omni_site/router.py"
+      - "omni_site/search_discovery.py"
+      - "omni_site/templates/engineering_*.html"
+      - "omni_site/static/content_control.css"
+      - "omni_site/static/editorial_format.js"
+      - "omni_site/static/journal.css"
+      - "tests/test_dynamic_editorial_entries.py"
+      - ".github/workflows/editorial_cms.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  editorial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      OMNI_REQUIRE_WEB_BROWSER: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -r requirements.txt "pytest>=8,<10" "ruff>=0.9,<1" "playwright>=1.50,<2"
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m ruff check portal/public_content_admin.py omni_site/editorial_entries.py omni_site/editorial_media.py omni_site/editorial_format.py tests/test_dynamic_editorial_entries.py
+      - run: python -m pytest -q tests/test_dynamic_editorial_entries.py tests/test_public_content_control_seo.py tests/test_public_engineering_journal.py tests/test_public_design_system_navigation.py
