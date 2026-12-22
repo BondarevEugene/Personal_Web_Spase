@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
 from omni_site import editorial_media as images
+from omni_site import editorial_storage as storage
 from omni_site.editorial import ARTICLE_BY_SLUG, Article, Section
 from portal.models import PublicArticleRevision, utcnow
 
@@ -170,6 +171,11 @@ def change_media(db, slug: str, revision: str, slot: int, author: str, item: dic
     if not 0 <= slot <= len(value["sections"]):
         raise ValueError("Такого раздела нет")
     media = value["media"]
+    if item is not None:
+        # Enforce the slot limit before creating any external object.
+        if str(slot) not in media and len(media) >= images.MAX_IMAGES:
+            raise ValueError("До трёх изображений на материал")
+        item = storage.persist(slug, item)
     if item is None:
         media.pop(str(slot), None)
     else:
@@ -178,6 +184,44 @@ def change_media(db, slug: str, revision: str, slot: int, author: str, item: dic
         value["kind"], value["topic"], value["keywords"], value["seo_title"],
         value["seo_description"], value["sections"], archived=value["archived"], media=media,
     )
+    _touch(record, author)
+
+
+def legacy_media_count(record) -> int:
+    snapshots = (record.draft_sections, record.published_sections)
+    unique = {
+        item["sha256"]
+        for snapshot in snapshots if snapshot
+        for item in decode(snapshot)["media"].values()
+        if item.get("storage") != "r2"
+    }
+    return len(unique)
+
+
+def migrate_media(db, slug: str, revision: str, author: str):
+    """Explicitly migrate both copies, preserving publication content and timestamps."""
+    record = _current(db, slug, revision)
+    if not legacy_media_count(record):
+        raise ValueError("Нет изображений для переноса")
+    cache = {}
+
+    def convert(snapshot):
+        value = decode(snapshot)
+        for slot, item in value["media"].items():
+            if item.get("storage") != "r2":
+                digest = item["sha256"]
+                if digest not in cache:
+                    cache[digest] = storage.persist(slug, item, require_r2=True)
+                value["media"][slot] = {**cache[digest], "alt": item["alt"]}
+        return encode(
+            value["kind"], value["topic"], value["keywords"], value["seo_title"],
+            value["seo_description"], value["sections"], archived=value["archived"], media=value["media"],
+        )
+
+    # No database state changes until every object is successfully uploaded and checked.
+    draft = convert(record.draft_sections)
+    published = convert(record.published_sections) if record.published_sections else None
+    record.draft_sections, record.published_sections = draft, published
     _touch(record, author)
 
 
@@ -192,7 +236,7 @@ def read_media(db, slug: str, slot: int, digest: str, *, private: bool = False) 
     try:
         value = decode(record.draft_sections if private else record.published_sections)
         item = value["media"].get(str(slot))
-        return images.read_blob(item, digest) if item else None
+        return storage.read(slug, item, digest) if item else None
     except (TypeError, ValueError):
         return None
 
@@ -275,5 +319,8 @@ def list_entries(db) -> list[dict]:
         result.append({
             "slug": record.slug, "title": record.draft_title, "kind": KINDS[content["kind"]],
             "status": status, "public": public is not None, "updated_at": record.updated_at,
+            "r2_count": sum(item.get("storage") == "r2" for item in content["media"].values()),
+            "inline_count": sum(item.get("storage") != "r2" for item in content["media"].values()),
+            "legacy_media_count": legacy_media_count(record),
         })
     return result

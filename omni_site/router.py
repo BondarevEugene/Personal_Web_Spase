@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from omni_site.editorial_entries import KINDS, read_media
 from omni_site.editorial_format import format_body
+from omni_site.editorial_storage import StorageUnavailable
 from omni_site.inquiry_context import (
     BRIEF_STAGES, TOPICS, brief_stage, campaign, inquiry_url, known_source, topic_for,
 )
@@ -200,8 +201,11 @@ def engineering_article(request: Request, slug: str):
 
 @router.get("/journal/{slug}/media/{slot}/{digest}", include_in_schema=False)
 def journal_image(slug: str, slot: int, digest: str):
-    with session_factory()() as db:
-        blob = read_media(db, slug, slot, digest)
+    try:
+        with session_factory()() as db:
+            blob = read_media(db, slug, slot, digest)
+    except StorageUnavailable as exc:
+        raise HTTPException(503, "Image temporarily unavailable") from exc
     if blob is None:
         raise HTTPException(404, "Image not found")
     return Response(blob, media_type="image/jpeg", headers={

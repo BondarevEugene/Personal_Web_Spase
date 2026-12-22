@@ -7,9 +7,11 @@ from typing import Annotated
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.exc import IntegrityError
+from starlette.concurrency import run_in_threadpool
 
 from omni_site import editorial_entries as entries
 from omni_site import editorial_media as images
+from omni_site import editorial_storage as storage
 from omni_site.content_store import (
     parse_sections,
     publish,
@@ -45,6 +47,10 @@ def redirect_to(path: str):
 @router.get("", response_class=HTMLResponse)
 @router.get("/", response_class=HTMLResponse)
 def content_dashboard(request: Request):
+    return _content_dashboard(request)
+
+
+def _content_dashboard(request: Request, media_status=None):
     with session_factory()() as db:
         operator = require_operator(request, db)
         records = {
@@ -60,7 +66,7 @@ def content_dashboard(request: Request):
         return form_page(
             request, "public_content_dashboard.html",
             user=operator, articles=ARTICLES, revisions=records,
-            entries=entries.list_entries(db),
+            entries=entries.list_entries(db), media_status=media_status or storage.status(),
             seo_checks=seo_checks, domain=domain,
             search_stats=report_summary(db),
             disclaimer="Поисковые показы, клики и заявки здесь не измеряются. "
@@ -79,7 +85,8 @@ def _entry_page(request, operator, record=None, *, preview=False):
         revision=entries.revision_token(record) if record else "",
         current_public=entries.article_for(record) if record else None,
         preview_media=images.preview_links(record.slug, metadata["media"]) if record else {},
-        format_body=format_body,
+        format_body=format_body, media_status=storage.status(),
+        legacy_media_count=entries.legacy_media_count(record) if record else 0,
     )
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
     return response
@@ -196,21 +203,31 @@ async def upload_entry_media(
 ):
     verify_csrf(request, csrf_token)
     with session_factory()() as db:
-        operator = require_operator(request, db)
+        operator_id = require_operator(request, db).id
+    try:
+        data = await image.read(images.MAX_UPLOAD + 1)
+        await run_in_threadpool(
+            _save_image, slug, revision, slot, alt, image.content_type or "", data, operator_id,
+        )
+    finally:
+        await image.close()
+    return redirect_to("/support/content/entries/" + slug + "?preview=true#private-preview")
+
+
+def _save_image(slug, revision, slot, alt, content_type, data, operator_id):
+    with session_factory()() as db:
         try:
-            data = await image.read(images.MAX_UPLOAD + 1)
-            item = images.normalise(data, image.content_type or "", alt)
-            entries.change_media(db, slug, revision, slot, operator.id, item)
+            item = images.normalise(data, content_type, alt)
+            entries.change_media(db, slug, revision, slot, operator_id, item)
             db.commit()
+        except storage.StorageUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
         except LookupError as exc:
             raise HTTPException(404, str(exc)) from exc
         except RuntimeError as exc:
             raise HTTPException(409, str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
-        finally:
-            await image.close()
-    return redirect_to("/support/content/entries/" + slug + "?preview=true#private-preview")
 
 
 @router.post("/entries/{slug}/media/remove")
@@ -237,13 +254,48 @@ def remove_entry_media(
 def private_entry_media(request: Request, slug: str, slot: int, digest: str):
     with session_factory()() as db:
         require_operator(request, db)
-        blob = entries.read_media(db, slug, slot, digest, private=True)
+        try:
+            blob = entries.read_media(db, slug, slot, digest, private=True)
+        except storage.StorageUnavailable as exc:
+            raise HTTPException(503, "Изображение временно недоступно") from exc
     if blob is None:
         raise HTTPException(404, "Image not found")
     return Response(blob, media_type="image/jpeg", headers={
         "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow",
         "X-Content-Type-Options": "nosniff",
     })
+
+
+@router.post("/media/check", response_class=HTMLResponse)
+def check_media_storage(request: Request, csrf_token: str = Form("")):
+    verify_csrf(request, csrf_token)
+    with session_factory()() as db:
+        require_operator(request, db)
+    return _content_dashboard(request, storage.status(check=True))
+
+
+@router.post("/entries/{slug}/media/migrate")
+def migrate_entry_media(
+    request: Request, slug: str, csrf_token: str = Form(""),
+    revision: str = Form(""), confirm: str = Form(""),
+):
+    verify_csrf(request, csrf_token)
+    with session_factory()() as db:
+        operator = require_operator(request, db)
+        if confirm != "yes":
+            raise HTTPException(422, "Подтвердите перенос изображений материала")
+        try:
+            entries.migrate_media(db, slug, revision, operator.id)
+            db.commit()
+        except storage.StorageUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+    return redirect_to("/support/content/entries/" + slug + "?preview=true#private-preview")
 
 
 @router.get("/{slug}", response_class=HTMLResponse)

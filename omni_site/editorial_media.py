@@ -16,6 +16,7 @@ MIMES = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
 _HASH = re.compile(r"[a-f0-9]{64}")
 _B64 = re.compile(r"[A-Za-z0-9+/]+={0,2}")
 _MAX_B64 = 4 * ((MAX_IMAGE + 2) // 3)
+_R2_KEY = re.compile(r"editorial/v1/[a-z0-9]+(?:-[a-z0-9]+)*/[0-9a-f]{64}\.jpg")
 
 
 def _alt(value: str) -> str:
@@ -30,11 +31,23 @@ def validate_media(media: dict) -> dict:
     for slot, item in media.items():
         if not (
             isinstance(slot, str) and len(slot) == 1 and slot in "012345678"
-            and isinstance(item, dict) and set(item) == {"alt", "data", "sha256"}
-            and isinstance(item["sha256"], str) and _HASH.fullmatch(item["sha256"])
-            and isinstance(item["data"], str) and len(item["data"]) <= _MAX_B64
-            and _B64.fullmatch(item["data"])
+            and isinstance(item, dict) and isinstance(item.get("sha256"), str) and _HASH.fullmatch(item["sha256"])
         ):
+            raise ValueError("Недопустимые данные изображения")
+        if set(item) == {"alt", "data", "sha256"}:
+            valid = (
+                isinstance(item["data"], str) and len(item["data"]) <= _MAX_B64
+                and _B64.fullmatch(item["data"])
+            )
+        else:
+            valid = (
+                set(item) == {"alt", "storage", "key", "size", "sha256"}
+                and item.get("storage") == "r2" and isinstance(item.get("key"), str)
+                and len(item["key"]) <= 180 and _R2_KEY.fullmatch(item["key"])
+                and item["key"].endswith("/" + item["sha256"] + ".jpg")
+                and type(item.get("size")) is int and 1 <= item["size"] <= MAX_IMAGE
+            )
+        if not valid:
             raise ValueError("Недопустимые данные изображения")
         _alt(item["alt"])
     return media
