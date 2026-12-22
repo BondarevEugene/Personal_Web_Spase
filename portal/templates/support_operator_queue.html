@@ -3,7 +3,7 @@
 {% block title %}Поддержка · OmniFactory{% endblock %}
 {% block content %}
 <div class="ops-service">
-<header class="operator-head"><h1>Поддержка</h1><a href="/ops/telegram-support">Обращения Telegram ↗</a></header>
+<header class="operator-head"><h1>Поддержка</h1><div><a href="/ops/telegram-support">Обращения Telegram ↗</a> · <a href="/support/content">Контент и SEO ↗</a></div></header>
 <div class="ops-module ops-filter"><a href="/support/desk?attention=true"{% if attention %} aria-current="page"{% endif %}>Ожидают ответа</a>{% if attention %} <a href="/support/desk">Все обращения</a>{% else %}<form method="get" action="/support/desk">
 <label>Статус заявки <select name="status"><option value="">Все статусы</option>{% for code,label in statuses.items() %}
 <option value="{{ code }}" {% if filter_status == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>

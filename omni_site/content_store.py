@@ -51,7 +51,9 @@ def overlay(article: Article, title: str, excerpt: str, sections: str) -> Articl
 def published_article(db, slug: str) -> Article | None:
     original = ARTICLE_BY_SLUG.get(slug)
     if original is None:
-        return None
+        from omni_site.editorial_entries import published_entry
+
+        return published_entry(db, slug)
     try:
         revision = db.get(PublicArticleRevision, slug)
     except OperationalError:
@@ -72,7 +74,9 @@ def published_article(db, slug: str) -> Article | None:
 
 
 def public_articles(db) -> tuple[Article, ...]:
-    return tuple(published_article(db, item.slug) for item in ARTICLES)
+    from omni_site.editorial_entries import published_entries
+
+    return published_entries(db) + tuple(published_article(db, item.slug) for item in ARTICLES)
 
 
 def save_draft(db, slug: str, title: str, excerpt: str, sections: str, author: str):

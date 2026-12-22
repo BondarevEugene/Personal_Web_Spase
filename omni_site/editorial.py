@@ -23,6 +23,12 @@ class Article:
     source_url: str
     sections: tuple[Section, ...]
     keywords: str
+    kind: str = "article"
+    custom: bool = False
+    seo_title: str = ""
+    seo_description: str = ""
+    published_date: str = ""
+    media: dict[int, tuple[str, str]] | None = None
 
 
 ARTICLES: tuple[Article, ...] = (
