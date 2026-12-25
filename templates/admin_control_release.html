@@ -1,0 +1,116 @@
+{% extends "operator_console.html" %}
+{% block title %}Control Release Studio · OmniFactory{% endblock %}
+{% block section_key %}sites{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/mobile-release-studio.css?v=1">{% endblock %}
+{% macro badge(status) %}
+<span class="mrs-badge {{ 'mrs-good' if status == 'published' else 'mrs-info' if status == 'candidate' else '' }}">{{ {'published':'Активен','candidate':'Кандидат','superseded':'Заменён','withdrawn':'Отозван'}.get(status,status) }}</span>
+{% endmacro %}
+{% macro icon_phone() %}
+<svg viewBox="0 0 94 132" fill="none" aria-hidden="true"><rect x="13" y="4" width="68" height="122" rx="13" stroke="currentColor" stroke-width="2.5"/><rect x="22" y="17" width="50" height="94" rx="5" stroke="currentColor" opacity=".45"/><path d="M39 10h16m-12 109h8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="47" cy="62" r="16" stroke="currentColor" opacity=".6"/><path d="m37 63 7 7 14-16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+{% endmacro %}
+{% macro hidden(code) %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="revision" value="{{ current.revision }}">
+<input type="hidden" name="version_code" value="{{ code }}">
+{% endmacro %}
+{% block content %}
+<div class="mrs">
+<nav class="mrs-inline" aria-label="Приложения"><a href="/admin/sites/mobile">GEN-OS Android</a><span class="mrs-badge mrs-info">OmniFactory Control Android</span></nav>
+  <header class="operator-head mrs-head">
+    <div><a href="/admin/sites" class="mrs-back">← Сайты и порталы</a><p class="mrs-kicker">OMNIFACTORY · DELIVERY CONTROL</p><h1>Mobile Release Studio</h1><p>Сборки, подпись, каналы распространения и безопасные обновления</p></div>
+    <a class="operator-primary" href="{{ repo_url }}/actions" rel="noreferrer">Открыть CI {{ icon('arrow') }}</a>
+  </header>
+  {% if message %}<p class="mrs-notice" role="status">{{ message }}</p>{% endif %}
+  {% if error %}<p class="mrs-notice mrs-warning" role="alert">{{ error }}</p>{% endif %}
+  <div class="mrs-summary">
+    <section class="mrs-hero ops-module">
+      <div class="mrs-hero-icon">{{ icon_phone() }}</div>
+      <div><p class="mrs-kicker">ANDROID · OMNIFACTORY CONTROL</p><h2>{% if active and active.pinned and active.asset_verified_at %}v{{ active.version_name }}{% else %}Нет активного релиза{% endif %}</h2>
+      <p>{% if active and active.pinned and active.asset_verified_at %}Сборка {{ active.version_code }} · {{ "Только участникам GitHub" }}{% else %}Закрытое предложение обновления отсутствует. Тестовый APK не считается релизом.{% endif %}</p>
+      <code>{{ package_id }}</code></div>
+      {% if active and active.pinned and active.asset_verified_at %}<span class="mrs-badge mrs-good">● Опубликован</span>{% else %}<span class="mrs-badge">○ Пауза</span>{% endif %}
+    </section>
+    <section class="mrs-metric ops-module"><span>Каналы</span><strong>Stable</strong><small>Только владелец подтверждает установку</small></section>
+    <section class="mrs-metric ops-module"><span>Макс. выпущенный код</span><strong>{{ current.high_water if current and current.high_water > 0 else '—' }}</strong><small>Понижение версии запрещено</small></section>
+    <section class="mrs-metric ops-module"><span>Постоянная подпись</span><strong class="{{ 'mrs-text-good' if pinned else 'mrs-text-warn' }}">{{ "Готова" if pinned else "Не задана" }}</strong><small>Секрет ключа остаётся в CI</small></section>
+  </div>
+  <section class="ops-module mrs-pipeline">
+    <div class="mrs-title"><div><h2>Конвейер релиза</h2><p>Неподписанные и непроверенные APK не попадают в реестр доступных обновлений.</p></div><a href="{{ repo_url }}/actions" rel="noreferrer">Сборки GitHub ↗</a></div>
+    <ol class="mrs-flow">
+      <li><span class="mrs-step">01</span><b>Сборка и тесты</b><small>GitHub Actions</small></li>
+      <li><span class="mrs-step {{ 'mrs-pass' if pinned else '' }}">02</span><b>Единый сертификат</b><small>{{ "Отпечаток задан" if pinned else "Ожидает настройки" }}</small></li>
+      <li><span class="mrs-step">03</span><b>Реальный запуск</b><small>CI проверяет APK</small></li>
+      <li><span class="mrs-step {{ 'mrs-pass' if configured else '' }}">04</span><b>Аттестация</b><small>{{ "Кандидаты принимаются" if configured else "Канал отключён" }}</small></li>
+      <li><span class="mrs-step {{ 'mrs-pass' if active and active.asset_verified_at else '' }}">05</span><b>Проверка и выпуск</b><small>Только владелец</small></li>
+    </ol>
+  </section>
+  <div class="mrs-apps">
+    <section class="ops-module"><div class="mrs-title"><h2>Реестр приложений</h2><span class="mrs-badge mrs-info">2 продукта</span></div>
+      <div class="mrs-app"><span class="mrs-app-icon">O</span><div><b>OmniFactory Control · Android</b><small>Код пакета {{ package_id }}</small></div><span class="mrs-badge {{ 'mrs-good' if configured else '' }}">{{ "CI настроен" if configured else "Ожидает CI" }}</span></div>
+      <div class="mrs-app"><span class="mrs-app-icon mrs-future">G</span><div><b>GEN-OS · Android</b><small><a href="/admin/sites/mobile">Перейти в GEN-OS Studio ↗</a></small></div><span class="mrs-badge">Отдельный канал</span></div>
+      <p class="mrs-hint">Отдельные платформы и продукты подключаются своими каналами. Control и GEN-OS имеют раздельные ключи, versionCode и историю.</p>
+    </section>
+    <section class="ops-module"><div class="mrs-title"><h2>Доставка обновлений</h2>{{ icon('sites') }}</div>
+      <div class="mrs-line"><span>Manifest только владельцу</span><b>{{ 'Доступен' if active and active.pinned and active.asset_verified_at else 'Нет предложения' }}</b></div>
+      <div class="mrs-line"><span>Приём из CI</span><b>{{ 'Настроен' if configured else 'Не настроен' }}</b></div>
+      <div class="mrs-line"><span>Закрытые GitHub Release</span><b>{{ 'Доступ для чтения готов' if repo_read else 'Не подключён' }}</b></div>
+      <code class="mrs-path">{{ manifest_path }} · native bearer</code>
+      <p class="mrs-hint">Приложение проверяет версию и предлагает обновление. Android сам проверяет подпись; установка подтверждается человеком. Для закрытого APK необходимо войти в GitHub.</p>
+    </section>
+  </div>
+  {% if current and active %}
+  <section class="ops-module mrs-active">
+    <div class="mrs-title"><div><h2>Остановить предложение</h2><p>Без удаления приложения и без автоматического понижения версии.</p></div>{{ badge(active.status) }}</div>
+    <form class="mrs-inline" method="post" action="/admin/sites/mobile/control/withdraw">
+      {{ hidden(active.version_code) }}<label><input type="checkbox" required name="confirm" value="withdraw"> Отозвать обновление v{{ active.version_name }} для новых установок</label>
+      <button type="submit" class="mrs-danger">Отозвать предложение</button>
+    </form>
+    <p class="mrs-hint">Для исправления уже установленной версии выпустите новый APK с большим versionCode. Старые версии не восстанавливаются автоматически.</p>
+  </section>
+  {% endif %}
+  <section class="ops-module mrs-releases" aria-label="Релизный реестр">
+    <div class="mrs-title"><div><h2>Версии и сборки</h2><p>Только зарегистрированные CI-аттестации. APK и аттестации остаются в закрытом GitHub репозитории.</p></div><span class="mrs-badge">Ревизия {{ current.revision if current else '—' }}</span></div>
+    {% if not releases %}<div class="mrs-empty">{{ icon('sites') }}<h3>Нет зарегистрированных сборок</h3><p>После CI-проверки, постоянной подписи и подготовки Release здесь появится кандидат. Ничего не публикуется автоматически.</p></div>{% endif %}
+    {% for build in releases %}
+    <article class="mrs-release">
+      <div class="mrs-release-main">
+        <span class="mrs-version">v{{ build.version_name }}</span>{{ badge(build.status) }}
+        <span class="mrs-code">Код {{ build.version_code }} · {{ "%.2f"|format(build.size_bytes / 1048576) }} МБ</span>
+        <div class="mrs-checks"><span class="{{ 'mrs-text-good' if build.pinned else 'mrs-text-warn' }}">{{ "✓ Сертификат совпадает" if build.pinned else "! Подпись не совпадает" }}</span><span>✓ Аттестация запуска CI</span><span class="{{ 'mrs-text-good' if build.asset_verified_at else '' }}">{{ "✓ SHA-256 прочитан" if build.asset_verified_at else "○ Проверка APK ожидается" }}</span></div>
+        <p><small>CI: {{ build.build_at }} · </small><a href="{{ build.pipeline_url }}" rel="noreferrer">Run {{ build.run_id }} ↗</a> · <a href="{{ build.commit_url }}" rel="noreferrer">{{ build.source_commit[:8] }} ↗</a> · <a href="{{ build.release_commit_url }}" rel="noreferrer">release {{ build.release_commit[:8] }} ↗</a></p>
+      </div>
+      {% if build.notes %}<p class="mrs-notes">{{ build.notes }}</p>{% endif %}
+      <details class="mrs-details"><summary>Паспорт сборки и контрольная сумма</summary>
+        <dl><dt>SHA-256 APK</dt><dd><code>{{ build.sha256 }}</code></dd><dt>SHA-256 сертификата</dt><dd><code>{{ build.signer_sha256 }}</code></dd><dt>Режим доставки</dt><dd>{{ {'public':'Открытый APK','repository':'Только участникам GitHub'}.get(build.visibility, 'Не выбран') }}</dd><dt>GitHub Release</dt><dd><a href="{{ build.url }}" rel="noreferrer">Открыть APK ↗</a></dd></dl>
+      </details>
+      {% if current and build.status == "candidate" and build.version_code > current.high_water %}
+      <div class="mrs-actions">
+        {% if configured and build.pinned and repo_read %}
+        <form method="post" action="/admin/sites/mobile/control/publish">
+          {{ hidden(build.version_code) }}
+          <input type="hidden" name="visibility" value="repository"><p class="mrs-hint">Закрытый APK, только участникам private Control Releases.</p>
+          <label class="mrs-confirm"><input required type="checkbox" name="confirm" value="publish"> Проверить APK и сделать его метаданные закрытым предложением владельцу</label>
+          <button class="operator-primary" type="submit">Проверить и выпустить</button>
+        </form>
+        {% else %}<p class="mrs-hint mrs-text-warn">Публикация заблокирована до настройки подписи и защищённого канала CI.</p>{% endif %}
+        <form method="post" action="/admin/sites/mobile/control/discard">
+          {{ hidden(build.version_code) }}<label class="mrs-confirm"><input required type="checkbox" name="confirm" value="discard"> Архивировать кандидат</label>
+          <button type="submit">Архивировать</button>
+        </form>
+      </div>
+      {% endif %}
+    </article>
+    {% endfor %}
+    <nav class="mrs-pages" aria-label="Страницы сборок">{% if page > 1 %}<a href="?page={{ page - 1 }}">← Новее</a>{% endif %}{% if has_next %}<a href="?page={{ page + 1 }}">Старее →</a>{% endif %}</nav>
+  </section>
+  <section class="ops-module mrs-audit">
+    <div class="mrs-title"><div><h2>Журнал операций</h2><p>Аттестация, выпуск, отзыв и результат проверки. Без ключей, токенов или клиентских данных.</p></div>{{ icon('analytics') }}</div>
+    {% for event in audit %}<div class="mrs-audit-row"><span class="mrs-event {{ 'mrs-pass' if event.result in ('verified','published') else '' }}"></span><div><b>{{ {'stage':'Аттестация CI','publish':'Публикация','withdraw':'Отзыв','discard':'Архив'}.get(event.operation,event.operation) }} · код {{ event.version_code }}</b><small>{{ event.created_at.strftime('%d.%m.%Y %H:%M') }} UTC · {{ 'CI' if event.actor == 'ci' else 'Владелец' }} · рев. {{ event.revision }}</small></div><span class="mrs-badge">{{ {'verified':'Зарегистрирован','published':'Опубликован','withdrawn':'Отозван','asset_mismatch':'Байты не совпали','asset_mutable':'Release изменяемый','source_mismatch':'Release commit не совпал','repo_not_private':'Репозиторий не закрыт','asset_unavailable':'Файл недоступен','repo_token_missing':'Нет доступа','signer_mismatch':'Подпись не совпала','downgrade':'Понижение'}.get(event.result,event.result) }}</span></div>
+    {% else %}<p class="mrs-hint">Операций пока нет.</p>{% endfor %}
+  </section>
+  <details class="ops-module mrs-setup"><summary>Настройка защищённой доставки</summary>
+    <ol><li>В CI закрепить один сертификат приложения и сохранять закрытый ключ вне репозитория.</li><li>В Railway OmniFactory указать <code>OMNI_CONTROL_ANDROID_SIGNER_SHA256</code> и <code>OMNI_CONTROL_RELEASE_INGEST_TOKEN</code>. Тот же отдельный токен — в private CI Control.</li><li>Включить Immutable releases в настройках закрытого Control Releases. CI проверяет подпись и запуск, затем регистрирует подтверждённую неизменяемую сборку на <code>{{ ingest_path }}</code>. Секреты не появляются в интерфейсе.</li><li>Для закрытых релизов — отдельный fine-grained read-only токен только Control Releases (или два закрытых репозитория при shared read token), <code>OMNI_MOBILE_CONTROL_GITHUB_READ_TOKEN или OMNI_MOBILE_RELEASES_GITHUB_READ_TOKEN</code>. Закрытый manifest доступен только авторизованному Control владельцу.</li><li>Владелец подтверждает закрытое предложение; сервер сверяет байты и контрольную сумму APK. Установщик Android сохраняет свою проверку подписи.</li></ol>
+    <p class="mrs-hint">Нет фоновых установок, удалённого управления телефонами или рассылки личных данных. Play Store и TestFlight пока не подключены.</p>
+  </details>
+</div>
+{% endblock %}

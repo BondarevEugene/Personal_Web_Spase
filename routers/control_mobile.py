@@ -16,6 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from portal import control_mobile as control
 from portal import control_mobile_snapshot as read_model
+from portal import control_releases as release_registry
 from portal.bot_finance import finance_operator_ids
 from portal.db import has_portal_postgres, session_factory
 from portal.models import utcnow
@@ -142,6 +143,26 @@ def snapshot(request: Request):
     def read(db):
         session = control.authorize(db, request.headers.get("Authorization", ""))
         return read_model.snapshot(db, session)
+
+    return _api_operation(read)
+
+
+@router.get(API + "/release")
+def release_check(request: Request):
+    try:
+        _native(request, "release", 30)
+    except control.ControlError as exc:
+        return _json({"error": exc.code}, exc.status)
+
+    def read(db):
+        control.authorize(db, request.headers.get("Authorization", ""))
+        try:
+            offer = release_registry.private_offer(db)
+        except release_registry.ReleaseError:
+            raise control.ControlError("unavailable", 503) from None
+        if offer is None:
+            raise control.ControlError("no_release", 404)
+        return offer
 
     return _api_operation(read)
 

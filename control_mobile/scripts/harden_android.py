@@ -1,6 +1,8 @@
 """Apply verified package settings to the generated Capacitor Android template."""
 from pathlib import Path
+import json
 import re
+from shutil import copyfile
 
 from PIL import Image, ImageDraw
 
@@ -26,15 +28,20 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(ControlReleasePlugin.class);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         super.onCreate(savedInstanceState);
     }
 }
 """)
+copyfile(ROOT / "native/ControlReleasePlugin.java", activity.parent / "ControlReleasePlugin.java")
 gradle = ANDROID / "app/build.gradle"
 text = gradle.read_text()
-text = re.sub(r"versionCode\s+\d+", "versionCode 1", text, count=1)
-text = re.sub(r'versionName\s+"[^"]+"', 'versionName "0.1.0"', text, count=1)
+release = json.loads((ROOT / "release-version.json").read_text())
+assert type(release["version_code"]) is int and 0 < release["version_code"] <= 2_100_000_000
+assert re.fullmatch(r"\d{1,3}\.\d{1,3}\.\d{1,3}", release["version_name"])
+text = re.sub(r"versionCode\s+\d+", f'versionCode {release["version_code"]}', text, count=1)
+text = re.sub(r'versionName\s+"[^"]+"', f'versionName "{release["version_name"]}"', text, count=1)
 if "debuggable false" not in text:
     assert "buildTypes {" in text
     text = text.replace("buildTypes {", "buildTypes {\n        debug { debuggable false }", 1)

@@ -4,6 +4,10 @@ on:
     paths:
       - 'control_mobile/**'
       - 'portal/control_mobile*.py'
+      - 'portal/control_releases.py'
+      - 'routers/control_release_studio.py'
+      - 'templates/admin_control_release.html'
+      - 'tests/test_control_releases.py'
       - 'routers/control_mobile.py'
       - 'templates/control_mobile_device.html'
       - 'omni_site/static/control-mobile-device.css'
@@ -17,6 +21,10 @@ on:
     paths:
       - 'control_mobile/**'
       - 'portal/control_mobile*.py'
+      - 'portal/control_releases.py'
+      - 'routers/control_release_studio.py'
+      - 'templates/admin_control_release.html'
+      - 'tests/test_control_releases.py'
       - 'routers/control_mobile.py'
       - 'templates/control_mobile_device.html'
       - 'omni_site/static/control-mobile-device.css'
@@ -46,8 +54,8 @@ jobs:
       - run: npm ci && npm test && npm run build
         working-directory: control_mobile
       - run: python -m playwright install --with-deps chromium
-      - run: python -m ruff check portal/control_mobile.py portal/control_mobile_snapshot.py routers/control_mobile.py portal/migrations/versions/20261225_portal_59_control.py tests/test_control_mobile.py
-      - run: python -m pytest -q tests/test_control_mobile.py tests/test_mobile_release_studio.py tests/test_portal_route_contract.py
+      - run: python -m ruff check portal/control_mobile.py portal/control_mobile_snapshot.py routers/control_mobile.py portal/migrations/versions/20261225_portal_59_control.py tests/test_control_mobile.py portal/control_releases.py routers/control_release_studio.py portal/migrations/versions/20261225_portal_60_control_releases.py tests/test_control_releases.py
+      - run: python -m pytest -q tests/test_control_mobile.py tests/test_control_releases.py tests/test_mobile_release_studio.py tests/test_portal_route_contract.py
         env:
           OMNI_REQUIRE_WEB_BROWSER: "1"
   postgres-migration:
@@ -128,28 +136,21 @@ jobs:
         working-directory: control_mobile
       - run: bash gradlew --no-daemon :app:assembleDebug
         working-directory: control_mobile/android
-      - name: Prepare ephemeral pilot APK
+      - name: Prepare temporary verification APK
         run: |
           set -euo pipefail
           mkdir -p control-output
           cp control_mobile/android/app/build/outputs/apk/debug/app-debug.apk control-output/OmniFactory-Control.apk
-          echo "TEMPORARY PILOT SIGNATURE - reinstall may be necessary; not a production update." > control-output/SIGNING.txt
-      - name: Optional distinct permanent signer (main only)
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        env:
-          OMNI_CONTROL_ANDROID_KEYSTORE_B64: ${{ secrets.OMNI_CONTROL_ANDROID_KEYSTORE_B64 }}
-          OMNI_CONTROL_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.OMNI_CONTROL_ANDROID_KEYSTORE_PASSWORD }}
-          OMNI_CONTROL_ANDROID_KEY_ALIAS: ${{ secrets.OMNI_CONTROL_ANDROID_KEY_ALIAS }}
-          OMNI_CONTROL_ANDROID_KEY_PASSWORD: ${{ secrets.OMNI_CONTROL_ANDROID_KEY_PASSWORD }}
-          OMNI_CONTROL_ANDROID_SIGNER_SHA256: ${{ vars.OMNI_CONTROL_ANDROID_SIGNER_SHA256 }}
-        run: bash control_mobile/scripts/sign_android.sh control-output/OmniFactory-Control.apk
+          echo "Temporary CI verification signature only - no public APK distribution." > control-output/SIGNING.txt
       - name: Verify package, manifest and signature
         run: |
           set -euo pipefail
           APK=control-output/OmniFactory-Control.apk
           "${ANDROID_HOME}/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
           "${ANDROID_HOME}/build-tools/36.0.0/aapt" dump badging "$APK" | tee "$RUNNER_TEMP/control-badging.txt"
-          grep -F "package: name='ua.omnifactory.control.mobile' versionCode='1' versionName='0.1.0'" "$RUNNER_TEMP/control-badging.txt"
+          CODE="$(python -c 'import json; print(json.load(open("control_mobile/release-version.json"))["version_code"])')"
+          VERSION="$(python -c 'import json; print(json.load(open("control_mobile/release-version.json"))["version_name"])')"
+          grep -F "package: name='ua.omnifactory.control.mobile' versionCode='$CODE' versionName='$VERSION'" "$RUNNER_TEMP/control-badging.txt"
           grep -F "sdkVersion:'26'" "$RUNNER_TEMP/control-badging.txt"
           grep -F "targetSdkVersion:'36'" "$RUNNER_TEMP/control-badging.txt"
           "${ANDROID_HOME}/build-tools/36.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/control-manifest.txt"
@@ -170,9 +171,6 @@ jobs:
           path: ${{ runner.temp }}/omni-control-smoke/
           retention-days: 7
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
-        with:
-          name: OmniFactory-Control-Pilot
-          path: control-output/
-          retention-days: 14
-          if-no-files-found: error
+      - name: Discard public APK (private release repository handles delivery)
+        if: always()
+        run: rm -f control-output/OmniFactory-Control.apk

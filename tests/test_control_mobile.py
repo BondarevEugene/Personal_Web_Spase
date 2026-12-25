@@ -17,6 +17,7 @@ from sqlalchemy import select
 from test_creative_content_studio import db_ready, operator, registered  # noqa: F401
 
 from portal import control_mobile as auth
+from portal import control_releases as control_registry
 from portal.db import session_factory
 from portal.models import Customer, GrowthLead, SupportTicket
 from routers import control_mobile as routes
@@ -109,7 +110,7 @@ def test_device_handoff_and_bearer_scope(db_ready, monkeypatch):  # noqa: F811
     response = guest.get(API + "/snapshot", headers=_headers(token))
     assert response.status_code == 200 and response.headers["cache-control"] == "private, no-store"
     snapshot = response.json()
-    assert set(snapshot) == {"schema", "as_of", "incidents", "bots", "sites", "releases", "security"}
+    assert set(snapshot) == {"schema", "as_of", "incidents", "bots", "sites", "releases", "control_releases", "security"}
     assert snapshot["incidents"]["new_leads"] >= 1 and snapshot["incidents"]["support_waiting"] >= 1
     assert len(snapshot["bots"]) == 2 and len(snapshot["sites"]) == 2
     assert snapshot["security"]["role"] == "owner" and snapshot["security"]["scope"] == "read_only"
@@ -182,9 +183,11 @@ class StaticHandler(SimpleHTTPRequestHandler):
 BRIDGE = """window.androidBridge={};window.Capacitor={PluginHeaders:[
 {name:'CapacitorHttp',methods:[{name:'request',rtype:'promise'}]},
 {name:'App',methods:[{name:'addListener',rtype:'callback'},{name:'minimizeApp',rtype:'promise'}]},
-{name:'Browser',methods:[{name:'open',rtype:'promise'}]}],
+{name:'Browser',methods:[{name:'open',rtype:'promise'}]},
+{name:'ControlRelease',methods:[{name:'installedInfo',rtype:'promise'}]}],
 nativePromise:(plugin,method,opts)=>plugin==='CapacitorHttp'?window.fixtureTransport(opts):
-(plugin==='Browser'&&method==='open'?(window.fixtureOpened=opts.url,Promise.resolve({})):Promise.resolve({})),
+(plugin==='Browser'&&method==='open'?(window.fixtureOpened=opts.url,Promise.resolve({})): 
+plugin==='ControlRelease'?Promise.resolve({package:'ua.omnifactory.control.mobile',version_code:1,version_name:'0.1.0',signer_sha256:'2'.repeat(64)}):Promise.resolve({})),
 nativeCallback:()=> 'fixture-listener'};"""
 
 
@@ -192,6 +195,21 @@ def test_actual_packaged_screen_and_browser_handoff(db_ready, monkeypatch):  # n
     import uvicorn
     api = pytest.importorskip("playwright.sync_api")
     owner = _owner(monkeypatch)
+    # Actual authenticated manifest API, synthetic published candidate only.
+    pin = "2" * 64
+    monkeypatch.setenv(control_registry.PIN_ENV, pin)
+    monkeypatch.setenv(control_registry.TOKEN_ENV, "fixture-control-" + "x" * 32)
+    asset = control_registry.REPO_URL + "/releases/download/control-android-c2/OmniFactory-Control.apk"
+    with session_factory()() as db:
+        control_registry.stage(db, control_registry.Candidate.model_validate({
+            "schema": 1, "app": "omni-control", "platform": "android", "channel": "stable",
+            "package": control_registry.PACKAGE, "version_code": 2, "version_name": "0.2.0",
+            "sha256": "a" * 64, "signer_sha256": pin, "bytes": 12345, "url": asset,
+            "published_at": "2026-12-25T00:00:00Z", "notes": "Synthetic native test",
+            "source_commit": "b" * 40, "release_commit": "c" * 40, "run_id": 1,
+            "signature_verified": True, "launch_verified": True,
+        }))
+        control_registry.publish(db, 1, 2, "test-owner", "repository")
     root = Path(__file__).resolve().parents[1]
     if not (root / "control_mobile/dist/app.js").exists():
         pytest.fail("Build the bundled control_mobile UI before browser tests")
@@ -271,6 +289,11 @@ def test_actual_packaged_screen_and_browser_handoff(db_ready, monkeypatch):  # n
                 page.get_by_role("button", name="Завершить вход").click()
                 page.locator(".hero").wait_for()
                 assert page.locator(".demo-banner").count() == 0
+                # Check happens automatically after login; only explicit tap opens GitHub.
+                page.get_by_role("button", name="Открыть закрытый APK").wait_for()
+                assert page.evaluate("window.fixtureOpened") == "https://omnifactory.up.railway.app" + opened.path + "?" + opened.query
+                page.get_by_role("button", name="Открыть закрытый APK").click()
+                page.wait_for_function("window.fixtureOpened === " + json.dumps(asset))
                 page.locator('button[data-tab="releases"]').click()
                 assert page.get_by_role("heading", name="Реестр версий GEN-OS").is_visible()
                 page.locator('button[data-tab="profile"]').click()
