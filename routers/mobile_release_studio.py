@@ -28,6 +28,7 @@ STATUS = {
     "discarded": "Кандидат архивирован.",
     "conflict": "Состояние уже изменилось. Сверьте версии перед повторным действием.",
     "signer_mismatch": "Нет настроенной постоянной подписи CI либо отпечатки не совпадают.",
+    "source_mismatch": "Неизменяемый тег GitHub не совпадает с коммитом CI.",
     "asset_mutable": "GitHub Release должен быть неизменяемым (Immutable releases).",
     "asset_mismatch": "Скачанные байты или SHA-256 не совпадают с аттестацией CI.",
     "asset_unavailable": "Не удалось подтвердить GitHub Release и прочитать APK целиком.",

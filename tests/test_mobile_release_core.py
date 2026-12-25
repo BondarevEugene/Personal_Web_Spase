@@ -118,6 +118,7 @@ def test_exact_asset_verification_and_header_scope(configured, db_factory, monke
         row = r.stage(db, r.Candidate.model_validate(receipt()))[0]
         calls = []
         immutable = True
+        source_commit = row.source_commit
 
         def fake(host, target, headers, limit, deadline, **kw):
             calls.append((host, target, dict(headers), limit, kw))
@@ -128,6 +129,9 @@ def test_exact_asset_verification_and_header_scope(configured, db_factory, monke
                                 "size": len(APK), "state": "uploaded", "digest": "sha256:" + SHA}],
                 }).encode()
                 return "body", body, len(body)
+            if "/commits/refs%2Ftags%2Fv0.3.4" in target:
+                assert headers["Accept"] == "application/vnd.github.sha"
+                return "body", source_commit.encode("ascii"), 40
             if "/releases/assets/" in target:
                 return "redirect", r._redirect_url("https://release-assets.githubusercontent.com/a/b?secret=synthetic"), 0
             if host == "release-assets.githubusercontent.com":
@@ -137,12 +141,15 @@ def test_exact_asset_verification_and_header_scope(configured, db_factory, monke
 
         monkeypatch.setattr(r, "_read_http", fake)
         r.verify_asset(row, "repository")
-        assert len(calls) == 3
-        assert all("Authorization" in call[2] for call in calls[:2])
-        assert calls[2][2] == {}
+        assert len(calls) == 4
+        assert all("Authorization" in call[2] for call in calls[:3])
+        assert calls[3][2] == {}
         assert all("Authorization" not in call[2] for call in calls if call[0] != "api.github.com")
         with pytest.raises(r.ReleaseError, match="asset_unavailable"):
             r._redirect_url("https://release-assets.githubusercontent.com.evil.test/a")
+        source_commit = "b" * 40
+        with pytest.raises(r.ReleaseError, match="source_mismatch"):
+            r.verify_asset(row, "repository")
         immutable = False
         with pytest.raises(r.ReleaseError, match="asset_mutable"):
             r.verify_asset(row, "repository")

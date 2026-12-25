@@ -440,6 +440,14 @@ def verify_asset(release, visibility: Visibility):
             raise ReleaseError("asset_mismatch")
     except (KeyError, TypeError, ValueError, RecursionError):
         raise ReleaseError("asset_unavailable") from None
+    # Resolve the exact tag (not a similarly named branch) to the CI commit.
+    tag_ref = quote("refs/tags/" + tag, safe="")
+    _, tag_sha, _ = _read_http(
+        "api.github.com", f"/repos/{REPO}/commits/{tag_ref}",
+        {**api_headers, "Accept": "application/vnd.github.sha"}, 128, deadline,
+    )
+    if not hmac.compare_digest(tag_sha.strip(), release.source_commit.encode("ascii")):
+        raise ReleaseError("source_mismatch")
     if visibility == "repository":
         host = "api.github.com"
         target = f"/repos/{REPO}/releases/assets/{asset['id']}"

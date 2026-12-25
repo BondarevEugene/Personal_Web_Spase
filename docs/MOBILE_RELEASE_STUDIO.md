@@ -71,7 +71,8 @@ Actions artifacts are explicitly not downloadable update offers.
 
 Owner visits `/admin/sites/mobile` from Admin → Sites → Mobile Release Studio.
 Candidates show CI provenance and signing pin. On explicit publish confirmation,
-OmniFactory verifies the canonical tag, `immutable: true`, release asset name/size/digest,
+OmniFactory verifies the canonical tag, `immutable: true`, exact resolved tag
+commit against the CI commit, release asset name/size/digest,
 downloads the exact bytes with bounds and compares SHA-256 to the CI receipt.
 The CI token and permanent signer pin supply trusted signature/launch
 attestation; OmniFactory does not itself have the Android signing key or SDK.
