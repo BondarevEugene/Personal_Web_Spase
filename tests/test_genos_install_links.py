@@ -56,39 +56,38 @@ def test_product_cards_explain_free_pwa_and_invitation_only_apk(path):
 
 def test_public_card_and_existing_paths_render_in_chromium():
     playwright_api = pytest.importorskip("playwright.sync_api")
-    with playwright_api.sync_playwright() as playwright:
-        with playwright.chromium.launch() as browser:
-            for width in (320, 390, 1440):
-                context = browser.new_context(viewport={"width": width, "height": 900})
-                page = context.new_page()
+    with playwright_api.sync_playwright() as playwright, playwright.chromium.launch() as browser:
+        for width in (320, 390, 1440):
+            context = browser.new_context(viewport={"width": width, "height": 900})
+            page = context.new_page()
 
-                def route_local(route):
-                    parsed = urlsplit(route.request.url)
-                    if parsed.netloc != "omni.test":
-                        route.abort()
-                        return
-                    path = parsed.path + ("?" + parsed.query if parsed.query else "")
-                    response = CLIENT.get(path)
-                    route.fulfill(
-                        status=response.status_code,
-                        content_type=response.headers.get("content-type", "text/plain"),
-                        body=response.content,
-                    )
+            def route_local(route):
+                parsed = urlsplit(route.request.url)
+                if parsed.netloc != "omni.test":
+                    route.abort()
+                    return
+                path = parsed.path + ("?" + parsed.query if parsed.query else "")
+                response = CLIENT.get(path)
+                route.fulfill(
+                    status=response.status_code,
+                    content_type=response.headers.get("content-type", "text/plain"),
+                    body=response.content,
+                )
 
-                page.route("**/*", route_local)
-                for path in LANDINGS:
-                    page.goto("http://omni.test" + path, wait_until="domcontentloaded")
-                    links = page.locator(f'a[href="{INSTALL}?lang=ru"]')
-                    assert links.count() > 0, (path, width)
-                    playwright_api.expect(links.first).to_be_visible()
-                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (path, width)
-                    if path == "/":
-                        card = page.locator(".of-genos-card")
-                        playwright_api.expect(card).to_be_visible()
-                        assert card.evaluate("(el) => el.scrollWidth <= el.clientWidth + 1"), width
-                        for lang in LANGUAGES:
-                            playwright_api.expect(card.locator(f'a[hreflang="{lang}"]')).to_be_visible()
-                        playwright_api.expect(card.locator(".of-genos-platforms > span")).to_have_count(3)
-                    elif path == "/projects":
-                        playwright_api.expect(page.get_by_role("heading", name="GEN-OS", exact=True)).to_be_visible()
-                context.close()
+            page.route("**/*", route_local)
+            for path in LANDINGS:
+                page.goto("http://omni.test" + path, wait_until="domcontentloaded")
+                links = page.locator(f'a[href="{INSTALL}?lang=ru"]')
+                assert links.count() > 0, (path, width)
+                playwright_api.expect(links.first).to_be_visible()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (path, width)
+                if path == "/":
+                    card = page.locator(".of-genos-card")
+                    playwright_api.expect(card).to_be_visible()
+                    assert card.evaluate("(el) => el.scrollWidth <= el.clientWidth + 1"), width
+                    for lang in LANGUAGES:
+                        playwright_api.expect(card.locator(f'a[hreflang="{lang}"]')).to_be_visible()
+                    playwright_api.expect(card.locator(".of-genos-platforms > span")).to_have_count(3)
+                elif path == "/projects":
+                    playwright_api.expect(page.get_by_role("heading", name="GEN-OS", exact=True)).to_be_visible()
+            context.close()
