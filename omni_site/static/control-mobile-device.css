@@ -1,0 +1,16 @@
+.oc-device{max-width:520px;margin:20px auto;padding:clamp(16px,4vw,28px);display:grid;gap:13px}
+.oc-device h1,.oc-device p,.oc-device h2{margin:0}
+.oc-device p{color:var(--muted);line-height:1.55}
+.oc-icon{display:grid;place-items:center;width:54px;height:54px;background:#293955;color:#ccdcff;border:1px solid #566f98;border-radius:15px}
+.oc-icon svg{width:30px;height:30px}.oc-kicker{font:700 11px system-ui;letter-spacing:.16em}
+.oc-device h1{font-size:clamp(24px,5vw,32px);letter-spacing:-.03em}
+.oc-device form{display:grid;gap:14px}
+.oc-label{display:grid;gap:7px;font-weight:650}
+.oc-device .oc-code{width:100%;min-height:66px;border:1px solid #657ba2;border-radius:12px;background:#202632;color:#e4eeff;text-align:center;font:800 30px system-ui;letter-spacing:.35em;padding-left:.35em}
+.oc-check{display:flex;align-items:start;gap:9px;font-size:13px;color:var(--ink)}
+.oc-check input{width:19px;height:19px;flex:none;accent-color:#b4c4ff;margin:0}
+.oc-device button{min-height:48px;cursor:pointer;font:700 14px system-ui}
+.oc-result,.oc-error,.oc-metric{border:1px solid #395e51;background:#1a3028;padding:13px;border-radius:10px;color:#c7f0d6!important}
+.oc-error{border-color:#966764;background:#42272b;color:#ffd4d7!important}
+.oc-metric{display:grid;gap:4px;background:#222b38;border-color:#435976}
+.oc-metric span{font-size:12px;color:#bdcbe2}.oc-metric strong{font-size:21px}.oc-small{font-size:12px}

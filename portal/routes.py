@@ -112,12 +112,15 @@ def unsuccessful_login(key: str):
 WORKSPACE_LOGIN_TARGETS = frozenset({
     "/automation/canvas", "/automation/studio/runs", "/bots/lab",
     "/admin/bots/api", "/admin/fleet/registry", "/admin/integrations",
-    "/account/nexus", "/admin/roles", "/admin/sites/mobile", "/bots/lab/cloud-access", "/admin/integrations/clients",
+    "/account/nexus", "/admin/roles", "/admin/sites/mobile", "/account/control-device/security", "/bots/lab/cloud-access", "/admin/integrations/clients",
     "/admin/fleet/food_porn/passport/cloud", "/admin/fleet/web_factory/passport/cloud",
 })
 
 
 def _workspace_login_target(value: str) -> str:
+    # Exact public challenge correlation only; no credential or arbitrary redirect.
+    if re.fullmatch(r"/account/control-device\?request=[A-Za-z0-9_-]{32}", value, re.ASCII):
+        return value
     return value if value in WORKSPACE_LOGIN_TARGETS else ""
 
 

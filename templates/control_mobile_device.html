@@ -1,0 +1,45 @@
+{% extends "operator_console.html" %}
+{% block title %}OmniFactory Control · Безопасность{% endblock %}
+{% block section_key %}overview{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/control-mobile-device.css?v=1">{% endblock %}
+{% block content %}
+<section class="oc-device ops-module">
+  <a href="/admin">← Панель управления</a>
+  <div class="oc-icon">{{ icon('brand') }}</div>
+  <p class="oc-kicker">OMNIFACTORY · CONTROL</p>
+  {% if security %}
+  <h1>Мобильный доступ</h1>
+  <p>Приложение получает отдельную сессию только для чтения. Права владельца проверяются на каждом запросе.</p>
+  {% if revoked %}<p class="oc-result" role="status">Все мобильные доступы отозваны.</p>{% endif %}
+  <div class="oc-metric"><span>Неистёкшие мобильные сессии</span><strong>{{ count if count is not none else "Нет данных" }}</strong></div>
+  <p>Отзыв не завершает обычные веб-сессии и не изменяет данные клиентов. Устройства должны подтвердить вход снова.</p>
+  {% if count is not none %}
+  <form method="post" action="/account/control-device/security">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="oc-check"><input required type="checkbox" name="confirm" value="revoke"> Отозвать все мобильные доступы и ожидающие подтверждённые запросы</label>
+    <button class="operator-primary" type="submit">Отозвать доступы</button>
+  </form>
+  {% endif %}
+  {% else %}
+  <h1>Подключение устройства</h1>
+  <p>Введите шесть цифр с экрана приложения OmniFactory Control. Никогда не подтверждайте запрос, который не инициировали сами.</p>
+  {% if error %}<p class="oc-error" role="alert">{{ error }}</p>{% endif %}
+  {% if available %}
+  <form method="post" action="/account/control-device">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="challenge" value="{{ challenge }}">
+    <label class="oc-label">Код на телефоне<input class="oc-code" name="code" required maxlength="6" minlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="off"></label>
+    <label class="oc-check"><input required type="checkbox" name="confirm" value="approve"> Разрешаю этому устройству читать показатели платформы на срок до одного часа</label>
+    <button class="operator-primary" type="submit">Подтвердить устройство</button>
+  </form>
+  {% elif state == "approved" %}
+  <p class="oc-result" role="status">✓ Доступ подтверждён. Вернитесь в приложение и завершите вход.</p>
+  {% elif state == "consumed" %}
+  <p class="oc-result">Мобильная сессия уже выдана. Вернитесь в приложение.</p>
+  {% else %}<p>Создайте новый запрос на телефоне. Старый код не даст доступа.</p>{% endif %}
+  <div class="oc-metric"><span>Область доступа</span><strong>Только чтение</strong></div>
+  <p class="oc-small">Без клиентских персональных данных, финансов, управленческих изменений или передачи паролей. Сессия привязана к этому веб-входу.</p>
+  {% endif %}
+  <a href="/account/control-device/security">Управление мобильными доступами →</a>
+</section>
+{% endblock %}
