@@ -82,3 +82,21 @@ signing and private distribution are agreed.
 Server needs the new migration `20261225_portal_59_control`, durable existing
 OmniFactory PostgreSQL/Neon, existing owner/operator configuration. No new
 external credentials or personal data are required for browser handoff.
+
+## Further identity linking (not activated in this pilot)
+
+The canonical identity remains the existing OmniFactory `Customer.id`.
+Browser-to-mobile pairing issues a scoped grant to that exact record; it
+never registers a new account or crosses into GEN-OS's separate identity DB.
+The current browser login is the only authentication channel used here.
+
+Future Google/Gmail, Facebook and email or recovery-key sign-in should map
+explicitly verified identities to the same customer identifier, on the web
+server: provider issuer + stable subject (unique), verified OAuth state/nonce
+and appropriate proof of control, with an authenticated session plus explicit
+re-authentication before linking or unlinking. Do not auto-link by matching
+email, display name, phone number or claims from the mobile UI. Recovery keys
+and financial/privileged step-up must remain separate, revocable and scoped;
+do not transmit raw keys in URLs or store them in the app. Never use the
+GEN-OS pilot key as an OmniFactory credential. Provider configuration and a
+separate tested release are required before these methods appear as active.

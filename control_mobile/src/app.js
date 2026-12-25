@@ -52,7 +52,7 @@ function releases(){
 }
 function profile(){
  return panel('profile','<div class="profile-icon">'+icon('profile')+'</div><div class="line"><span>'+t('scope')+'</span><b>'+t('owner')+' · '+t('read_only')+'</b></div><div class="line"><span>'+t('expires')+'</span><b>'+format(data.security.expires_at)+'</b></div><div class="line"><span>'+t('version')+'</span><b>0.1.0</b></div><p class="hint">'+t('security_hint')+'</p>'+btn('security','open_security'))+
- panel('lang',language())+'<section class="panel stack"><p class="hint">'+t('no_pii')+'</p><button class="secondary" data-logout>'+t(demo?'demo_end':'logout')+'</button></section>';
+ panel('identity','<p class="hint">'+t('identity_hint')+'</p>')+panel('lang',language())+'<section class="panel stack"><p class="hint">'+t('no_pii')+'</p><button class="secondary" data-logout>'+t(demo?'demo_end':'logout')+'</button></section>';
 }
 const views={overview,bots,sites,releases,profile};
 function render(){
@@ -84,7 +84,7 @@ async function api(path,method='GET',body){
 }
 async function run(task){
  if(busy)return;const g=generation;busy=true;error='';render();
- try{await task(g)}catch(e){if(g!==generation)return;const code=e.message||'offline';if(token&&['forbidden','expired'].includes(code))clear('expired');else error=code}
+ try{await task(g)}catch(e){if(g!==generation)return;const code=['offline','invalid','native_only','pending','forbidden','expired','used','locked','too_many_sessions','retry','unavailable'].includes(e.message)?e.message:'invalid';if(token&&['forbidden','expired'].includes(code))clear('expired');else error=code}
  finally{if(g===generation){busy=false;render()}}
 }
 async function refresh(g){

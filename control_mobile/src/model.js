@@ -14,12 +14,12 @@ export function deviceUrl(challenge){
  return ORIGIN+'/account/control-device?request='+encodeURIComponent(challenge);
 }
 export function pairing(value){
- if(!value||!(/^[A-Za-z0-9_-]{32}$/).test(value.challenge)||!(/^[0-9]{6}$/).test(value.code)||
+ if(!value||typeof value.challenge!=='string'||typeof value.code!=='string'||!(/^[A-Za-z0-9_-]{32}$/).test(value.challenge)||!(/^[0-9]{6}$/).test(value.code)||
     !Number.isInteger(value.expires_in)||value.expires_in<1||value.expires_in>300)throw Error('invalid');
  return {challenge:value.challenge,code:value.code,expires_in:value.expires_in};
 }
 export function session(value){
- if(!value||!(/^ocm_[A-Za-z0-9_-]{43}$/).test(value.token)||!Number.isInteger(value.expires_in)||value.expires_in<1||value.expires_in>3600)throw Error('invalid');
+ if(!value||typeof value.token!=='string'||!(/^ocm_[A-Za-z0-9_-]{43}$/).test(value.token)||!Number.isInteger(value.expires_in)||value.expires_in<1||value.expires_in>3600)throw Error('invalid');
  return {token:value.token,expires_in:value.expires_in};
 }
 const num=v=>Number.isInteger(v)&&v>=0&&v<=Number.MAX_SAFE_INTEGER?v:null;
