@@ -1,0 +1,35 @@
+name: GEN-OS public access links
+on:
+  pull_request:
+    paths:
+      - "index.html"
+      - "templates/projects.html"
+      - "omni_site/templates/_public_footer.html"
+      - "omni_site/templates/case_library.html"
+      - "omni_site/templates/studio.html"
+      - "omni_site/static/home_showcase.css"
+      - "omni_site/static/home_page.bundle.css"
+      - "tests/test_genos_install_links.py"
+      - ".github/workflows/genos_install_links.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-install-links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      OMNI_PORTAL_DATABASE_URL: sqlite:///./genos_install_quality.sqlite3
+      OMNI_PORTAL_MIGRATION_URL: sqlite:///./genos_install_quality.sqlite3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -r requirements.txt "pytest>=8,<10" "ruff>=0.9,<1" "playwright>=1.50,<2"
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m ruff check tests/test_genos_install_links.py
+      - run: python -m scripts.build_home_page_css --check
+      - run: python -m alembic -c portal_alembic.ini upgrade head
+      - run: python -m pytest -q tests/test_genos_install_links.py tests/test_public_case_library.py tests/test_public_design_system_navigation.py

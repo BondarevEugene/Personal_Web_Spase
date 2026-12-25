@@ -755,4 +755,30 @@ body.of-home {
 @media(prefers-reduced-motion:reduce) { .of-home .of-primary { transition:none } }
 
 @media(max-width:670px) { .of-offer:not(:has(input:checked)) dl,.of-offer:not(:has(input:checked)) nav { display:none } }
+
+/* Separate first-party mobile product, not a new sales or admin route. */
+.of-genos-card {
+  display:grid;grid-template-columns:minmax(0,.72fr) minmax(0,1.6fr);align-items:center;
+  gap:clamp(1rem,3vw,2.5rem);min-width:0;margin-top:1.25rem;
+  padding:clamp(1.15rem,3vw,2.4rem);border:1px solid #605b4e;border-radius:28px;
+  background:radial-gradient(ellipse at 10% 0%,#283031,#181c21 58%);
+}
+.of-genos-identity { min-width:0;display:grid;justify-items:center;gap:12px;color:#f1e1c5;padding:10px }
+.of-genos-identity svg { width:min(100%,180px);height:auto }
+.of-genos-identity div { display:grid;gap:6px;text-align:center }
+.of-genos-identity span { font:750 1.8rem/1.08 system-ui,sans-serif;letter-spacing:.1em }
+.of-genos-identity small { color:#c2cdd0;font-size:.65rem;letter-spacing:.12em }
+.of-genos-copy { min-width:0;display:grid;gap:.9rem }
+.of-genos-copy h3 { color:#f3f1eb;font:650 clamp(1.36rem,2.8vw,2.15rem)/1.18 system-ui,sans-serif;margin:0;letter-spacing:-.035em }
+.of-genos-copy p { color:#c9d5d8;line-height:1.6;margin:0 }
+.of-genos-platforms { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem }
+.of-genos-platforms>span { display:grid;align-content:start;gap:.3rem;min-width:0;padding:.82rem;border:1px solid #556568;background:#161e23;border-radius:13px }
+.of-genos-platforms strong { font-size:.82rem;color:#e9d4ac }
+.of-genos-platforms small,.of-genos-note { font-size:.76rem;line-height:1.45;color:#c1cdd3;overflow-wrap:anywhere }
+.of-genos-actions { display:flex;align-items:center;gap:.75rem;flex-wrap:wrap }
+.of-genos-actions nav { display:flex;align-items:center;gap:.75rem;flex-wrap:wrap }
+.of-genos-actions nav a { min-height:44px;display:inline-flex;align-items:center;color:#bfe4de;text-decoration:underline;text-underline-offset:3px;font-weight:650;font-size:.83rem }
+.of-genos-actions a:focus-visible { outline:2px solid #efd4a5;outline-offset:4px }
+@media(max-width:820px) { .of-genos-platforms{grid-template-columns:minmax(0,1fr)} }
+@media(max-width:670px) { .of-genos-card{grid-template-columns:minmax(0,1fr)} .of-genos-identity{grid-template-columns:auto minmax(0,1fr);justify-items:start;align-items:center;padding:0;gap:12px} .of-genos-identity svg{width:84px}.of-genos-identity div{text-align:left}.of-genos-identity span{font-size:1.45rem}.of-genos-identity small{font-size:.60rem}.of-genos-actions .of-primary{width:100%;justify-content:center} }
 /* END home_showcase.css */
