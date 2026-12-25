@@ -423,6 +423,10 @@ def verify_asset(release, visibility: Visibility):
         meta = json.loads(raw)
         if meta["tag_name"] != tag or meta["draft"] is not False or not isinstance(meta["assets"], list):
             raise ReleaseError("asset_unavailable")
+        if meta.get("immutable") is not True:
+            # Browser handoff cannot pin the bytes at install time; GitHub must
+            # guarantee the published tag and assets cannot be substituted.
+            raise ReleaseError("asset_mutable")
         matches = [asset for asset in meta["assets"]
                    if isinstance(asset, dict) and asset.get("name") == filename]
         if len(matches) != 1:

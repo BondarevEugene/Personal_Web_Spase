@@ -117,12 +117,13 @@ def test_exact_asset_verification_and_header_scope(configured, db_factory, monke
     with db_factory() as db:
         row = r.stage(db, r.Candidate.model_validate(receipt()))[0]
         calls = []
+        immutable = True
 
         def fake(host, target, headers, limit, deadline, **kw):
             calls.append((host, target, dict(headers), limit, kw))
             if "/releases/tags/" in target:
                 body = json.dumps({
-                    "tag_name": "v0.3.4", "draft": False,
+                    "tag_name": "v0.3.4", "draft": False, "immutable": immutable,
                     "assets": [{"id": 42, "name": "GEN-OS.apk", "browser_download_url": row.url,
                                 "size": len(APK), "state": "uploaded", "digest": "sha256:" + SHA}],
                 }).encode()
@@ -142,6 +143,9 @@ def test_exact_asset_verification_and_header_scope(configured, db_factory, monke
         assert all("Authorization" not in call[2] for call in calls if call[0] != "api.github.com")
         with pytest.raises(r.ReleaseError, match="asset_unavailable"):
             r._redirect_url("https://release-assets.githubusercontent.com.evil.test/a")
+        immutable = False
+        with pytest.raises(r.ReleaseError, match="asset_mutable"):
+            r.verify_asset(row, "repository")
         monkeypatch.delenv(r.GITHUB_TOKEN_ENV)
         with pytest.raises(r.ReleaseError, match="repo_token_missing"):
             r.verify_asset(row, "repository")

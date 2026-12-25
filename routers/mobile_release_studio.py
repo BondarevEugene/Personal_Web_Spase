@@ -28,6 +28,7 @@ STATUS = {
     "discarded": "Кандидат архивирован.",
     "conflict": "Состояние уже изменилось. Сверьте версии перед повторным действием.",
     "signer_mismatch": "Нет настроенной постоянной подписи CI либо отпечатки не совпадают.",
+    "asset_mutable": "GitHub Release должен быть неизменяемым (Immutable releases).",
     "asset_mismatch": "Скачанные байты или SHA-256 не совпадают с аттестацией CI.",
     "asset_unavailable": "Не удалось подтвердить GitHub Release и прочитать APK целиком.",
     "repo_token_missing": "Не настроен отдельный доступ только для чтения закрытых GEN-OS Release.",

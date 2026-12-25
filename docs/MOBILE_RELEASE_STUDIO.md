@@ -12,6 +12,9 @@ published merely because the build succeeded. iOS distribution is not connected.
   allowlisted operator who is also Nexus owner.
 - Retain the permanent Android signing key in a protected CI secret. Never
   put it in Git, an artifact, a web form or the OmniFactory DB.
+- Enable **Immutable releases** in GEN-OS repository settings. The published
+  release must report `immutable: true` through the GitHub REST API so a browser
+  handoff cannot later serve a replaced tag/asset.
 - On OmniFactory Railway set `OMNI_GENOS_ANDROID_SIGNER_SHA256` (lowercase hex
   certificate digest), `OMNI_MOBILE_RELEASE_INGEST_TOKEN` (32–128 URL-safe
   random characters). Set the corresponding CI token in GEN-OS separately.
@@ -68,7 +71,7 @@ Actions artifacts are explicitly not downloadable update offers.
 
 Owner visits `/admin/sites/mobile` from Admin → Sites → Mobile Release Studio.
 Candidates show CI provenance and signing pin. On explicit publish confirmation,
-OmniFactory verifies the canonical tag, release asset name/size/digest,
+OmniFactory verifies the canonical tag, `immutable: true`, release asset name/size/digest,
 downloads the exact bytes with bounds and compares SHA-256 to the CI receipt.
 The CI token and permanent signer pin supply trusted signature/launch
 attestation; OmniFactory does not itself have the Android signing key or SDK.
@@ -97,8 +100,8 @@ the current browser handoff is not such a downloader.
 
 A withdrawn offer returns 404 and retains the highest published versionCode.
 Already installed versions are not changed; to remediate, release a fixed build
-with a **higher** versionCode. Every candidate, publication, rejection or
-withdrawal is recorded without sensitive credentials. Existing version/asset
+with a **higher** versionCode. Accepted candidates, completed publication, asset verification failures and
+withdrawal are recorded without sensitive credentials. Existing version/asset
 metadata cannot be edited in place. Only the public offer pointer changes.
 
 ## Test boundaries
