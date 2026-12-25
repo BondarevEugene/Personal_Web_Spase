@@ -1,0 +1,10 @@
+{
+  "appId": "ua.omnifactory.control.mobile",
+  "appName": "OmniFactory Control",
+  "webDir": "dist",
+  "backgroundColor": "#11171d",
+  "loggingBehavior": "none",
+  "server": {"hostname": "localhost", "androidScheme": "https", "cleartext": false},
+  "android": {"allowMixedContent": false, "webContentsDebuggingEnabled": false, "backgroundColor": "#11171d"},
+  "plugins": {"CapacitorHttp": {"enabled": false}}
+}
