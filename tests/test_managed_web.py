@@ -29,6 +29,12 @@ ANALYTICS = {"available": True, "reason": None, "period_days": 30,
              "campaigns": [{"source": "instagram", "medium": "paid", "campaign": "genesis_1",
                             "landing_views": 10}], "truncated": False}
 
+LAUNCH = {"revision": 1, "flags": {"google_calendar": True, "jooble": True},
+          "configured": {"google": True, "facebook": False, "email": False, "google_calendar": False,
+                         "jooble": False, "telegram": False, "telegram_dispatch": False,
+                         "notification_worker": False},
+          "access": "invitation_only", "key_login": True, "delivery_verified": False}
+
 
 def _owner(monkeypatch):
     client = operator(monkeypatch)
@@ -65,6 +71,10 @@ def test_registry_private_with_seed_and_navigation(db_ready, monkeypatch):  # no
     assert response.status_code == 200 and "не настроен" in response.text
     assert "Репозиторий" in response.text and "Кабинет GEN-OS" in response.text
     assert admin.get(PAGE + "?tab=cms").status_code == 403
+    assert admin.get(PAGE + "?tab=launch").status_code == 403
+    assert admin.get(PAGE + "/api/launch").status_code == 403
+    assert admin.post(PAGE + "/launch/settings", data={"revision": 1, "csrf_token": _csrf(admin),
+           "confirm": "apply", "google_calendar": "off", "jooble": "on"}).status_code == 403
     assert admin.get(PAGE + "/api/content").status_code == 403
     assert guest.get(PAGE + "/api/status").status_code == 401
     assert admin.get(PAGE + "/api/private").status_code == 404
@@ -147,6 +157,38 @@ def test_owner_cms_and_service_tabs(db_ready, monkeypatch):  # noqa: F811
     assert SECRET not in spec.text
 
 
+def test_owner_launch_settings_only_and_explicit_confirmation(db_ready, monkeypatch):  # noqa: F811
+    client = _owner(monkeypatch)
+    monkeypatch.setenv(web.TOKEN_ENV, SECRET)
+    state = {**LAUNCH, "flags": dict(LAUNCH["flags"])}
+    writes = []
+
+    def fake(method, endpoint, payload=None):
+        if endpoint == "launch":
+            return state
+        assert endpoint == "launch/settings" and method == "POST"
+        writes.append(payload)
+        if state["revision"] != payload["revision"]:
+            raise web.ManagementError("conflict")
+        state["revision"] += 1
+        state["flags"] = payload["flags"]
+        return state
+
+    monkeypatch.setattr(web, "call", fake)
+    response = client.get(PAGE + "?tab=launch")
+    assert response.status_code == 200 and "По приглашениям" in response.text
+    assert "Сохранить настройки" in response.text and SECRET not in response.text
+    data = {"revision": 1, "csrf_token": _csrf(client), "google_calendar": "off", "jooble": "on"}
+    assert client.post(PAGE + "/launch/settings", data=dict(data, confirm="no")).status_code == 422
+    assert client.post(PAGE + "/launch/settings", data=dict(data, csrf_token="bad", confirm="apply")).status_code == 403
+    assert not writes
+    response = client.post(PAGE + "/launch/settings", data=dict(data, confirm="apply"))
+    assert "Настройки функций сохранены" in response.text
+    assert state["flags"] == {"google_calendar": False, "jooble": True}
+    assert "Ревизия изменилась" in client.post(PAGE + "/launch/settings", data=dict(
+        data, csrf_token=_csrf(client), confirm="apply")).text
+
+
 def test_proxy_allowlist_bounds_schema_and_no_token_echo(monkeypatch):
     monkeypatch.setenv(web.TOKEN_ENV, SECRET)
     original = httpx.Client
@@ -198,7 +240,7 @@ def test_mobile_and_desktop_product_navigation(db_ready, monkeypatch):  # noqa: 
     api = pytest.importorskip("playwright.sync_api")
     admin = _owner(monkeypatch)
     monkeypatch.setenv(web.TOKEN_ENV, SECRET)
-    payloads = {"status": STATUS, "catalog": CATALOG, "analytics": ANALYTICS,
+    payloads = {"status": STATUS, "catalog": CATALOG, "analytics": ANALYTICS, "launch": LAUNCH,
                 "content": {"revision": 2, "published_revision": 1, "draft": VALUES,
                             "published": VALUES, "defaults": VALUES}}
     payloads["content/history"] = {"revision": 2, "published_revision": 1, "retention": 50,
@@ -234,6 +276,9 @@ def test_mobile_and_desktop_product_navigation(db_ready, monkeypatch):  # noqa: 
                     page.get_by_text("1016", exact=True).wait_for(state="visible")
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     tabs = page.get_by_role("navigation", name="Управление GEN-OS")
+                    tabs.get_by_role("link", name="Управление", exact=True).click()
+                    page.get_by_role("button", name="Сохранить настройки").wait_for(state="visible")
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     tabs.get_by_role("link", name="CMS", exact=True).click()
                     page.get_by_role("button", name="Сохранить черновик").wait_for(state="visible")
                     page.get_by_role("heading", name="История публикаций").wait_for(state="visible")

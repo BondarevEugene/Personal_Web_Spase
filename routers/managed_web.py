@@ -29,7 +29,7 @@ PRIVATE = {
     "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; "
                                "form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
 }
-TABS = {"overview": "Паспорт", "cms": "CMS", "ads": "Реклама", "api": "API"}
+TABS = {"overview": "Паспорт", "launch": "Управление", "cms": "CMS", "ads": "Реклама", "api": "API"}
 MESSAGES = {
     "unconfigured": "Защищённое соединение с GEN-OS пока не настроено.",
     "unavailable": "Ответ GEN-OS не подтверждён. Сначала прочитайте актуальное состояние; не повторяйте запись вслепую.",
@@ -42,6 +42,7 @@ MESSAGES = {
     "restored": "Версия восстановлена в черновик. Публичная страница не изменена.",
     "unsupported": "Текущая версия GEN-OS ещё не поддерживает историю и восстановление.",
     "not_checked": "Не проверялось",
+    "launch_saved": "Настройки функций сохранены в GEN-OS.",
 }
 
 
@@ -85,6 +86,8 @@ def _read(endpoint):
     try:
         return web.call("GET", endpoint), ""
     except web.ManagementError as exc:
+        if endpoint == "launch" and exc.code == "unsupported":
+            return None, "Модуль управления функциями появится после обновления GEN-OS."
         return None, MESSAGES.get(exc.code, MESSAGES["unavailable"])
 
 
@@ -138,14 +141,16 @@ def passport(
         observation = db.get(observations.ManagedWebObservation, "gen-os")
     if tab not in TABS:
         raise HTTPException(404)
-    if tab == "cms" and not is_nexus_owner(user):
-        raise HTTPException(403, "CMS доступна только владельцу платформы")
+    if tab in ("cms", "launch") and not is_nexus_owner(user):
+        raise HTTPException(403, "Доступно только владельцу платформы")
     payload = catalog = history = selected_history = None
     error = link = history_error = ""
     if tab == "overview" and check:
         payload, error = _read("status")
         if payload:
             catalog, error = _read("catalog")
+    elif tab == "launch":
+        payload, error = _read("launch")
     elif tab == "cms":
         payload, error = _read("content")
         if payload:
@@ -167,12 +172,13 @@ def passport(
     elif tab == "api" and method:
         if method not in web.READS:
             raise HTTPException(404)
-        if method.startswith("content") and not is_nexus_owner(user):
+        if method.startswith(("content", "launch")) and not is_nexus_owner(user):
             raise HTTPException(403)
         payload, error = _read(method)
     return _page(
         request, user, resource, registry=False, tab=tab, status=payload if tab == "overview" else None,
         catalog=catalog, content=payload if tab == "cms" else None,
+        launch=payload if tab == "launch" else None,
         analytics=payload if tab == "ads" else None, preview=payload if tab == "api" else None,
         method=method, error=error, message=MESSAGES.get(result, ""), link=link,
         source=source, medium=medium, campaign=campaign, observation=observation,
@@ -186,7 +192,7 @@ def service_read(request: Request, endpoint: str):
         user = require_operator(request, db)
     if endpoint not in web.READS:
         raise HTTPException(404)
-    if endpoint.startswith("content") and not is_nexus_owner(user):
+    if endpoint.startswith(("content", "launch")) and not is_nexus_owner(user):
         raise HTTPException(403)
     payload, error = _read(endpoint)
     return JSONResponse(
@@ -220,17 +226,17 @@ def _owner_post(request, csrf_token):
     with session_factory()() as db:
         user = require_operator(request, db)
         if not is_nexus_owner(user):
-            raise HTTPException(403, "CMS доступна только владельцу платформы")
+            raise HTTPException(403, "Доступно только владельцу платформы")
         verify_csrf(request, csrf_token)
 
 
-def _submit(endpoint, payload, success):
+def _submit(endpoint, payload, success, *, tab="cms"):
     try:
         web.call("POST", endpoint, payload)
         result = success
     except web.ManagementError as exc:
         result = exc.code if exc.code in MESSAGES else "unavailable"
-    return RedirectResponse(f"{GENOS}?tab=cms&result={result}", status_code=303, headers=PRIVATE)
+    return RedirectResponse(f"{GENOS}?tab={tab}&result={result}", status_code=303, headers=PRIVATE)
 
 
 @router.post("/gen-os/cms/draft")
@@ -272,3 +278,19 @@ def restore_draft(
     if confirm != "restore":
         raise HTTPException(422, "Подтвердите замену черновика")
     return _submit("content/restore", {"revision": revision, "source_revision": source_revision}, "restored")
+
+
+@router.post("/gen-os/launch/settings")
+def save_launch(
+    request: Request, csrf_token: str = Form(..., max_length=200),
+    revision: int = Form(..., ge=0, le=2**53),
+    google_calendar: str = Form(..., max_length=5),
+    jooble: str = Form(..., max_length=5),
+    confirm: str = Form(..., max_length=16),
+):
+    _owner_post(request, csrf_token)
+    if confirm != "apply" or google_calendar not in ("on", "off") or jooble not in ("on", "off"):
+        raise HTTPException(422, "Подтвердите настройки функций")
+    return _submit("launch/settings", {"revision": revision, "flags": {
+        "google_calendar": google_calendar == "on", "jooble": jooble == "on",
+    }}, "launch_saved", tab="launch")

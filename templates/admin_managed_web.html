@@ -74,7 +74,7 @@
 <nav class="mw-tabs" aria-label="Управление {{ product_title }}">
 <a href="/admin/sites">← Реестр</a>
 {% if is_owner and not numerology %}<a href="/admin/sites/mobile">Mobile Release Studio</a>{% endif %}
-{% for key, label in tabs.items() if (not numerology and (key != "cms" or is_owner)) or (numerology and key == "overview") %}<a href="{{ product_path }}{% if not numerology %}?tab={{ key }}{% endif %}"{% if tab == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+{% for key, label in tabs.items() if (not numerology and (key not in ("cms", "launch") or is_owner)) or (numerology and key == "overview") %}<a href="{{ product_path }}{% if not numerology %}?tab={{ key }}{% endif %}"{% if tab == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
 {% if error %}<p class="mw-alert" role="status">{{ error }}</p>{% endif %}
 {% if message %}<p class="mw-alert" role="status">{{ message }}</p>{% endif %}
@@ -115,11 +115,35 @@
 {% if catalog %}<dl class="mw-facts">{{ field("Профессии", catalog.occupations) }}{{ field("Навыки / инструменты", catalog.skills) }}{{ field("Методики разума", catalog.methods) }}{{ field("Профессии с методикой", catalog.occupations_with_method) }}{{ field("Практики тела", catalog.body_exercises) }}{{ field("Практики души", catalog.soul_practices) }}</dl><p>Источник: {{ catalog.source }}. Покрытие методиками не означает полную квалификацию.</p>{% else %}<p>Нет подтверждённых размеров справочника. Обновите снимок.</p>{% endif %}
 <p>Личные данные, авторизация и прогресс пользователей остаются в GEN-OS. Ни доступа к их БД, ни копирования записей в OmniFactory.</p></section>
 <section class="ops-module mw-panel"><h2>Рабочие модули</h2><div class="ops-tool-grid">
-{% if is_owner %}<a class="operator-link" href="?tab=cms"><strong>CMS / SEO</strong>{{ icon('arrow') }}</a>{% endif %}
+{% if is_owner %}<a class="operator-link" href="?tab=launch"><strong>Доступ и функции GEN-OS</strong>{{ icon('arrow') }}</a><a class="operator-link" href="?tab=cms"><strong>CMS / SEO</strong>{{ icon('arrow') }}</a>{% endif %}
 <a class="operator-link" href="?tab=ads"><strong>Реклама и входящий трафик</strong>{{ icon('arrow') }}</a>
 <a class="operator-link" href="?tab=api"><strong>API / диагностика</strong>{{ icon('arrow') }}</a>
 <a class="operator-link" href="{{ product_url }}/account?lang=ru" rel="noreferrer"><strong>Кабинет GEN-OS</strong>{{ icon('arrow') }}</a></div></section>
 {% endif %}
+{% elif tab == "launch" %}
+<section class="ops-module mw-panel"><header class="mw-title"><div><h2>Доступ и готовность подключения</h2><p>Данные проверяются непосредственно в GEN-OS. Признак настройки не гарантирует доступность внешнего провайдера.</p></div><a href="?tab=launch">Обновить ↻</a></header>
+{% if launch %}
+<div class="mw-status-grid">
+<div><span>Доступ</span><strong>По приглашениям</strong><small>Резервный ключ доступен · открытой регистрации нет</small></div>
+{% for key, label in [("google", "Google / Gmail"), ("facebook", "Facebook"), ("email", "Электронная почта"), ("telegram", "Telegram"), ("telegram_dispatch", "Разрешение рассылки"), ("notification_worker", "Рабочий процесс уведомлений")] %}
+<div><span>{{ label }}</span><strong>{{ "Настроено" if launch.configured[key] else "Не настроено" }}</strong><small>{{ "Доставка по времени не проверена" if key in ("telegram_dispatch","notification_worker") else "Только проверка конфигурации" }}</small></div>
+{% endfor %}
+</div>
+<p>Методы входа, аккаунты и личный прогресс не изменяются из этого экрана. Провайдеры настраиваются на сервере; ключи и секреты не передаются в OmniFactory.</p>
+</section>
+<section class="ops-module mw-panel"><h2>Включение и пауза внешних функций</h2>
+<p>Можно временно отключать новые обращения к провайдеру. Уже сохранённые события, прогресс, выгрузка календаря и прямые ссылки на вакансии остаются доступны. Для включения нужен отдельно настроенный провайдер.</p>
+<form class="mw-form" method="post" action="/admin/sites/gen-os/launch/settings">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="revision" value="{{ launch.revision }}">
+{% for key, label in [("google_calendar", "Google Calendar"), ("jooble", "Поиск вакансий Jooble")] %}
+<label>{{ label }} · {{ "Настроено" if launch.configured[key] else "Не настроено" }}
+<select name="{{ key }}"><option value="on"{% if launch.flags[key] %} selected{% endif %}>Разрешено</option><option value="off"{% if not launch.flags[key] %} selected{% endif %}>На паузе</option></select></label>
+{% endfor %}
+<label class="mw-confirm"><input type="checkbox" name="confirm" value="apply" required> Подтверждаю изменение доступности</label>
+<button type="submit">Сохранить настройки</button>
+</form><p class="mw-footnote">Ревизия {{ launch.revision }} · без перезапуска и без передачи данных клиентов.</p>
+{% else %}<p>{{ error or "Модуль управления ещё не подключён на стороне GEN-OS." }}</p>{% endif %}
+</section>
 {% elif tab == "cms" %}
 <section class="ops-module mw-panel"><h2>Редакция публичной страницы</h2><p>Русская версия первого экрана и SEO. Черновик отдельно от публикации; личный кабинет не изменяется.</p>
 {% if content %}
@@ -180,10 +204,10 @@
 {% else %}<p>Данные пока недоступны. Отсутствие данных не означает нулевой трафик.</p>{% endif %}
 <p>Это агрегированные запросы, а не уникальные люди, продажи или результаты рекламных кабинетов. Платные кампании, бюджеты и списания не запускаются из этого модуля.</p></section>
 {% elif tab == "api" %}
-<section class="ops-module mw-panel"><h2>Контракт GEN-OS v1</h2><p><code>{{ api_base }}</code> · HTTPS, серверная авторизация Bearer; ключи не выводятся в браузер. Запись разрешена только через CMS с подтверждением.</p>
+<section class="ops-module mw-panel"><h2>Контракт GEN-OS v1</h2><p><code>{{ api_base }}</code> · HTTPS, серверная авторизация Bearer; ключи не выводятся в браузер. Запись разрешена только владельцу через CMS и настройки функций с подтверждением.</p>
 <div class="mw-scroll"><table><thead><tr><th>Метод</th><th>Маршрут</th><th>Назначение</th><th>Действие</th></tr></thead><tbody>
-{% for verb, path, description, key in docs if not (path.startswith('/content') and not is_owner) %}
-<tr><td><span class="mw-verb">{{ verb }}</span></td><td><code>{{ path }}</code></td><td>{{ description }}</td><td>{% if key %}<a href="?tab=api&amp;method={{ key }}">Проверить</a>{% elif is_owner %}<a href="?tab=cms">CMS</a>{% endif %}</td></tr>{% endfor %}
+{% for verb, path, description, key in docs if not ((path.startswith('/content') or path.startswith('/launch')) and not is_owner) %}
+<tr><td><span class="mw-verb">{{ verb }}</span></td><td><code>{{ path }}</code></td><td>{{ description }}</td><td>{% if key %}<a href="?tab=api&amp;method={{ key }}">Проверить</a>{% elif is_owner %}<a href="?tab={{ 'launch' if path.startswith('/launch') else 'cms' }}">{{ "Управление" if path.startswith("/launch") else "CMS" }}</a>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>
 {% if preview is not none %}<h3>Ответ · {{ method }}</h3><pre>{{ preview | tojson(indent=2) }}</pre><a href="/admin/sites/gen-os/api/{{ method }}">JSON для оператора</a>{% endif %}
 <p>401/403 — нет прав; 409 — устаревшая ревизия; 503 — соединение недоступно. Клиентские записи не являются частью этого контракта.</p></section>

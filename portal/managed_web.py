@@ -68,6 +68,31 @@ class Status(Payload):
     extensions: list[Literal["content_history", "analytics_totals"]] = Field(default_factory=list, max_length=8)
 
 
+class LaunchFlags(Payload):
+    google_calendar: bool
+    jooble: bool
+
+
+class LaunchConfigured(Payload):
+    google: bool
+    facebook: bool
+    email: bool
+    google_calendar: bool
+    jooble: bool
+    telegram: bool
+    telegram_dispatch: bool
+    notification_worker: bool
+
+
+class Launch(Payload):
+    revision: Number
+    flags: LaunchFlags
+    configured: LaunchConfigured
+    access: Literal["invitation_only"]
+    key_login: Literal[True]
+    delivery_verified: Literal[False]
+
+
 class Content(Payload):
     revision: Number
     published_revision: Number
@@ -127,8 +152,8 @@ class Analytics(Payload):
 
 
 READS = {"status": Status, "catalog": Catalog, "content": Content, "analytics": Analytics,
-         "content/history": History}
-WRITES = {"content/draft": Content, "content/publish": Content, "content/restore": Content}
+         "content/history": History, "launch": Launch}
+WRITES = {"content/draft": Content, "content/publish": Content, "content/restore": Content, "launch/settings": Launch}
 DOCS = (
     ("GET", "/status", "Доступность и версия контракта", "status"),
     ("GET", "/catalog", "Реальные размеры справочников и покрытие навыков", "catalog"),
@@ -137,6 +162,8 @@ DOCS = (
     ("POST", "/content/publish", "Опубликовать явным действием: revision", ""),
     ("GET", "/content/history", "История публикаций и исходный текст", "content/history"),
     ("POST", "/content/restore", "Вернуть публикацию в черновик: revision, source_revision", ""),
+    ("GET", "/launch", "Готовность подключения и действующие ограничения", "launch"),
+    ("POST", "/launch/settings", "Обратимые переключатели внешних функций", ""),
     ("GET", "/analytics", "Агрегированные рекламные переходы без идентификации", "analytics"),
 )
 
@@ -181,7 +208,8 @@ def call(method: str, endpoint: str, body: dict | None = None) -> dict:
         raise ManagementError("unconfigured" if schema is not None else "invalid")
     if method == "POST":
         expected = ({"revision", "values"} if endpoint == "content/draft" else
-                    {"revision", "source_revision"} if endpoint == "content/restore" else {"revision"})
+                    {"revision", "source_revision"} if endpoint == "content/restore" else
+                    {"revision", "flags"} if endpoint == "launch/settings" else {"revision"})
         if not isinstance(body, dict) or set(body) != expected or type(body["revision"]) is not int:
             raise ManagementError("invalid")
         if not 0 <= body["revision"] <= 2**53:
@@ -189,6 +217,10 @@ def call(method: str, endpoint: str, body: dict | None = None) -> dict:
         if endpoint == "content/restore" and (type(body["source_revision"]) is not int
                                                or not 0 <= body["source_revision"] <= 2**53):
             raise ManagementError("invalid")
+        if endpoint == "launch/settings":
+            flags = body["flags"]
+            if type(flags) is not dict or set(flags) != {"google_calendar", "jooble"} or any(type(v) is not bool for v in flags.values()):
+                raise ManagementError("invalid")
         if endpoint == "content/draft":
             if not isinstance(body["values"], dict):
                 raise ManagementError("invalid")
@@ -208,7 +240,7 @@ def call(method: str, endpoint: str, body: dict | None = None) -> dict:
                 raise ManagementError("unauthorized")
             if response.status_code == 503:
                 raise ManagementError("unavailable")
-            if response.status_code == 404 and endpoint in ("content/history", "content/restore"):
+            if response.status_code == 404 and endpoint in ("content/history", "content/restore", "launch", "launch/settings"):
                 raise ManagementError("unsupported")
             if response.status_code in (400, 422):
                 raise ManagementError("invalid")
