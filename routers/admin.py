@@ -47,6 +47,7 @@ from portal.models import (
     Organization,
     SupportTicket,
 )
+from portal.nexus import is_nexus_owner
 from portal.security import issue_csrf, new_csrf_token, verify_csrf
 from portal.support_admin import operator_ids, require_operator
 from portal.support_attention import support_reply_queue
@@ -106,7 +107,7 @@ def admin_center(request: Request, check_bots: bool = False):
         request, "admin_center.html", metrics=metrics, due_rows=due_rows, due_count=due_count,
         support_rows=support_rows, waiting_count=waiting_count, fleet_count=fleet_count, fleet_error=fleet_error,
         ending_count=ending_count, ending_rows=ending_rows, priorities=PRIORITIES, today=today,
-        finance_enabled=finance_enabled, signals=signals, signal_error=bool(signal_error), signals_checked=check_bots, signal_labels=BOT_SIGNALS,
+        finance_enabled=finance_enabled, is_owner=is_nexus_owner(operator), signals=signals, signal_error=bool(signal_error), signals_checked=check_bots, signal_labels=BOT_SIGNALS,
     )
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Robots-Tag"] = "noindex"

@@ -29,6 +29,7 @@ from routers.platform_roles import router as platform_roles_router
 from routers.client_cloud import router as client_cloud_router
 from routers.cloud_hub import router as cloud_hub_router
 from routers.managed_web import router as managed_web_router
+from routers.mobile_release_studio import router as mobile_release_studio_router
 from routers.bot_directory import api as bot_directory_api, pages as bot_directory_pages
 
 from pathlib import Path
@@ -114,6 +115,7 @@ app.include_router(accounting_router)
 app.include_router(bot_directory_pages)
 app.include_router(cloud_hub_router)
 app.include_router(managed_web_router)
+app.include_router(mobile_release_studio_router)
 app.include_router(client_cloud_router)
 app.include_router(platform_roles_router)
 app.include_router(admin_router)
