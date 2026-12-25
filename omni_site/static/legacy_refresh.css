@@ -62,3 +62,13 @@ body.omni-revamp{margin:0;background:#081422;color:#eff6ff;font:15px/1.65 Inter,
 .omni-footnote{max-width:1410px;margin:24px auto 0;color:#849bb6;font-size:11px}
 @media(max-width:1100px){.omni-grid{grid-template-columns:repeat(2,1fr)}.omni-hero{align-items:start}.omni-hero-aside{display:none}}
 @media(max-width:750px){.omni-top-inner{flex-wrap:wrap}.omni-nav{margin:0;width:100%;overflow-x:auto;flex-wrap:nowrap}.omni-grid,.omni-grid.two,.omni-steps{grid-template-columns:1fr}.omni-main{padding-bottom:65px}.omni-hero h1{font-size:44px}}
+
+/* Compact screens: the long Russian hero title and newly added product card
+   must not establish an intrinsic viewport wider than the device. */
+@media(max-width:750px){
+  .omni-hero>div,.omni-section-head>*,.omni-card,.omni-panel{min-width:0}
+  .omni-hero h1{font-size:clamp(32px,10vw,44px);overflow-wrap:anywhere}
+  .omni-section-head{flex-direction:column;align-items:flex-start}
+  .omni-grid,.omni-grid.two,.omni-steps{grid-template-columns:minmax(0,1fr)}
+  .omni-card,.omni-panel{overflow-wrap:anywhere}
+}
