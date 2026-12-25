@@ -1,4 +1,4 @@
-# OmniFactory Control · Android pilot 0.1.0
+# OmniFactory Control · Android 0.2.0
 
 Separate application package `ua.omnifactory.control.mobile`. Capacitor
 bundles local HTML/CSS/JS; it does not load the remote site in a WebView.
@@ -56,32 +56,34 @@ The app opens only a fixed allowlist of management pages in the system browser,
 on an explicit tap. The existing website prompts for its own confirmation.
 No embedded remote WebView, no background control, no silent updates.
 
-## Build and installation
+## Build, private distribution and installation
 
-CI `OmniFactory Control Android` verifies owner handoff + read-only data routes,
-Chromium screens and browser mock, PostgreSQL upgrade/downgrade/upgrade,
-APK package/signature/manifest, and actual APK launch on Android 14 emulator.
-Physical-device acceptance remains a separate check. Download the private
-`OmniFactory-Control-Pilot` artifact. APK uses a temporary debug signer by
-default (debuggable disabled). A temporary signature can change between
-builds; reinstalling the pilot may be necessary. It does not affect server data.
+Public source CI verifies the local app, authenticated backend/browser handoff,
+PostgreSQL migrations and actual Android emulator launch using an ephemeral
+verification APK. It **does not upload APK artifacts or receive permanent
+signing secrets**. Physical-device acceptance remains a separate check.
 
-For permanent upgrades, configure a **distinct private signing key** for
-Control only, not the GEN-OS keystore. Protected GitHub main CI optionally
-accepts these secrets: `OMNI_CONTROL_ANDROID_KEYSTORE_B64`,
-`OMNI_CONTROL_ANDROID_KEYSTORE_PASSWORD`,
-`OMNI_CONTROL_ANDROID_KEY_ALIAS`,
-`OMNI_CONTROL_ANDROID_KEY_PASSWORD`; set variable
-`OMNI_CONTROL_ANDROID_SIGNER_SHA256` to the permanent certificate digest
-(lowercase hex). Never put keys or passwords in repository, app, logs or chat.
-Partial configuration fails closed. No publication or release staging is
-performed by this pipeline. The mobile Release Studio remains configured for
-GEN-OS; registering Control's own delivery channel is future work once
-signing and private distribution are agreed.
+Permanent distribution is exclusively the distinct private repository
+[OmniFactory-Control-Releases](https://github.com/BondarevEugene/OmniFactory-Control-Releases).
+Its private workflow checks an exact merged public source commit, builds on a
+runner without signing secrets, signs on a separate fresh runner, verifies the
+permanent Control certificate and actual Android launch. The owner downloads the
+private signed APK. A previously installed debug pilot may require a **one-time**
+reinstall; client data remain on the server. Never set keys in the public repo.
 
-Server needs the new migration `20261225_portal_59_control`, durable existing
-OmniFactory PostgreSQL/Neon, existing owner/operator configuration. No new
-external credentials or personal data are required for browser handoff.
+Control Studio registers its own verified private immutable release assets at
+`/admin/sites/mobile/control`. Separate CI token, signer pin, immutable tag
+target, byte hash and highest versionCode are verified. Its update metadata at
+`/api/control-mobile/v1/release` requires a current Control owner/operator bearer.
+The app compares package, installed signer digest and increasing versionCode,
+and opens the canonical private GitHub download **only on an explicit tap**.
+GitHub sign-in and Android installation confirmation still apply. No public
+manifest, APK proxy, silent update, auto-publish or downgrade.
+
+The backend requires migrations through
+`20261225_portal_60_ctl_release` and durable OmniFactory PostgreSQL/Neon.
+Existing owner/operator configuration is reused. No new credential is needed
+for browser handoff, and no GEN-OS credential is accepted.
 
 ## Further identity linking (not activated in this pilot)
 

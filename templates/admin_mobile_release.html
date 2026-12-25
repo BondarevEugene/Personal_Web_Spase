@@ -15,6 +15,7 @@
 {% endmacro %}
 {% block content %}
 <div class="mrs">
+<nav class="mrs-inline" aria-label="Приложения"><span class="mrs-badge mrs-info">GEN-OS Android</span><a href="/admin/sites/mobile/control">OmniFactory Control Android →</a></nav>
   <header class="operator-head mrs-head">
     <div><a href="/admin/sites" class="mrs-back">← Сайты и порталы</a><p class="mrs-kicker">OMNIFACTORY · DELIVERY CONTROL</p><h1>Mobile Release Studio</h1><p>Сборки, подпись, каналы распространения и безопасные обновления</p></div>
     <a class="operator-primary" href="{{ repo_url }}/actions" rel="noreferrer">Открыть CI {{ icon('arrow') }}</a>
@@ -44,10 +45,11 @@
     </ol>
   </section>
   <div class="mrs-apps">
-    <section class="ops-module"><div class="mrs-title"><h2>Реестр приложений</h2><span class="mrs-badge mrs-info">1 продукт</span></div>
+    <section class="ops-module"><div class="mrs-title"><h2>Реестр приложений</h2><span class="mrs-badge mrs-info">2 продукта</span></div>
       <div class="mrs-app"><span class="mrs-app-icon">G</span><div><b>GEN-OS · Android</b><small>Код пакета {{ package_id }}</small></div><span class="mrs-badge {{ 'mrs-good' if configured else '' }}">{{ "CI настроен" if configured else "Ожидает CI" }}</span></div>
+      <div class="mrs-app"><span class="mrs-app-icon">O</span><div><b>OmniFactory Control · Android</b><small>Закрытый канал · отдельная подпись</small></div><a class="mrs-badge mrs-info" href="/admin/sites/mobile/control">Управление ↗</a></div>
       <div class="mrs-app"><span class="mrs-app-icon mrs-future">i</span><div><b>GEN-OS · iOS</b><small>Будущее подключение TestFlight / App Store</small></div><span class="mrs-badge">Не подключено</span></div>
-      <p class="mrs-hint">Отдельные платформы и продукты подключаются своими каналами. Сейчас управляется Android GEN-OS.</p>
+      <p class="mrs-hint">Отдельные платформы и продукты подключаются своими каналами. Android GEN-OS и Control управляются отдельно.</p>
     </section>
     <section class="ops-module"><div class="mrs-title"><h2>Доставка обновлений</h2>{{ icon('sites') }}</div>
       <div class="mrs-line"><span>Публичный manifest</span><b>{{ 'Доступен' if active and active.pinned and active.asset_verified_at else 'Нет предложения' }}</b></div>
@@ -108,7 +110,7 @@
     {% else %}<p class="mrs-hint">Операций пока нет.</p>{% endfor %}
   </section>
   <details class="ops-module mrs-setup"><summary>Настройка защищённой доставки</summary>
-    <ol><li>В CI закрепить один сертификат приложения и сохранять закрытый ключ вне репозитория.</li><li>В Railway OmniFactory указать <code>OMNI_GENOS_ANDROID_SIGNER_SHA256</code> и <code>OMNI_MOBILE_RELEASE_INGEST_TOKEN</code>. Тот же отдельный токен — в CI GEN-OS.</li><li>Включить Immutable releases в настройках GitHub. CI проверяет подпись и запуск, затем регистрирует подтверждённую неизменяемую сборку на <code>{{ ingest_path }}</code>. Секреты не появляются в интерфейсе.</li><li>Для закрытых релизов — отдельный fine-grained read-only токен только GEN-OS, <code>OMNI_MOBILE_GENOS_GITHUB_READ_TOKEN</code>. Публичная публикация не открывает репозиторий.</li><li>Владелец выбирает режим доставки; сервер сверяет байты и контрольную сумму APK. Установщик Android сохраняет свою проверку подписи.</li></ol>
+    <ol><li>В CI закрепить один сертификат приложения и сохранять закрытый ключ вне репозитория.</li><li>В Railway OmniFactory указать <code>OMNI_GENOS_ANDROID_SIGNER_SHA256</code> и <code>OMNI_MOBILE_RELEASE_INGEST_TOKEN</code>. Тот же отдельный токен — в CI GEN-OS.</li><li>Включить Immutable releases в настройках GitHub. CI проверяет подпись и запуск, затем регистрирует подтверждённую неизменяемую сборку на <code>{{ ingest_path }}</code>. Секреты не появляются в интерфейсе.</li><li>Для закрытых релизов — отдельный fine-grained read-only токен только GEN-OS, <code>OMNI_MOBILE_GENOS_GITHUB_READ_TOKEN</code> или узкий общий <code>OMNI_MOBILE_RELEASES_GITHUB_READ_TOKEN</code>. Публичная публикация не открывает репозиторий.</li><li>Владелец выбирает режим доставки; сервер сверяет байты и контрольную сумму APK. Установщик Android сохраняет свою проверку подписи.</li></ol>
     <p class="mrs-hint">Нет фоновых установок, удалённого управления телефонами или рассылки личных данных. Play Store и TestFlight пока не подключены.</p>
   </details>
 </div>

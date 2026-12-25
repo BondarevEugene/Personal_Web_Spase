@@ -113,3 +113,38 @@ workflow exercises authenticated owner/admin UI on real Chromium (320/390/1440),
 SQLite and the PostgreSQL migration. Actual GEN-OS signing secrets, a real
 verified release asset and physical device acceptance must be configured and
 tested separately.
+
+
+## Separate Control application / private delivery
+
+Control has its own release records, high-water version code, revision, audit,
+permanent signer pin, and CI token. Existing GEN-OS data and public manifest
+are unchanged. Control release assets belong exclusively to the private
+`BondarevEugene/OmniFactory-Control-Releases` repository (not the public
+OmniFactory source repository). Owner-only Studio:
+`/admin/sites/mobile/control`. No public Control manifest is exposed.
+
+Required Control variables: `OMNI_CONTROL_RELEASE_INGEST_TOKEN`,
+`OMNI_CONTROL_ANDROID_SIGNER_SHA256`. GitHub content-read credential can be
+one `OMNI_MOBILE_RELEASES_GITHUB_READ_TOKEN` scoped **only** to GEN-OS and
+OmniFactory-Control-Releases; dedicated `OMNI_MOBILE_GENOS_GITHUB_READ_TOKEN`
+or `OMNI_MOBILE_CONTROL_GITHUB_READ_TOKEN` override the shared value when
+provided. Never use a broad personal/CLI token. A missing or malformed
+credential blocks verification. The Control repository must be private and
+the release immutable; the service verifies its private tag target
+`release_commit`, exact asset size and SHA-256. CI independently verifies
+the public merged application `source_commit` ancestry.
+
+Control app update offer is retrieved only with its valid owner/operator
+bearer at GET `/api/control-mobile/v1/release` (native marker, no cookies),
+and 404 when no owner-published offer. The application additionally compares
+the installed package, actual certificate digest, increasing versionCode
+and exact private GitHub URL. It opens that link **only after explicit tap**;
+GitHub access and Android install confirmation still apply. No silent
+install, no public APK distribution, no download proxy and no account tokens
+in download URLs. Owner withdrawal stops the offer without downgrade.
+
+The private release workflow dispatches on an explicitly selected source SHA;
+automated candidate staging may be enabled only after the Control server
+endpoint and private read credential are configured. Publishing the offer in
+Studio remains a separate owner action.

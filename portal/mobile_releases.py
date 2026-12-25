@@ -35,6 +35,7 @@ INGEST_PATH = "/api/mobile-release-studio/v1/gen-os/android/candidates"
 TOKEN_ENV = "OMNI_MOBILE_RELEASE_INGEST_TOKEN"
 PIN_ENV = "OMNI_GENOS_ANDROID_SIGNER_SHA256"
 GITHUB_TOKEN_ENV = "OMNI_MOBILE_GENOS_GITHUB_READ_TOKEN"
+SHARED_GITHUB_TOKEN_ENV = "OMNI_MOBILE_RELEASES_GITHUB_READ_TOKEN"
 MAX_APK_BYTES = 100 * 1024 * 1024
 MAX_BODY = 8 * 1024
 MAX_RELEASES = 100
@@ -74,9 +75,14 @@ def authorize_ingest(header: str) -> bool:
     ))
 
 
+def github_read_token(dedicated_env: str) -> str | None:
+    # A present dedicated credential takes precedence; malformed values fail closed.
+    value = os.getenv(dedicated_env, "") or os.getenv(SHARED_GITHUB_TOKEN_ENV, "")
+    return value if re.fullmatch(r"[A-Za-z0-9_-]{24,255}", value, re.ASCII) else None
+
+
 def repo_read_configured() -> bool:
-    value = os.getenv(GITHUB_TOKEN_ENV, "")
-    return re.fullmatch(r"[A-Za-z0-9_-]{24,255}", value, re.ASCII) is not None
+    return github_read_token(GITHUB_TOKEN_ENV) is not None
 
 
 def safe_asset_url(value: str) -> tuple[str, str]:
@@ -410,9 +416,10 @@ def verify_asset(release, visibility: Visibility):
     deadline = monotonic() + 45
     api_headers = {"Accept": "application/vnd.github+json"}
     if visibility == "repository":
-        if not repo_read_configured():
+        credential = github_read_token(GITHUB_TOKEN_ENV)
+        if not credential:
             raise ReleaseError("repo_token_missing")
-        api_headers["Authorization"] = "Bearer " + os.environ[GITHUB_TOKEN_ENV]
+        api_headers["Authorization"] = "Bearer " + credential
     elif visibility != "public":
         raise ReleaseError("invalid")
     _, raw, _ = _read_http(

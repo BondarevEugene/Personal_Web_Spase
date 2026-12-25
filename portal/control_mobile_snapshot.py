@@ -9,7 +9,13 @@ from datetime import timedelta
 
 from sqlalchemy import func, or_, select
 
-from portal import fleet_direct, managed_web, mobile_releases, numerologics_monitor
+from portal import (
+    control_releases,
+    fleet_direct,
+    managed_web,
+    mobile_releases,
+    numerologics_monitor,
+)
 from portal.cloud_hub import CloudResource, target_signature
 from portal.control_mobile import utc_text
 from portal.growth_admin import ACTIVE_STATUSES, _queue_today
@@ -85,20 +91,20 @@ def _site(db, key, label, target, now):
     }
 
 
-def _releases(db):
-    state = mobile_releases.channel(db)
-    builds = db.scalars(select(mobile_releases.MobileRelease).order_by(
-        mobile_releases.MobileRelease.version_code.desc(),
+def _releases(db, registry, get_offer):
+    state = registry.channel(db)
+    builds = db.scalars(select(registry.MobileRelease).order_by(
+        registry.MobileRelease.version_code.desc(),
     ).limit(12)).all()
-    active_offer = mobile_releases.public_offer(db) if state.active_code is not None else None
+    active_offer = get_offer(db) if state.active_code is not None else None
     return {
         "revision": state.revision, "high_water": state.high_water,
         "active_code": state.active_code if active_offer else None,
-        "candidate_count": _count(db, select(func.count()).select_from(mobile_releases.MobileRelease).where(
-            mobile_releases.MobileRelease.status == "candidate",
+        "candidate_count": _count(db, select(func.count()).select_from(registry.MobileRelease).where(
+            registry.MobileRelease.status == "candidate",
         )),
-        "signer_configured": mobile_releases.signer_pin() is not None,
-        "ci_configured": mobile_releases.ingest_configured(),
+        "signer_configured": registry.signer_pin() is not None,
+        "ci_configured": registry.ingest_configured(),
         "builds": [{
             "code": b.version_code, "version": b.version_name,
             "state": b.status if b.status in RELEASE_STATES else "unavailable",
@@ -124,12 +130,16 @@ def snapshot(db, session):
     pending = _count(db, select(func.count()).select_from(support_reply_queue(operator_ids())))
     # A release pin/storage mismatch is local to releases, not an outage of the entire dashboard.
     try:
-        release_state = {"available": True, **_releases(db)}
+        release_state = {"available": True, **_releases(db, mobile_releases, mobile_releases.public_offer)}
     except mobile_releases.ReleaseError:
         release_state = {"available": False}
+    try:
+        control_state = {"available": True, **_releases(db, control_releases, control_releases.private_offer)}
+    except control_releases.ReleaseError:
+        control_state = {"available": False}
     return {
         "schema": 1, "as_of": utc_text(now),
         "incidents": {"overdue_leads": overdue, "new_leads": new, "support_waiting": pending},
-        "bots": bots, "sites": sites, "releases": release_state,
+        "bots": bots, "sites": sites, "releases": release_state, "control_releases": control_state,
         "security": {"role": "owner", "scope": "read_only", "expires_at": utc_text(session.expires_at)},
     }
