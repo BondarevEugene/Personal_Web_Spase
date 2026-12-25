@@ -82,6 +82,7 @@
   <section class="ops-module ops-tools" aria-labelledby="ops-tools">
     <h2 id="ops-tools">Инструменты</h2>
     <div class="ops-tool-grid">
+    {% if is_owner %}<a class="operator-link" href="/admin/sites/mobile"><strong>Mobile Release Studio</strong>{{ icon('arrow') }}</a>{% endif %}
     {% for label, url in [
       ("Сайты и порталы", "/admin/sites"), ("Контент и SEO", "/support/content"), ("Creative Studio", "/support/creative"),
       ("Bot Lab", "/bots/lab"), ("Automation Studio", "/automation/studio"), ("Диагностика", "/dashboard")

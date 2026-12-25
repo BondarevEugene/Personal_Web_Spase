@@ -41,6 +41,7 @@
 <header class="operator-head mw-head">
 <div><p class="mw-kicker">OMNIFACTORY / WEB CONTROL</p><h1>{{ "Сайты и порталы" if registry else product_title }}</h1>
 <p>{{ "Реестр собственных веб-продуктов" if registry else product_subtitle }}</p></div>
+{% if is_owner and registry %}<a class="operator-primary" href="/admin/sites/mobile">Mobile Release Studio {{ icon('arrow') }}</a>{% endif %}
 {% if not registry %}<a class="operator-primary" href="{{ product_url }}" rel="noreferrer">Открыть сайт {{ icon('arrow') }}</a>{% endif %}
 </header>
 {% if registry %}
@@ -72,6 +73,7 @@
 {% else %}
 <nav class="mw-tabs" aria-label="Управление {{ product_title }}">
 <a href="/admin/sites">← Реестр</a>
+{% if is_owner and not numerology %}<a href="/admin/sites/mobile">Mobile Release Studio</a>{% endif %}
 {% for key, label in tabs.items() if (not numerology and (key != "cms" or is_owner)) or (numerology and key == "overview") %}<a href="{{ product_path }}{% if not numerology %}?tab={{ key }}{% endif %}"{% if tab == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
 {% if error %}<p class="mw-alert" role="status">{{ error }}</p>{% endif %}
