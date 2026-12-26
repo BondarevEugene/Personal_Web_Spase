@@ -3,15 +3,15 @@ import json
 
 import httpx
 from fastapi.testclient import TestClient
-from portal.cloud_hub import CloudBotLink, CloudResource, target_signature
-from portal.db import session_factory
-from portal.models import Customer
-from server import app
 from sqlalchemy import select
 from test_creative_content_studio import db_ready, operator, registered  # noqa: F401
 
 from portal import managed_web as web
+from portal.cloud_hub import CloudBotLink, CloudResource, target_signature
+from portal.db import session_factory
 from portal.managed_web_observation import ManagedWebObservation
+from portal.models import Customer
+from server import app
 
 ROOT = "/admin/sites"
 PAGE = ROOT + "/gen-os"

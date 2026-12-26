@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 from datetime import datetime
 
-from portal.db import Base
 from sqlalchemy import DateTime, String, Text, or_, update
 from sqlalchemy.orm import Mapped, mapped_column
+
+from portal.db import Base
 
 
 class ManagedWebObservation(Base):

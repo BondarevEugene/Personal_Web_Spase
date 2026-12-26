@@ -5,6 +5,10 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from sqlalchemy import select
+
+from portal import managed_web as web
+from portal import managed_web_observation as observations
 from portal.bot_finance import finance_operator_ids
 from portal.cloud_hub import CloudResource, target_signature
 from portal.db import session_factory
@@ -13,10 +17,6 @@ from portal.nexus import is_nexus_owner
 from portal.routes import current_customer, form_page
 from portal.security import secure_request, verify_csrf
 from portal.support_admin import require_operator
-from sqlalchemy import select
-
-from portal import managed_web as web
-from portal import managed_web_observation as observations
 
 router = APIRouter(prefix="/admin/sites", include_in_schema=False)
 ROOT = "/admin/sites"
