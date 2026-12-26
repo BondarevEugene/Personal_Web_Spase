@@ -32,3 +32,12 @@ def record(db, product, checked_at, payload):
     ).values(checked_at=checked_at, payload_json=json.dumps(
         payload, ensure_ascii=False, separators=(",", ":"),
     ))).rowcount
+
+
+def replace_snapshot(db, product, observed_at, previous_payload_json, payload):
+    """Compare-and-swap a feature result without refreshing old aggregate counts."""
+    return db.execute(update(ManagedWebObservation).where(
+        ManagedWebObservation.product_key == product,
+        ManagedWebObservation.checked_at == observed_at,
+        ManagedWebObservation.payload_json == previous_payload_json,
+    ).values(payload_json=json.dumps(payload, ensure_ascii=False, separators=(",", ":")))).rowcount

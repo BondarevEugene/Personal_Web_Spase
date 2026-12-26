@@ -21,6 +21,7 @@ from portal.support_admin import require_operator
 router = APIRouter(prefix="/admin/sites", include_in_schema=False)
 ROOT = "/admin/sites"
 GENOS = ROOT + "/gen-os"
+NUMEROLOGY = ROOT + "/numerology"
 PRIVATE = {
     "Cache-Control": "private, no-store",
     "X-Robots-Tag": "noindex, nofollow",
@@ -44,6 +45,41 @@ MESSAGES = {
     "not_checked": "Не проверялось",
     "launch_saved": "Настройки функций сохранены в GEN-OS.",
 }
+
+
+NUMEROLOGY_MESSAGES = {
+    "unconfigured": "Сервисный доступ NumerologyPortal не настроен.",
+    "unsupported": "Версия NumerologyPortal ещё не поддерживает запрошенный метод API.",
+    "unavailable": "Результат не подтверждён. Обновите снимок перед следующим действием; не повторяйте запись вслепую.",
+    "unauthorized": "NumerologyPortal отклонил сервисную авторизацию.",
+    "conflict": "Ревизия функций изменилась. Обновите снимок и проверьте актуальное состояние.",
+    "invalid": "NumerologyPortal отклонил параметры изменения.",
+    "not_checked": "Для изменения функций сначала обновите снимок и проверьте доступ.",
+    "saved": "Изменение подтверждено NumerologyPortal.",
+    "unchanged": "Выбранная функция уже находится в таком состоянии по актуальному снимку.",
+}
+
+
+def _numerology_ready(observation):
+    """A recent verified snapshot is necessary, not sufficient, for a write."""
+    if (not observation or not observation.checked_at
+            or observation.checked_at < utcnow() - timedelta(minutes=15)
+            or not web.numerology_configured(write=True)):
+        return None
+    snapshot = observation.snapshot
+    api, data = snapshot.get("api"), snapshot.get("numerology")
+    if not isinstance(api, dict) or not isinstance(data, dict):
+        return None
+    flags, revision = data.get("features"), data.get("revision")
+    caps = api.get("capabilities")
+    if (api.get("state") != "ok" or api.get("version") != "1" or api.get("scope") != "aggregate:read"
+            or not isinstance(caps, list) or "features:write" not in caps
+            or data.get("features_state") != "ok"
+            or not isinstance(revision, str) or not web.NUMEROLOGY_REVISION.fullmatch(revision)
+            or type(flags) is not dict or set(flags) != set(web.NUMEROLOGY_FEATURES)
+            or any(type(value) is not bool for value in flags.values())):
+        return None
+    return snapshot
 
 
 def _get_resource(db, target=web.GENOS_TARGET):
@@ -74,7 +110,7 @@ def _page(request, user, resource, *, numerology=False, **context):
         railway_url=web.NUMEROLOGY_RAILWAY if numerology else web.RAILWAY_URL,
         product_title="NumerologyPortal" if numerology else "GEN-OS",
         product_subtitle="Отдельный портал нумерологии" if numerology else "Операционная система развития человека",
-        product_path=ROOT + "/numerology" if numerology else GENOS,
+        product_path=NUMEROLOGY if numerology else GENOS,
         numerology=numerology, tabs=TABS, fields=web.FIELDS, sources=web.SOURCES, mediums=web.MEDIUMS, docs=web.DOCS,
         api_base=web.API_BASE, configured=web.configured(), **context,
     )
@@ -106,23 +142,29 @@ def registry(request: Request):
         {"key": "gen-os", "name": "GEN-OS", "about": "Портал развития человека", "path": GENOS,
          "url": web.GENOS_ORIGIN, "resource": resource, "observation": genos_observation,
          "railway_url": web.RAILWAY_URL, "api": "Ключ настроен" if web.configured() else "Не настроен"},
-        {"key": "numerology", "name": "NumerologyPortal", "about": "Портал нумерологии · подготовка восстановления",
-         "path": ROOT + "/numerology", "url": web.NUMEROLOGY_ORIGIN,
+        {"key": "numerology", "name": "NumerologyPortal", "about": "Независимый портал нумерологии",
+         "path": NUMEROLOGY, "url": web.NUMEROLOGY_ORIGIN,
          "resource": numerology_resource, "observation": numerology_observation,
-         "railway_url": web.NUMEROLOGY_RAILWAY, "api": "После восстановления"},
+         "railway_url": web.NUMEROLOGY_RAILWAY,
+         "api": "Ключ настроен" if web.numerology_configured() else "Ключ не настроен"},
     )
     return _page(request, user, resource, registry=True, products=products)
 
 
 @router.get("/numerology", response_class=HTMLResponse)
-def numerology_passport(request: Request):
+def numerology_passport(request: Request, result: str = Query("", max_length=24)):
     with session_factory()() as db:
         user = _html_customer(request, db)
         if user is None:
-            return _login(ROOT + "/numerology")
+            return _login(NUMEROLOGY)
         resource = _get_resource(db, web.NUMEROLOGY_TARGET)
         observation = db.get(observations.ManagedWebObservation, "numerology")
-    return _page(request, user, resource, registry=False, numerology=True, tab="overview", observation=observation)
+        can_write = bool(is_nexus_owner(user) and _numerology_ready(observation))
+    return _page(request, user, resource, registry=False, numerology=True, tab="overview", observation=observation,
+                 numerology_read_configured=web.numerology_configured(),
+                 numerology_write_configured=web.numerology_configured(write=True),
+                 numerology_can_write=can_write, numerology_counts=web.NUMEROLOGY_COUNTS,
+                 numerology_features=web.NUMEROLOGY_FEATURES, message=NUMEROLOGY_MESSAGES.get(result, ""))
 
 
 @router.get("/gen-os", response_class=HTMLResponse)
@@ -228,6 +270,57 @@ def _owner_post(request, csrf_token):
         if not is_nexus_owner(user):
             raise HTTPException(403, "Доступно только владельцу платформы")
         verify_csrf(request, csrf_token)
+
+
+def _numerology_result(result):
+    return RedirectResponse(f"{NUMEROLOGY}?result={result}", status_code=303, headers=PRIVATE)
+
+
+@router.post("/numerology/features")
+def save_numerology_feature(
+    request: Request, csrf_token: str = Form(..., max_length=200),
+    revision: str = Form(..., min_length=64, max_length=64),
+    feature: str = Form(..., max_length=40),
+    enabled: str = Form(..., max_length=5),
+    confirm: str = Form(..., max_length=16),
+):
+    _owner_post(request, csrf_token)
+    if (confirm != "apply" or not web.NUMEROLOGY_REVISION.fullmatch(revision)
+            or feature not in web.NUMEROLOGY_FEATURES or enabled not in ("on", "off")):
+        raise HTTPException(422, "Подтвердите корректное изменение функции")
+    target = enabled == "on"
+    with session_factory()() as db:
+        observation = db.get(observations.ManagedWebObservation, "numerology")
+        snapshot = _numerology_ready(observation)
+        if snapshot is None:
+            return _numerology_result("not_checked")
+        current = snapshot["numerology"]
+        if revision != current["revision"]:
+            return _numerology_result("conflict")
+        if current["features"][feature] is target:
+            return _numerology_result("unchanged")
+        observed_at, previous_payload = observation.checked_at, observation.payload_json
+    # One explicit request. Do not hold a database transaction, retry an
+    # ambiguous result, or fetch more client information after changing a flag.
+    try:
+        response = web.numerology_call("POST", "features", {
+            "revision": revision, "flags": {feature: target},
+        })
+        if response["revision"] == revision:
+            raise web.ManagementError("unavailable")
+        current["features"] = response["features"]
+        current["revision"] = response["revision"]
+        current["features_checked_at"] = utcnow().strftime("%d.%m.%Y %H:%M UTC")
+        result = "saved"
+    except web.ManagementError as exc:
+        current["features_state"] = "needs_refresh"
+        result = exc.code if exc.code in NUMEROLOGY_MESSAGES else "unavailable"
+    # Never make earlier count or HTTP observations look newer. A concurrent
+    # refresh/write must not be overwritten by the response from this request.
+    with session_factory()() as db:
+        observations.replace_snapshot(db, "numerology", observed_at, previous_payload, snapshot)
+        db.commit()
+    return _numerology_result(result)
 
 
 def _submit(endpoint, payload, success, *, tab="cms"):

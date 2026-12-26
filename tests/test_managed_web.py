@@ -50,6 +50,8 @@ def _csrf(client):
 
 def test_registry_private_with_seed_and_navigation(db_ready, monkeypatch):  # noqa: F811
     monkeypatch.delenv(web.TOKEN_ENV, raising=False)
+    monkeypatch.delenv(web.NUMEROLOGY_READ_TOKEN_ENV, raising=False)
+    monkeypatch.delenv(web.NUMEROLOGY_WRITE_TOKEN_ENV, raising=False)
     guest = TestClient(app)
     assert guest.get(ROOT, follow_redirects=False).headers["location"] == "/account/login?next=/admin/sites"
     basic = registered("normalwebuser")
@@ -307,6 +309,8 @@ def test_mobile_and_desktop_product_navigation(db_ready, monkeypatch):  # noqa: 
 def test_refresh_persists_real_separate_observation_and_no_automatic_requests(db_ready, monkeypatch):  # noqa: F811
     owner = _owner(monkeypatch)
     monkeypatch.setenv(web.TOKEN_ENV, SECRET)
+    monkeypatch.delenv(web.NUMEROLOGY_READ_TOKEN_ENV, raising=False)
+    monkeypatch.delenv(web.NUMEROLOGY_WRITE_TOKEN_ENV, raising=False)
     calls = []
     wire_content = {**VALUES, "hero_intro": "Приватный черновик для владельца"}
     with_totals = {**ANALYTICS, "total_landing_views": 23, "tagged_landing_views": 8,
@@ -352,7 +356,7 @@ def test_refresh_persists_real_separate_observation_and_no_automatic_requests(db
                                                           "return_to": "registry"}).status_code == 200
     assert calls[-1] == ("HEAD", "numerology")
     result = owner.get(ROOT).text
-    assert "HTTP 405" in result and "Не подключено" in result
+    assert "HTTP 405" in result and "Ключ не настроен" in result
 
     monkeypatch.setattr(web, "call", lambda *_: (_ for _ in ()).throw(web.ManagementError("unauthorized")))
     assert owner.post(PAGE + "/refresh", data={"csrf_token": _csrf(owner), "return_to": "registry"}).status_code == 200
@@ -417,3 +421,189 @@ def test_history_preview_restore_is_explicit_and_owner_only(db_ready, monkeypatc
     page = owner.get(PAGE + "?tab=cms")
     assert page.status_code == 200 and "Сохранить черновик" in page.text
     assert "ещё не поддерживает историю" in page.text
+
+
+NUM_PAGE = ROOT + "/numerology"
+NUM_READ = "numerology-read-" + "r" * 40
+NUM_WRITE = "numerology-write-" + "w" * 40
+NUM_FLAGS = {name: True for name in web.NUMEROLOGY_FEATURES}
+NUM_STATUS = {
+    "version": "1", "product": "numerology", "status": "ok", "scope": "aggregate:read",
+    "capabilities": ["aggregate:read", "features:write"],
+    "counts": {"accounts": 0, "readings": 12},  # absent tables are unknown, not zero
+    "features": NUM_FLAGS, "revision": "a" * 64,
+}
+
+
+def test_numerology_proxy_separate_credentials_whitelist_and_strict_bounds(monkeypatch):
+    import pytest
+
+    monkeypatch.setenv(web.TOKEN_ENV, SECRET)
+    monkeypatch.setenv(web.NUMEROLOGY_READ_TOKEN_ENV, NUM_READ)
+    monkeypatch.setenv(web.NUMEROLOGY_WRITE_TOKEN_ENV, NUM_WRITE)
+    assert web.numerology_configured() and web.numerology_configured(write=True)
+    calls = []
+    original = httpx.Client
+    status_response = httpx.Response(200, json=NUM_STATUS)
+    post_response = httpx.Response(200, json={
+        "version": "1", "product": "numerology", "status": "ok",
+        "features": dict(NUM_FLAGS, pair=False), "revision": "b" * 64,
+    })
+
+    def send(request):
+        calls.append((request.method, str(request.url), request.headers["authorization"]))
+        if request.method == "GET":
+            assert not request.content
+            return status_response
+        assert json.loads(request.content) == {"revision": "a" * 64, "flags": {"pair": False}}
+        return post_response
+
+    monkeypatch.setattr(web.httpx, "Client", lambda **kw: original(transport=httpx.MockTransport(send), **kw))
+    assert web.numerology_call("GET", "status") == NUM_STATUS
+    body = {"revision": "a" * 64, "flags": {"pair": False}}
+    assert web.numerology_call("POST", "features", body)["features"]["pair"] is False
+    assert calls == [
+        ("GET", web.NUMEROLOGY_ORIGIN + "/api/ops/v1/status", "Bearer " + NUM_READ),
+        ("POST", web.NUMEROLOGY_ORIGIN + "/api/ops/v1/features", "Bearer " + NUM_WRITE),
+    ]
+    for method, endpoint, sent in (
+        ("GET", "https://example.org", None),
+        ("GET", "status", {}),
+        ("POST", "features", {"revision": "a" * 64, "flags": {}}),
+        ("POST", "features", {"revision": "a" * 64, "flags": {"unknown": True}}),
+        ("POST", "features", {"revision": "a" * 64, "flags": {"pair": 0}}),
+        ("POST", "features", {"revision": "not-a-revision", "flags": {"pair": False}}),
+        ("POST", "features", {**body, "token": "bad"}),
+    ):
+        with pytest.raises(web.ManagementError, match="^invalid$"):
+            web.numerology_call(method, endpoint, sent)
+    assert len(calls) == 2
+    for invalid in (
+        {**NUM_STATUS, "private_records": [{"name": "private"}]},
+        {**NUM_STATUS, "counts": {"accounts": True}},
+        {**NUM_STATUS, "counts": {"accounts": -1}},
+        {**NUM_STATUS, "counts": {"secret_user_field": 1}},
+        {**NUM_STATUS, "features": {"pair": True}},
+        {**NUM_STATUS, "features": dict(NUM_FLAGS, pair=1)},
+        {**NUM_STATUS, "features": dict(NUM_FLAGS, private=True)},
+        {**NUM_STATUS, "capabilities": ["features:write"]},
+        {**NUM_STATUS, "capabilities": ["aggregate:read", "aggregate:read"]},
+        {**NUM_STATUS, "revision": "A" * 64},
+    ):
+        status_response = httpx.Response(200, json=invalid)
+        with pytest.raises(web.ManagementError, match="^unavailable$"):
+            web.numerology_call("GET", "status")
+    for response, code in (
+        (httpx.Response(200, content=b"{" + b"x" * web.NUMEROLOGY_MAX_RESPONSE + b"}"), "unavailable"),
+        (httpx.Response(200, content=b'{"counts":{},"counts":{"accounts":1}}'), "unavailable"),
+        (httpx.Response(302, headers={"location": "https://example.org"}), "unavailable"),
+        (httpx.Response(403, text=NUM_READ), "unauthorized"),
+        (httpx.Response(404), "unsupported"),
+    ):
+        status_response = response
+        with pytest.raises(web.ManagementError, match=f"^{code}$"):
+            web.numerology_call("GET", "status")
+    assert all(url.startswith(web.NUMEROLOGY_ORIGIN + "/") for _, url, _ in calls)
+    post_response = httpx.Response(409, text=NUM_WRITE)
+    with pytest.raises(web.ManagementError, match="^conflict$"):
+        web.numerology_call("POST", "features", body)
+    post_response = httpx.Response(200, json={
+        "version": "1", "product": "numerology", "status": "ok",
+        "features": NUM_FLAGS, "revision": "b" * 64,
+    })
+    with pytest.raises(web.ManagementError, match="^unavailable$"):
+        web.numerology_call("POST", "features", body)
+    monkeypatch.setenv(web.NUMEROLOGY_WRITE_TOKEN_ENV, NUM_READ)
+    assert web.numerology_configured() and not web.numerology_configured(write=True)
+    with pytest.raises(web.ManagementError, match="^unconfigured$"):
+        web.numerology_call("POST", "features", body)
+    monkeypatch.setenv(web.NUMEROLOGY_READ_TOKEN_ENV, SECRET)
+    assert not web.numerology_configured()
+
+
+def test_numerology_snapshot_aggregate_and_owner_feature_write(db_ready, monkeypatch):  # noqa: F811
+    from datetime import timedelta
+
+    owner = _owner(monkeypatch)
+    monkeypatch.setenv(web.NUMEROLOGY_READ_TOKEN_ENV, NUM_READ)
+    monkeypatch.setenv(web.NUMEROLOGY_WRITE_TOKEN_ENV, NUM_WRITE)
+    state = {**NUM_STATUS, "features": dict(NUM_FLAGS)}
+    calls = []
+    reject = False
+
+    def numerology(method, endpoint, body=None):
+        nonlocal state
+        calls.append((method, endpoint, body))
+        if method == "GET":
+            assert endpoint == "status"
+            return state
+        assert endpoint == "features"
+        if reject:
+            raise web.ManagementError("conflict")
+        assert body == {"revision": state["revision"], "flags": {"pair": False}}
+        state = {**state, "features": dict(state["features"], pair=False), "revision": "b" * 64}
+        return {key: state[key] for key in ("version", "product", "status", "features", "revision")}
+
+    monkeypatch.setattr(web, "numerology_call", numerology)
+    monkeypatch.setattr(web, "check_landing", lambda product: {
+        "state": "response", "http_status": 200, "duration_ms": 11,
+    })
+    monkeypatch.setattr(web, "call", lambda *_: (_ for _ in ()).throw(AssertionError("GEN-OS call")))
+    assert owner.get(NUM_PAGE).status_code == 200 and calls == []
+    page = owner.post(NUM_PAGE + "/refresh", data={"csrf_token": _csrf(owner), "return_to": "product"})
+    assert page.status_code == 200
+    assert calls == [("GET", "status", None)]
+    assert '<span>Аккаунты</span><strong>0</strong>' in page.text
+    assert '<span>Маршруты развития</span><strong>Нет данных</strong>' in page.text
+    assert "Локальная админка" in page.text and web.NUMEROLOGY_ORIGIN + "/admin" in page.text
+    assert "Применить настройку" in page.text
+    assert NUM_READ not in page.text and NUM_WRITE not in page.text
+    assert "no-store" in page.headers["cache-control"]
+    assert owner.get(ROOT).status_code == 200 and len(calls) == 1
+    with session_factory()() as db:
+        saved = db.get(ManagedWebObservation, "numerology")
+        observed_at = saved.checked_at
+        assert saved.snapshot["numerology"]["counts"] == {"accounts": 0, "readings": 12}
+        assert NUM_READ not in saved.payload_json and NUM_WRITE not in saved.payload_json
+    form = {"revision": "a" * 64, "feature": "pair", "enabled": "off", "confirm": "apply"}
+
+    def submit_feature(**overrides):
+        # Following redirects renders a new form and rotates the signed CSRF cookie.
+        # Match a real browser's fresh form while keeping explicit invalid-token tests.
+        return owner.post(NUM_PAGE + "/features", data={**form, "csrf_token": _csrf(owner), **overrides})
+
+    assert submit_feature(csrf_token="bad").status_code == 403
+    assert submit_feature(confirm="no").status_code == 422
+    assert submit_feature(feature="unauthorized").status_code == 422
+    response = submit_feature(revision="c" * 64)
+    assert "Ревизия функций изменилась" in response.text and len(calls) == 1
+    assert "уже находится" in submit_feature(enabled="on").text
+    assert len(calls) == 1
+    response = submit_feature()
+    assert response.status_code == 200 and "Изменение подтверждено" in response.text
+    assert calls[-1] == ("POST", "features", {"revision": "a" * 64, "flags": {"pair": False}})
+    with session_factory()() as db:
+        saved = db.get(ManagedWebObservation, "numerology")
+        assert saved.checked_at == observed_at  # count and landing timestamp not falsified
+        assert saved.snapshot["numerology"]["features"]["pair"] is False
+        assert saved.snapshot["numerology"]["revision"] == "b" * 64
+        assert saved.snapshot["numerology"]["counts"]["readings"] == 12
+    reject = True
+    before = len(calls)
+    response = submit_feature(revision="b" * 64, enabled="on")
+    assert response.status_code == 200 and "Ревизия функций изменилась" in response.text
+    assert "Применить настройку" not in response.text and len(calls) == before + 1
+    response = submit_feature(revision="b" * 64, enabled="on")
+    assert "сначала обновите снимок" in response.text.lower() and len(calls) == before + 1
+    assert owner.post(NUM_PAGE + "/refresh", data={"csrf_token": _csrf(owner)}).status_code == 200
+    with session_factory()() as db:
+        saved = db.get(ManagedWebObservation, "numerology")
+        saved.checked_at -= timedelta(minutes=16)
+        db.commit()
+    before = len(calls)
+    response = submit_feature(revision="b" * 64, enabled="on")
+    assert "Применить настройку" not in response.text and len(calls) == before
+    monkeypatch.delenv("OMNI_NEXUS_OWNER_ID", raising=False)
+    assert submit_feature().status_code == 403
+    assert "Применить настройку" not in owner.get(NUM_PAGE).text
+    assert len(calls) == before

@@ -5,8 +5,10 @@ No client accounts, progress, personal metrics or provider secrets cross here.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
+from secrets import compare_digest
 from time import monotonic
 from typing import Annotated, Literal
 from urllib.parse import urlencode
@@ -39,6 +41,25 @@ NUMEROLOGY_RAILWAY = (
     f'?environmentId={NUMEROLOGY_TARGET["environment_id"]}'
 )
 TOKEN_ENV = "OMNI_GENOS_MANAGEMENT_TOKEN"
+NUMEROLOGY_READ_TOKEN_ENV = "OMNI_NUMEROLOGY_MANAGEMENT_TOKEN"
+NUMEROLOGY_WRITE_TOKEN_ENV = "OMNI_NUMEROLOGY_WRITE_TOKEN"
+NUMEROLOGY_MAX_RESPONSE = 32 * 1024
+NUMEROLOGY_COUNTS = {
+    "accounts": "Аккаунты", "readings": "Сохранённые расчёты",
+    "routes": "Маршруты развития", "telegram_links": "Привязки Telegram",
+    "observations": "Наблюдения", "lila_games": "Игры Лила",
+    "reflections": "Рефлексии", "goals": "Цели", "published_articles": "Опубликованные материалы",
+}
+NUMEROLOGY_FEATURES = {
+    "public_library": "Публичная библиотека",
+    "daily_focus": "Фокус дня", "atlas": "Атлас",
+    "personality": "Личность", "scientific_profile": "Научный профиль",
+    "reflection": "Рефлексия", "change_route": "Маршрут перемен",
+    "cycles": "Циклы", "pair": "Совместимость",
+    "portrait": "Портрет личности", "lila": "Лила",
+    "development_book": "Книга развития", "situation_library": "Библиотека ситуаций",
+}
+NUMEROLOGY_REVISION = re.compile(r"[0-9a-f]{64}", re.ASCII)
 API_BASE = "/api/ops/v1"
 MAX_RESPONSE = 128 * 1024
 MAX_HISTORY_RESPONSE = 160 * 1024  # 50 bounded UTF-8 public revisions + baseline
@@ -58,6 +79,31 @@ ShortText = Annotated[str, Field(min_length=1, max_length=240)]
 
 class Payload(BaseModel):
     model_config = ConfigDict(strict=True, extra="ignore")
+
+
+class NumerologyPayload(BaseModel):
+    # This is a new, versioned fixed contract. A payload carrying unrecognised
+    # keys (including client data) is rejected entirely rather than displayed.
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+
+class NumerologyStatus(NumerologyPayload):
+    version: Literal["1"]
+    product: Literal["numerology"]
+    status: Literal["ok"]
+    scope: Literal["aggregate:read"]
+    capabilities: list[Literal["aggregate:read", "features:write"]] = Field(min_length=1, max_length=2)
+    counts: dict[str, Number] = Field(max_length=len(NUMEROLOGY_COUNTS))
+    features: dict[str, bool] = Field(min_length=len(NUMEROLOGY_FEATURES), max_length=len(NUMEROLOGY_FEATURES))
+    revision: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
+
+
+class NumerologyFeatures(NumerologyPayload):
+    version: Literal["1"]
+    product: Literal["numerology"]
+    status: Literal["ok"]
+    features: dict[str, bool] = Field(min_length=len(NUMEROLOGY_FEATURES), max_length=len(NUMEROLOGY_FEATURES))
+    revision: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
 
 
 class Status(Payload):
@@ -179,6 +225,101 @@ def configured() -> bool:
     return re.fullmatch(r"[A-Za-z0-9_-]{32,128}", secret, re.ASCII) is not None
 
 
+def _numerology_token(name: str) -> str:
+    token = os.getenv(name, "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", token, re.ASCII):
+        return ""
+    # Product credentials must never be reused for the other service.
+    genos_token = os.getenv(TOKEN_ENV, "")
+    if genos_token and compare_digest(token.encode(), genos_token.encode()):
+        return ""
+    return token
+
+
+def numerology_configured(*, write: bool = False) -> bool:
+    read_token = _numerology_token(NUMEROLOGY_READ_TOKEN_ENV)
+    if not write:
+        return bool(read_token)
+    write_token = _numerology_token(NUMEROLOGY_WRITE_TOKEN_ENV)
+    return bool(read_token and write_token and not compare_digest(read_token, write_token))
+
+
+def _strict_json_pairs(pairs):
+    value = {}
+    for key, item in pairs:
+        if key in value:
+            raise ValueError("duplicate key")
+        value[key] = item
+    return value
+
+
+def _reject_json_constant(_value):
+    raise ValueError("non-finite JSON")
+
+
+def numerology_call(method: str, endpoint: str, body: dict | None = None) -> dict:
+    """Independent read/write bearer tokens; one fixed origin, exact contract."""
+    schema = {("GET", "status"): NumerologyStatus,
+              ("POST", "features"): NumerologyFeatures}.get((method, endpoint))
+    if schema is None:
+        raise ManagementError("invalid")
+    if method == "GET" and body is not None:
+        raise ManagementError("invalid")
+    if method == "POST":
+        if (type(body) is not dict or set(body) != {"revision", "flags"}
+                or not isinstance(body["revision"], str)
+                or not NUMEROLOGY_REVISION.fullmatch(body["revision"])):
+            raise ManagementError("invalid")
+        flags = body["flags"]
+        if (type(flags) is not dict or not flags or not set(flags) <= set(NUMEROLOGY_FEATURES)
+                or any(type(value) is not bool for value in flags.values())):
+            raise ManagementError("invalid")
+    if not numerology_configured(write=method == "POST"):
+        raise ManagementError("unconfigured")
+    token = _numerology_token(NUMEROLOGY_WRITE_TOKEN_ENV if method == "POST" else NUMEROLOGY_READ_TOKEN_ENV)
+    try:
+        with (
+            httpx.Client(timeout=8, follow_redirects=False, trust_env=False) as client,
+            client.stream(method, NUMEROLOGY_ORIGIN + API_BASE + "/" + endpoint,
+                          json=body if method == "POST" else None,
+                          headers={"Authorization": "Bearer " + token, "Accept": "application/json"}) as response,
+        ):
+            if response.status_code == 409:
+                raise ManagementError("conflict")
+            if response.status_code in (401, 403):
+                raise ManagementError("unauthorized")
+            if response.status_code == 404:
+                raise ManagementError("unsupported")
+            if response.status_code in (400, 422):
+                raise ManagementError("invalid")
+            if response.status_code != 200:
+                raise ManagementError("unavailable")
+            chunks = bytearray()
+            for chunk in response.iter_bytes(chunk_size=8192):
+                chunks.extend(chunk)
+                if len(chunks) > NUMEROLOGY_MAX_RESPONSE:
+                    raise ManagementError("unavailable")
+        document = json.loads(bytes(chunks).decode("utf-8"),
+                              object_pairs_hook=_strict_json_pairs, parse_constant=_reject_json_constant)
+        result = schema.model_validate(document).model_dump()
+        if set(result["features"]) != set(NUMEROLOGY_FEATURES):
+            raise ManagementError("unavailable")
+        if not NUMEROLOGY_REVISION.fullmatch(result["revision"]):
+            raise ManagementError("unavailable")
+        if schema is NumerologyStatus:
+            caps = result["capabilities"]
+            if "aggregate:read" not in caps or len(caps) != len(set(caps)):
+                raise ManagementError("unavailable")
+            if not set(result["counts"]) <= set(NUMEROLOGY_COUNTS):
+                raise ManagementError("unavailable")
+        else:
+            if any(result["features"][key] is not value for key, value in body["flags"].items()):
+                raise ManagementError("unavailable")
+        return result
+    except (httpx.HTTPError, ValidationError, ValueError, UnicodeError, RecursionError):
+        raise ManagementError("unavailable") from None
+
+
 def validate_copy(values: dict[str, str]) -> dict[str, str]:
     if set(values) != set(FIELDS):
         raise ManagementError("invalid")
@@ -296,6 +437,19 @@ def check_landing(product):
 def observe(product, *, owner=False):
     """Return bounded diagnostics; never persist content copy or campaign dimensions."""
     result = {"landing": check_landing(product)}
+    if product == "numerology":
+        result.update({"catalog": {"state": "unsupported"},
+                       "analytics": {"state": "unsupported"}, "cms": {"state": "unsupported"}})
+        if not numerology_configured():
+            return {**result, "api": {"state": "unconfigured"}}
+        try:
+            status = numerology_call("GET", "status")
+            return {**result, "api": {"state": "ok", "version": status["version"],
+                                     "scope": status["scope"], "capabilities": status["capabilities"]},
+                    "numerology": {"counts": status["counts"], "features": status["features"],
+                                   "revision": status["revision"], "features_state": "ok"}}
+        except ManagementError as error:
+            return {**result, "api": {"state": error.code}}
     if product != "gen-os":
         return {**result, "api": {"state": "unsupported"}, "catalog": {"state": "unsupported"},
                 "analytics": {"state": "unsupported"}, "cms": {"state": "unsupported"}}
