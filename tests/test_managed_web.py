@@ -565,16 +565,21 @@ def test_numerology_snapshot_aggregate_and_owner_feature_write(db_ready, monkeyp
         observed_at = saved.checked_at
         assert saved.snapshot["numerology"]["counts"] == {"accounts": 0, "readings": 12}
         assert NUM_READ not in saved.payload_json and NUM_WRITE not in saved.payload_json
-    form = {"csrf_token": _csrf(owner), "revision": "a" * 64, "feature": "pair",
-            "enabled": "off", "confirm": "apply"}
-    assert owner.post(NUM_PAGE + "/features", data=dict(form, csrf_token="bad")).status_code == 403
-    assert owner.post(NUM_PAGE + "/features", data=dict(form, confirm="no")).status_code == 422
-    assert owner.post(NUM_PAGE + "/features", data=dict(form, feature="unauthorized")).status_code == 422
-    response = owner.post(NUM_PAGE + "/features", data=dict(form, revision="c" * 64))
+    form = {"revision": "a" * 64, "feature": "pair", "enabled": "off", "confirm": "apply"}
+
+    def submit_feature(**overrides):
+        # Following redirects renders a new form and rotates the signed CSRF cookie.
+        # Match a real browser's fresh form while keeping explicit invalid-token tests.
+        return owner.post(NUM_PAGE + "/features", data={**form, "csrf_token": _csrf(owner), **overrides})
+
+    assert submit_feature(csrf_token="bad").status_code == 403
+    assert submit_feature(confirm="no").status_code == 422
+    assert submit_feature(feature="unauthorized").status_code == 422
+    response = submit_feature(revision="c" * 64)
     assert "Ревизия функций изменилась" in response.text and len(calls) == 1
-    assert "уже находится" in owner.post(NUM_PAGE + "/features", data=dict(form, enabled="on")).text
+    assert "уже находится" in submit_feature(enabled="on").text
     assert len(calls) == 1
-    response = owner.post(NUM_PAGE + "/features", data=form)
+    response = submit_feature()
     assert response.status_code == 200 and "Изменение подтверждено" in response.text
     assert calls[-1] == ("POST", "features", {"revision": "a" * 64, "flags": {"pair": False}})
     with session_factory()() as db:
@@ -585,10 +590,10 @@ def test_numerology_snapshot_aggregate_and_owner_feature_write(db_ready, monkeyp
         assert saved.snapshot["numerology"]["counts"]["readings"] == 12
     reject = True
     before = len(calls)
-    response = owner.post(NUM_PAGE + "/features", data=dict(form, revision="b" * 64, enabled="on"))
+    response = submit_feature(revision="b" * 64, enabled="on")
     assert response.status_code == 200 and "Ревизия функций изменилась" in response.text
     assert "Применить настройку" not in response.text and len(calls) == before + 1
-    response = owner.post(NUM_PAGE + "/features", data=dict(form, revision="b" * 64, enabled="on"))
+    response = submit_feature(revision="b" * 64, enabled="on")
     assert "сначала обновите снимок" in response.text.lower() and len(calls) == before + 1
     assert owner.post(NUM_PAGE + "/refresh", data={"csrf_token": _csrf(owner)}).status_code == 200
     with session_factory()() as db:
@@ -596,9 +601,9 @@ def test_numerology_snapshot_aggregate_and_owner_feature_write(db_ready, monkeyp
         saved.checked_at -= timedelta(minutes=16)
         db.commit()
     before = len(calls)
-    response = owner.post(NUM_PAGE + "/features", data=dict(form, revision="b" * 64, enabled="on"))
+    response = submit_feature(revision="b" * 64, enabled="on")
     assert "Применить настройку" not in response.text and len(calls) == before
     monkeypatch.delenv("OMNI_NEXUS_OWNER_ID", raising=False)
-    assert owner.post(NUM_PAGE + "/features", data=form).status_code == 403
+    assert submit_feature().status_code == 403
     assert "Применить настройку" not in owner.get(NUM_PAGE).text
     assert len(calls) == before
