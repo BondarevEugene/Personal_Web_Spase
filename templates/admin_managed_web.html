@@ -57,10 +57,10 @@
 <td data-label="Сервис и CMS">
 <strong>{{ state_text(view.api.state) if view.api else item.api }}</strong>
 {% if view.api and view.api.state == 'ok' %}<small>API v{{ view.api.version }}{% if view.catalog and view.catalog.state == 'ok' %} · {{ view.catalog.occupations }} профессий{% endif %}</small>{% endif %}
-{% if view.catalog and view.catalog.state != 'ok' %}<small>Справочник: {{ state_text(view.catalog.state) }}</small>{% endif %}
+{% if item.key == 'gen-os' and view.catalog and view.catalog.state != 'ok' %}<small>Справочник: {{ state_text(view.catalog.state) }}</small>{% endif %}
 {% if item.key == 'gen-os' and not configured %}<small>Сейчас сервисный ключ не настроен.</small>{% endif %}
 {% if is_owner and view.cms and view.cms.state == 'ok' %}<small>CMS: публикация {{ view.cms.published_revision }} · изменения {{ view.cms.draft_changes }}</small>
-{% elif item.key == 'gen-os' %}<small>CMS: {{ state_text(view.cms.state) if is_owner and view.cms else "только владелец" if not is_owner else "не проверялась" }}</small>{% else %}<small>CMS: не подключена</small>{% endif %}
+{% elif item.key == 'gen-os' %}<small>CMS: {{ state_text(view.cms.state) if is_owner and view.cms else "только владелец" if not is_owner else "не проверялась" }}</small>{% elif view.api and view.api.state == 'ok' %}<small>Агрегаты · без данных клиентов</small>{% else %}<small>Сервис ещё не подтверждён</small>{% endif %}
 </td>
 <td data-label="Трафик">{{ traffic(view) }}</td>
 <td data-label="Действия"><a href="{{ item.path }}" class="operator-primary">Управление {{ icon('arrow') }}</a>{{ refresh_form(item.key, 'registry') }}
@@ -86,7 +86,10 @@
 <div><span>Доступность главной</span>{{ landing(view) }}</div>
 <div><span>Служебное API</span><strong>{{ state_text(view.api.state) if view.api else 'Не проверялось' }}</strong>{% if view.api and view.api.state == 'ok' %}<small>Версия {{ view.api.version }}</small>{% endif %}</div>
 <div><span>Трафик</span>{{ traffic(view) }}</div>
-{% if is_owner %}<div><span>CMS</span>{% if view.cms and view.cms.state == 'ok' %}<strong>Версия {{ view.cms.published_revision }}</strong><small>Неопубликованных полей: {{ view.cms.draft_changes }}</small>{% else %}<strong>{{ state_text(view.cms.state) if view.cms else 'Не проверялось' }}</strong>{% endif %}</div>{% endif %}
+{% if is_owner %}<div><span>{{ "Функции" if numerology else "CMS" }}</span>
+{% if numerology %}<strong>{% if numerology_can_write %}Управление доступно{% elif view.numerology and view.numerology.features_state == 'needs_refresh' %}Обновите снимок{% else %}Не подтверждено{% endif %}</strong><small>Отдельный ключ изменения</small>
+{% elif view.cms and view.cms.state == 'ok' %}<strong>Версия {{ view.cms.published_revision }}</strong><small>Неопубликованных полей: {{ view.cms.draft_changes }}</small>
+{% else %}<strong>{{ state_text(view.cms.state) if view.cms else 'Не проверялось' }}</strong>{% endif %}</div>{% endif %}
 </div>
 <p class="mw-footnote">Проверка сайта использует HEAD и не добавляет рекламные переходы. Снимок API хранится отдельно от Railway; его обновление не меняет сайт.</p>
 </section>
@@ -107,7 +110,41 @@
 <a href="{{ railway_url }}" rel="noreferrer">Railway ↗</a> · <a href="{{ repo_url }}" rel="noreferrer">Репозиторий ↗</a>
 </section>
 {% if numerology %}
-<section class="ops-module mw-panel"><h2>Следующий этап подключения</h2><p>Инфраструктура зарегистрирована в режиме наблюдения. Публичный сайт и его клиентский кабинет остаются в отдельном сервисе NumerologyPortal. Управление CMS, SEO, рекламой и API будет подключено к восстановленной версии; это не включает автоматический деплой или изменение текущих текстов.</p></section>
+<section class="ops-module mw-panel" id="numerology-diagnostics">
+<header class="mw-title"><div><h2>Служебная диагностика NumerologyPortal</h2><p>Отдельное API только для агрегатов и разрешённых переключателей.</p></div></header>
+{% if not numerology_read_configured %}<h3>Следующий этап подключения</h3><p>Ключ чтения ещё не настроен; фактические данные сервера не подтверждены. Публичный сайт и клиентский кабинет остаются отдельными.</p>
+{% elif not view.api or view.api.state != 'ok' %}<p>Нет подтверждённого ответа API. Ключ настроен, но требуется явное обновление снимка.</p>
+{% else %}<p>Контракт API v{{ view.api.version }} · {{ view.api.scope }}. Снимок не означает успешную работу всех отдельных клиентских функций.</p>{% endif %}
+{% if view.numerology and view.api.state == 'ok' %}
+<h3>Сводные показатели</h3><div class="mw-status-grid">
+{% for key, label in numerology_counts.items() %}<div><span>{{ label }}</span><strong>{{ view.numerology.counts[key] if key in view.numerology.counts else "Нет данных" }}</strong><small>Снимок сервиса</small></div>{% endfor %}
+</div><p class="mw-footnote">Отсутствующее значение не заменяется нулём. Это общие счётчики, не уникальные посетители и не сведения об отдельных клиентах.</p>
+{% endif %}
+{% if is_owner %}<p><a class="operator-link" href="{{ product_url }}/admin" rel="noreferrer"><strong>Локальная админка (требуется вход и назначение владельца)</strong>{{ icon('arrow') }}</a></p>{% endif %}
+</section>
+<section class="ops-module mw-panel" id="numerology-features">
+<header class="mw-title"><div><h2>Доступность функций портала</h2><p>Переключатели меняют доступность разрешённых функций, не удаляют расчёты и не изменяют личные данные. Это не деплой и не управление учётными записями.</p></div></header>
+{% if view.numerology and view.api.state == 'ok' %}
+{% if view.numerology.features_state != 'ok' %}<p class="mw-alert">Последняя попытка изменения или ревизия не подтверждена — показан прежний снимок. Обновите его перед действием.</p>{% endif %}
+<div class="mw-status-grid">
+{% for key, label in numerology_features.items() %}
+<div><span>{{ label }}</span><strong>{% if key not in view.numerology.features %}Нет данных{% elif view.numerology.features[key] %}Разрешено{% else %}На паузе{% endif %}</strong><small>{% if view.numerology.features_checked_at %}Последнее подтверждение: {{ view.numerology.features_checked_at }}{% else %}Снимок сервиса{% endif %}</small></div>
+{% endfor %}
+</div>
+{% if is_owner %}
+{% if numerology_can_write %}
+<form class="mw-form mw-publish" method="post" action="/admin/sites/numerology/features">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="revision" value="{{ view.numerology.revision }}">
+<h3>Изменить одну функцию</h3><label>Функция<select name="feature" required>{% for key, label in numerology_features.items() %}<option value="{{ key }}">{{ label }} · {{ "разрешено" if view.numerology.features[key] else "на паузе" }}</option>{% endfor %}</select></label>
+<label>Новое состояние<select name="enabled" required><option value="" selected disabled>Выберите состояние</option><option value="on">Разрешить</option><option value="off">Поставить на паузу</option></select></label>
+<label class="mw-confirm"><input type="checkbox" name="confirm" value="apply" required> Подтверждаю изменение выбранной функции</label>
+<button type="submit">Применить настройку</button></form><p class="mw-footnote">Изменение проверяется по ревизии на самом NumerologyPortal. При конфликте сначала обновите снимок.</p>
+{% elif not numerology_write_configured %}<p>Изменение недоступно: отдельный ключ записи не настроен. Чтение агрегатов не даёт права записи.</p>
+{% elif 'features:write' not in view.api.capabilities %}<p>Сервер не подтвердил возможность изменения функций.</p>
+{% else %}<p>Сначала обновите снимок: подтверждение устарело или требуется новая ревизия.</p>{% endif %}
+{% else %}<p>Изменение функций доступно только владельцу платформы.</p>{% endif %}
+{% else %}<p>Нет подтверждённого состояния функций. Обновите снимок после настройки сервисного ключа.</p>{% endif %}
+</section>
 {% else %}
 <section class="ops-module mw-panel"><div class="mw-title"><h2>Служебное API и справочники</h2><a href="?tab=api">Методы API</a></div>
 <p>{{ "Связь подтверждена, версия " ~ status.version if status else "Сервисный ключ настроен." if configured else "Сервисный ключ ещё не настроен." }}</p>
