@@ -7,10 +7,6 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from sqlalchemy import select
-
-from portal import managed_web as web
-from portal import managed_web_observation as observations
 from portal.bot_finance import finance_operator_ids
 from portal.cloud_hub import CloudResource, target_signature
 from portal.db import session_factory
@@ -19,6 +15,10 @@ from portal.nexus import is_nexus_owner
 from portal.routes import current_customer, form_page
 from portal.security import secure_request, verify_csrf
 from portal.support_admin import require_operator
+from sqlalchemy import select
+
+from portal import managed_web as web
+from portal import managed_web_observation as observations
 
 router = APIRouter(prefix="/admin/sites", include_in_schema=False)
 ROOT = "/admin/sites"
@@ -55,6 +55,8 @@ NUMEROLOGY_MESSAGES = {
     "unavailable": "Результат не подтверждён. Обновите снимок перед следующим действием; не повторяйте запись вслепую.",
     "unauthorized": "NumerologyPortal отклонил сервисную авторизацию.",
     "conflict": "Ревизия функций изменилась. Обновите снимок и проверьте актуальное состояние.",
+    "commerce_conflict": "Цена или режим не изменены: настройки устарели либо WayForPay ещё не готов к выбранному режиму. Проверьте действующий тариф и готовность оплаты в локальной админке.",
+    "commerce_invalid": "Настройки не изменены. Укажите цену от 1 до 100 000 грн (0 допустимо для бесплатного режима или паузы) и подтвердите изменение.",
     "invalid": "NumerologyPortal отклонил параметры изменения.",
     "not_checked": "Для изменения функций сначала обновите снимок и проверьте доступ.",
     "saved": "Изменение подтверждено NumerologyPortal.",
@@ -296,15 +298,15 @@ def save_numerology_commerce(
 ):
     _owner_post(request, csrf_token)
     if confirm != "apply" or mode not in web.COMMERCE_MODES or not re.fullmatch(r"[0-9]{1,6}(?:[.,][0-9]{1,2})?", price):
-        raise HTTPException(422, "Подтвердите корректный тариф")
+        return RedirectResponse(f"{NUMEROLOGY}?commerce=1&result=commerce_invalid#commerce", status_code=303, headers=PRIVATE)
     amount = int(Decimal(price.replace(",", ".")) * 100)
-    if amount > 10000000 or (amount < 100 and mode in {"paid","sandbox"}):
-        raise HTTPException(422, "Проверьте цену")
+    if amount > 10000000 or (0 < amount < 100) or (amount < 100 and mode in {"paid","sandbox"}):
+        return RedirectResponse(f"{NUMEROLOGY}?commerce=1&result=commerce_invalid#commerce", status_code=303, headers=PRIVATE)
     try:
         web.numerology_call("POST", "commerce", {"revision": revision, "mode": mode, "price_minor": amount, "confirm": True})
         result = "saved"
     except web.ManagementError as exc:
-        result = exc.code if exc.code in NUMEROLOGY_MESSAGES else "unavailable"
+        result = "commerce_conflict" if exc.code == "conflict" else "commerce_invalid" if exc.code == "invalid" else exc.code if exc.code in NUMEROLOGY_MESSAGES else "unavailable"
     return RedirectResponse(f"{NUMEROLOGY}?commerce=1&result={result}#commerce", status_code=303, headers=PRIVATE)
 
 

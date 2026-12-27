@@ -106,7 +106,7 @@ class NumerologyFeatures(NumerologyPayload):
     revision: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
 
 
-COMMERCE_MODES = {"pilot": "Бесплатный пилот", "sandbox": "Тестовый контур", "paid": "Платная выдача", "paused": "Пауза продаж"}
+COMMERCE_MODES = {"pilot": "Бесплатно для всех", "sandbox": "Проверка оплаты (тест)", "paid": "Оплата за полный PDF", "paused": "Приостановить продажи"}
 COMMERCE_STATES = {"pending": "Ожидает оплаты", "approved": "Оплачен", "sandbox_approved": "Проверен тест", "declined": "Не оплачен", "refunded": "Возвращён", "duplicate": "Повторная оплата"}
 
 
