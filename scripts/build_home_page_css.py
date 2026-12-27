@@ -10,7 +10,7 @@ from pathlib import Path
 
 STATIC = Path(__file__).resolve().parents[1] / "omni_site" / "static"
 OUTPUT = STATIC / "home_page.bundle.css"
-SOURCES = ("site.css", "home_features.bundle.css", "home_showcase.css")
+SOURCES = ("site.css", "home_features.bundle.css", "home_showcase.css", "footer_directory.css", "footer_machine.css")
 HEADER = "/* GENERATED FILE — run python -m scripts.build_home_page_css */\n"
 
 

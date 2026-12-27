@@ -13,7 +13,11 @@ def test_signature_preserves_public_footer_and_cms():
     for path in PAGES:
         source = (ROOT / path).read_text(encoding="utf-8")
         footer = source.split("<footer", 1)[1]
-        assert source.count("footer_machine.css?v=1") == 1
+        if path == "index.html":
+            assert source.count('rel="stylesheet"') == 1
+            assert "home_page.bundle.css?v=6" in source
+        else:
+            assert source.count("footer_machine.css?v=1") == 1
         assert footer.count('class="omni-footer-machine"') == 1
         assert 'footer_machine.svg?v=1' in footer
         assert all(f"<li>{stage}</li>" in footer for stage in ("Идея", "Архитектура", "Код", "Продукт"))
