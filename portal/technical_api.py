@@ -26,8 +26,9 @@ from portal.models import (
     PublicPageRevision,
     utcnow,
 )
+from portal.nexus import is_nexus_owner
 from portal.platform_roles import PlatformRoleEvent, config_ids
-from portal.routes import form_page
+from portal.routes import current_customer, form_page
 from portal.security import secure_request, verify_csrf
 from portal.support_admin import require_operator
 
@@ -145,6 +146,9 @@ def technical_openapi():
 
 def operator(request,db):
     secure_request(request)
+    user=current_customer(request,db)
+    if is_nexus_owner(user):
+        return user
     user=require_operator(request,db)
     if user.id.lower() not in config_ids("role_admin"):
         raise HTTPException(403,"Технические аккаунты создаёт администратор доступа")

@@ -19,6 +19,7 @@ from portal.models import (
     PortalSession,
     utcnow,
 )
+from portal.nexus import is_nexus_owner
 from portal.platform_roles import PlatformRoleEvent, config_ids
 from portal.routes import current_customer, form_page
 from portal.security import (
@@ -264,13 +265,22 @@ def manage_own_data(request: Request, csrf_token: str=Form(""), action: str=Form
     return identity_redirect("data_requested" if action=="request" else "data_cancelled")
 
 
+def identity_operator(request,db):
+    secure_request(request)
+    user=current_customer(request,db)
+    if is_nexus_owner(user):
+        return user
+    user=require_operator(request,db)
+    if user.id.lower() not in config_ids("role_admin"):
+        raise HTTPException(403)
+    return user
+
+
 @router.get("/operations",response_class=HTMLResponse,include_in_schema=False)
 def identity_operations(request: Request):
     secure_request(request)
     with session_factory()() as db:
-        user=require_operator(request,db)
-        if user.id.lower() not in config_ids("role_admin"):
-            raise HTTPException(403)
+        user=identity_operator(request,db)
         total=db.scalar(select(func.count()).select_from(Customer))
         verified=db.scalar(select(func.count()).select_from(Customer).where(Customer.email_verified.is_(True)))
         entries=db.execute(select(PortalAccountDataRequest.customer_id,PortalAccountDataRequest.status,
@@ -287,9 +297,7 @@ def identity_review(request: Request, csrf_token: str=Form(""), customer_id: str
     secure_request(request)
     verify_csrf(request,csrf_token)
     with session_factory()() as db:
-        user=require_operator(request,db)
-        if user.id.lower() not in config_ids("role_admin"):
-            raise HTTPException(403)
+        user=identity_operator(request,db)
         row=db.scalar(select(PortalAccountDataRequest).where(PortalAccountDataRequest.customer_id==customer_id).with_for_update())
         if confirm!="1" or not row or row.status!="pending":
             raise HTTPException(409,"Запрос уже изменился")

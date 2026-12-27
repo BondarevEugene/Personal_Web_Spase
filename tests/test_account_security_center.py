@@ -296,7 +296,8 @@ def test_technical_accounts_are_independent_and_scoped(db_ready,monkeypatch):
     with session_factory()() as db:
         uid=db.scalar(select(Customer).where(Customer.username=="techowner")).id
     monkeypatch.setenv("OMNI_SUPPORT_OPERATOR_IDS",uid)
-    monkeypatch.setenv("OMNI_ROLE_ADMIN_IDS",uid)
+    monkeypatch.setenv("OMNI_NEXUS_OWNER_ID",uid)
+    monkeypatch.delenv("OMNI_ROLE_ADMIN_IDS",raising=False)
     route="/admin/roles/technical"
     api="/api/tech/v1"
     assert guest.get(api+"/openapi.json").status_code==200
