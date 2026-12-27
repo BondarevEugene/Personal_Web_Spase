@@ -333,7 +333,9 @@ def test_footer_directory_managed_without_losing_fixed_links(db_ready,monkeypatc
     monkeypatch.setenv("OMNI_SUPPORT_OPERATOR_IDS",uid)
     monkeypatch.setenv("OMNI_ROLE_ADMIN_IDS",uid)
     route="/admin/footer"
-    assert guest.get(route,follow_redirects=False).status_code in (303,403,404)
+    assert guest.get(route,follow_redirects=False).status_code==401
+    other=register("footerreader")
+    assert other.get(route,follow_redirects=False).status_code==403
     assert "Обсудить проект" in guest.get("/").text
     assert "Восстановление пароля" in guest.get("/services").text
     assert "Политика конфиденциальности" not in guest.get("/").text  # unconfigured default remains hidden
