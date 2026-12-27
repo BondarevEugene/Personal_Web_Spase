@@ -1,14 +1,15 @@
 """Real account security acceptance: password rotation and session revocation."""
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
+from portal.db import engine, session_factory
 from sqlalchemy import select
 
-from portal.db import engine, session_factory
-from portal.models import Customer, PortalSession
+from portal.models import Customer, PortalAccountMailEvent, PortalSession
 from portal.security import password_matches
 from server import app
 
@@ -224,3 +225,99 @@ def test_missing_and_invalid_csrf_never_revoke_sessions(db_ready):
         }).status_code == 403
     assert second.get("/account").status_code == 200
     assert first.get("/account").status_code == 200
+
+
+def test_email_verification_and_independent_recovery(db_ready, monkeypatch):
+    import re
+
+    from portal import account_recovery
+
+    for key,value in {"OMNI_ACCOUNT_MAIL_ENABLED":"1","OMNI_ACCOUNT_RECOVERY_PEPPER":"fixture-only-pepper-ABCDEF9876543210zzz",
+                      "OMNI_ACCOUNT_SMTP_HOST":"smtp.example.test","OMNI_ACCOUNT_SMTP_USER":"fixture",
+                      "OMNI_ACCOUNT_SMTP_PASSWORD":"fixture","OMNI_ACCOUNT_SMTP_FROM":"no-reply@example.test"}.items():
+        monkeypatch.setenv(key,value)
+    sent=[]
+    monkeypatch.setattr(account_recovery,"send_code",lambda address,purpose,code: sent.append((address,purpose,code)) or True)
+    client=register("verifyowner")
+    alternate=login("verifyowner",ORIGINAL)
+    other=register("verifyother")
+    guest=TestClient(app)
+    path="/account/security/recover"
+    def recovery(**data):
+        return guest.post(path,follow_redirects=False,data={"csrf_token":csrf(guest,path),**data})
+    before=recovery(action="request",login="verifyowner")
+    assert before.status_code==303 and "result=sent" in before.headers["location"] and not sent
+    assert client.post("/account/security/email",data={"csrf_token":csrf(client),"action":"request","password":ORIGINAL},follow_redirects=False).status_code==303
+    assert sent[-1][:2]==("verifyowner@security.test","verify")
+    code=sent[-1][2]
+    assert re.fullmatch(r"[0-9]{8}",code)
+    assert other.post("/account/security/email",data={"csrf_token":csrf(other),"action":"verify","code":code},follow_redirects=False).status_code==303
+    assert client.post("/account/security/email",data={"csrf_token":csrf(client),"action":"verify","code":code},follow_redirects=False).status_code==303
+    with session_factory()() as db:
+        user=db.scalar(select(Customer).where(Customer.username=="verifyowner"))
+        assert user.email_verified
+        for entry in db.scalars(select(PortalAccountMailEvent).where(PortalAccountMailEvent.customer_id==user.id)):
+            entry.created_at-=timedelta(seconds=61)
+        db.commit()
+    result=recovery(action="request",login="verifyowner")
+    assert result.headers["location"]==before.headers["location"]
+    assert sent[-1][:2]==("verifyowner@security.test","recover")
+    reset_code=sent[-1][2]
+    assert "result=wrong" in recovery(action="reset",login="verifyother",code=reset_code,password=UPDATED,repeat=UPDATED).headers["location"]
+    assert "result=changed" in recovery(action="reset",login="verifyowner",code=reset_code,password=UPDATED,repeat=UPDATED).headers["location"]
+    assert "result=wrong" in recovery(action="reset",login="verifyowner",code=reset_code,password=ORIGINAL,repeat=ORIGINAL).headers["location"]
+    assert client.get("/account",follow_redirects=False).status_code==303
+    assert alternate.get("/account",follow_redirects=False).status_code==303
+    assert other.get("/account").status_code==200
+    assert login("verifyowner",UPDATED).get("/account").status_code==200
+
+
+def test_profile_export_and_data_request(db_ready):
+    customer=register("exportowner")
+    other=register("exportother")
+    path="/account/security/data"
+    result=customer.post(path,data={"csrf_token":csrf(customer),"action":"export","password":ORIGINAL,"confirm":"1"})
+    assert result.status_code==200 and result.json()["account"]["username"]=="exportowner"
+    assert "exportother" not in result.text and "password_hash" not in result.text and ORIGINAL not in result.text
+    result=customer.post(path,data={"csrf_token":csrf(customer),"action":"request","password":ORIGINAL,"confirm":"1"},follow_redirects=False)
+    assert result.status_code==303
+    assert "Запрос на удаление рассматривается" in customer.get("/account/security").text
+    assert other.get("/account/security/operations",follow_redirects=False).status_code in (403,404)
+    assert customer.post(path,data={"csrf_token":csrf(customer),"action":"cancel","password":ORIGINAL,"confirm":"1"},follow_redirects=False).status_code==303
+    assert customer.get("/account").status_code==200
+
+
+def test_technical_accounts_are_independent_and_scoped(db_ready,monkeypatch):
+    import re
+
+    owner=register("techowner")
+    client=register("techclient")
+    guest=TestClient(app)
+    with session_factory()() as db:
+        uid=db.scalar(select(Customer).where(Customer.username=="techowner")).id
+    monkeypatch.setenv("OMNI_SUPPORT_OPERATOR_IDS",uid)
+    monkeypatch.setenv("OMNI_ROLE_ADMIN_IDS",uid)
+    route="/admin/roles/technical"
+    api="/api/tech/v1"
+    assert guest.get(api+"/openapi.json").status_code==200
+    assert "OmniTechnicalBearer" in guest.get(api+"/openapi.json").text
+    assert owner.get(api+"/status").status_code==401
+    assert client.get(route).status_code in (403,404)
+    result=owner.post(route,data={"csrf_token":csrf(owner,route),"action":"create","name":"external reader",
+                                  "scopes":"status:read","days":30,"confirm":"1"})
+    assert result.status_code==200, result.text[:500]
+    key=re.search(r"omnitech_[a-f0-9]{16}\.[A-Za-z0-9_-]{43}", result.text).group()
+    assert key not in owner.get(route).text
+    def auth(token):
+        return {"Authorization":"Bearer "+token}
+    assert guest.get(api+"/status",headers=auth(key)).json()["accounts"]==2
+    assert "techowner" not in guest.get(api+"/status",headers=auth(key)).text
+    assert guest.get(api+"/content",headers=auth(key)).status_code==403
+    assert guest.get(api+"/projects",headers=auth(key)).status_code==403
+    identifier=key[9:].split(".")[0]
+    result=owner.post(route,data={"csrf_token":csrf(owner,route),"action":"rotate","id":identifier,"confirm":"1"})
+    new_key=re.search(r"omnitech_[a-f0-9]{16}\.[A-Za-z0-9_-]{43}",result.text).group()
+    assert new_key!=key and guest.get(api+"/status",headers=auth(key)).status_code==401
+    assert guest.get(api+"/status",headers=auth(new_key)).status_code==200
+    assert owner.post(route,data={"csrf_token":csrf(owner,route),"action":"revoke","id":identifier,"confirm":"1"},follow_redirects=False).status_code==303
+    assert guest.get(api+"/status",headers=auth(new_key)).status_code==401

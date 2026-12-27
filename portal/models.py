@@ -945,3 +945,42 @@ class ProcessSheetsExport(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     run_id: Mapped[str] = mapped_column(String(36), nullable=False, unique=True)
     target_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class PortalAccountChallenge(Base):
+    __tablename__ = "portal_account_challenges"
+    customer_id: Mapped[str] = mapped_column(ForeignKey("portal_customers.id", ondelete="CASCADE"), primary_key=True)
+    purpose: Mapped[str] = mapped_column(String(16), primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), nullable=False)
+    nonce: Mapped[str] = mapped_column(String(32), nullable=False)
+    digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    remaining: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class PortalAccountMailEvent(Base):
+    __tablename__ = "portal_account_mail_events"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid)
+    customer_id: Mapped[str] = mapped_column(ForeignKey("portal_customers.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, index=True, nullable=False, default=utcnow)
+
+
+class PortalAccountDataRequest(Base):
+    __tablename__ = "portal_account_data_requests"
+    customer_id: Mapped[str] = mapped_column(ForeignKey("portal_customers.id", ondelete="CASCADE"), primary_key=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
+class PortalTechnicalAccount(Base):
+    __tablename__ = "portal_technical_accounts"
+    id: Mapped[str] = mapped_column(String(16), primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    scopes: Mapped[str] = mapped_column(String(100), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    revoked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    last_used: Mapped[datetime | None] = mapped_column(DateTime)
+    rate_minute: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rate_hits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

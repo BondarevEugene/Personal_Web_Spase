@@ -32,6 +32,6 @@
 </form>
 <div class="account-auth-foot">
 {% if mode == "register" %}{{ t("Уже зарегистрирован?") }} <a href="/account/login?lang={{ ui_lang }}">{{ t("Войти") }}</a>
-{% else %}{{ t("Ещё нет аккаунта?") }} <a href="/account/register?lang={{ ui_lang }}">{{ t("Зарегистрироваться") }}</a>{% endif %}
-</div><p class="account-smallprint">{{ t("Реальные платежи пока не принимаются. Восстановление пароля и подтверждение email пока недоступны. Не передавайте пароль в обращения поддержки.") }}</p>
+{% else %}<a href="/account/security/recover?lang={{ ui_lang }}">{{ "Забули пароль?" if ui_lang=="uk" else "Forgot password?" if ui_lang=="en" else "Забыли пароль?" }}</a><br>{{ t("Ещё нет аккаунта?") }} <a href="/account/register?lang={{ ui_lang }}">{{ t("Зарегистрироваться") }}</a>{% endif %}
+</div><p class="account-smallprint">{{ "Не передавайте пароль або код у звернення підтримки." if ui_lang=="uk" else "Never share passwords or codes with support." if ui_lang=="en" else "Не передавайте пароль или код в обращения поддержки." }}</p>
 </section></main></body></html>

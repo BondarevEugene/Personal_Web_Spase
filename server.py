@@ -70,6 +70,7 @@ from portal.project_archive import router as project_archive_router
 from portal.workspace_center import router as workspace_center_router
 from portal.routes import router as customer_portal_router
 from portal.account_security import router as account_security_router
+from portal.technical_api import router as technical_api_router
 from portal.billing_routes import router as customer_billing_router
 from portal.finance_center import router as customer_finance_router
 from portal.accounting_admin import router as accounting_router
@@ -176,6 +177,7 @@ app.include_router(project_dialogue_customer_router)
 app.include_router(project_dialogue_operator_router)
 app.include_router(client_decisions_router)
 app.include_router(account_security_router)
+app.include_router(technical_api_router)
 app.include_router(customer_billing_router)
 app.include_router(customer_finance_router)
 app.include_router(support_admin_router)
