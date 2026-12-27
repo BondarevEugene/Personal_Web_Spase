@@ -6,9 +6,9 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from portal.db import engine, session_factory
 from sqlalchemy import select
 
+from portal.db import engine, session_factory
 from portal.models import Customer, PortalAccountMailEvent, PortalSession
 from portal.security import password_matches
 from server import app
