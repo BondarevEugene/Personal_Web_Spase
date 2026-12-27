@@ -106,6 +106,22 @@ class NumerologyFeatures(NumerologyPayload):
     revision: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
 
 
+COMMERCE_MODES = {"pilot": "Бесплатный пилот", "sandbox": "Тестовый контур", "paid": "Платная выдача", "paused": "Пауза продаж"}
+COMMERCE_STATES = {"pending": "Ожидает оплаты", "approved": "Оплачен", "sandbox_approved": "Проверен тест", "declined": "Не оплачен", "refunded": "Возвращён", "duplicate": "Повторная оплата"}
+
+
+class NumerologyCommerce(NumerologyPayload):
+    version: Literal["1"]
+    product: Literal["portrait_pdf"]
+    currency: Literal["UAH"]
+    mode: Literal["pilot", "sandbox", "paid", "paused"]
+    price_minor: int = Field(ge=0, le=10000000)
+    revision: Number
+    ready: bool
+    counts: dict[str, Number] = Field(min_length=len(COMMERCE_STATES), max_length=len(COMMERCE_STATES))
+    collected_minor: Number
+
+
 class Status(Payload):
     version: Literal["1"]
     product: Literal["gen-os"]
@@ -260,12 +276,19 @@ def _reject_json_constant(_value):
 def numerology_call(method: str, endpoint: str, body: dict | None = None) -> dict:
     """Independent read/write bearer tokens; one fixed origin, exact contract."""
     schema = {("GET", "status"): NumerologyStatus,
-              ("POST", "features"): NumerologyFeatures}.get((method, endpoint))
+              ("POST", "features"): NumerologyFeatures,
+              ("GET", "commerce"): NumerologyCommerce, ("POST", "commerce"): NumerologyCommerce}.get((method, endpoint))
     if schema is None:
         raise ManagementError("invalid")
     if method == "GET" and body is not None:
         raise ManagementError("invalid")
-    if method == "POST":
+    if method == "POST" and endpoint == "commerce":
+        if (type(body) is not dict or set(body) != {"revision", "mode", "price_minor", "confirm"}
+                or type(body["revision"]) is not int or not 0 <= body["revision"] <= 2**53
+                or type(body["price_minor"]) is not int or not 0 <= body["price_minor"] <= 10000000
+                or not isinstance(body["mode"],str) or body["mode"] not in COMMERCE_MODES or body["confirm"] is not True):
+            raise ManagementError("invalid")
+    elif method == "POST":
         if (type(body) is not dict or set(body) != {"revision", "flags"}
                 or not isinstance(body["revision"], str)
                 or not NUMEROLOGY_REVISION.fullmatch(body["revision"])):
@@ -302,6 +325,12 @@ def numerology_call(method: str, endpoint: str, body: dict | None = None) -> dic
         document = json.loads(bytes(chunks).decode("utf-8"),
                               object_pairs_hook=_strict_json_pairs, parse_constant=_reject_json_constant)
         result = schema.model_validate(document).model_dump()
+        if schema is NumerologyCommerce:
+            if set(result["counts"]) != set(COMMERCE_STATES):
+                raise ManagementError("unavailable")
+            if method == "POST" and (result["mode"] != body["mode"] or result["price_minor"] != body["price_minor"] or result["revision"] != body["revision"] + 1):
+                raise ManagementError("unavailable")
+            return result
         if set(result["features"]) != set(NUMEROLOGY_FEATURES):
             raise ManagementError("unavailable")
         if not NUMEROLOGY_REVISION.fullmatch(result["revision"]):
