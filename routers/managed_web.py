@@ -1,14 +1,12 @@
 """Operator web-product registry, GEN-OS CMS, advertising and service API."""
 from __future__ import annotations
 
+import re
 from datetime import timedelta
+from decimal import Decimal
 
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from sqlalchemy import select
-
-from portal import managed_web as web
-from portal import managed_web_observation as observations
 from portal.bot_finance import finance_operator_ids
 from portal.cloud_hub import CloudResource, target_signature
 from portal.db import session_factory
@@ -17,6 +15,10 @@ from portal.nexus import is_nexus_owner
 from portal.routes import current_customer, form_page
 from portal.security import secure_request, verify_csrf
 from portal.support_admin import require_operator
+from sqlalchemy import select
+
+from portal import managed_web as web
+from portal import managed_web_observation as observations
 
 router = APIRouter(prefix="/admin/sites", include_in_schema=False)
 ROOT = "/admin/sites"
@@ -152,7 +154,7 @@ def registry(request: Request):
 
 
 @router.get("/numerology", response_class=HTMLResponse)
-def numerology_passport(request: Request, result: str = Query("", max_length=24)):
+def numerology_passport(request: Request, result: str = Query("", max_length=24), commerce: bool = False):
     with session_factory()() as db:
         user = _html_customer(request, db)
         if user is None:
@@ -160,7 +162,17 @@ def numerology_passport(request: Request, result: str = Query("", max_length=24)
         resource = _get_resource(db, web.NUMEROLOGY_TARGET)
         observation = db.get(observations.ManagedWebObservation, "numerology")
         can_write = bool(is_nexus_owner(user) and _numerology_ready(observation))
+    sales = None
+    sales_error = ""
+    if commerce:
+        if not is_nexus_owner(user):
+            raise HTTPException(403)
+        try:
+            sales = web.numerology_call("GET", "commerce")
+        except web.ManagementError as exc:
+            sales_error = NUMEROLOGY_MESSAGES.get(exc.code, NUMEROLOGY_MESSAGES["unavailable"])
     return _page(request, user, resource, registry=False, numerology=True, tab="overview", observation=observation,
+                 sales=sales, sales_error=sales_error, sales_modes=web.COMMERCE_MODES, sales_states=web.COMMERCE_STATES,
                  numerology_read_configured=web.numerology_configured(),
                  numerology_write_configured=web.numerology_configured(write=True),
                  numerology_can_write=can_write, numerology_counts=web.NUMEROLOGY_COUNTS,
@@ -274,6 +286,26 @@ def _owner_post(request, csrf_token):
 
 def _numerology_result(result):
     return RedirectResponse(f"{NUMEROLOGY}?result={result}", status_code=303, headers=PRIVATE)
+
+
+@router.post("/numerology/commerce")
+def save_numerology_commerce(
+    request: Request, csrf_token: str = Form(..., max_length=200),
+    revision: int = Form(..., ge=0, le=2**53), mode: str = Form(..., max_length=12),
+    price: str = Form("", max_length=12), confirm: str = Form(..., max_length=16),
+):
+    _owner_post(request, csrf_token)
+    if confirm != "apply" or mode not in web.COMMERCE_MODES or not re.fullmatch(r"[0-9]{1,6}(?:[.,][0-9]{1,2})?", price):
+        raise HTTPException(422, "Подтвердите корректный тариф")
+    amount = int(Decimal(price.replace(",", ".")) * 100)
+    if amount > 10000000 or (amount < 100 and mode in {"paid","sandbox"}):
+        raise HTTPException(422, "Проверьте цену")
+    try:
+        web.numerology_call("POST", "commerce", {"revision": revision, "mode": mode, "price_minor": amount, "confirm": True})
+        result = "saved"
+    except web.ManagementError as exc:
+        result = exc.code if exc.code in NUMEROLOGY_MESSAGES else "unavailable"
+    return RedirectResponse(f"{NUMEROLOGY}?commerce=1&result={result}#commerce", status_code=303, headers=PRIVATE)
 
 
 @router.post("/numerology/features")
