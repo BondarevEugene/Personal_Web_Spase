@@ -631,18 +631,21 @@ def test_numerology_commerce_owner_only_and_revision(db_ready, monkeypatch):  # 
     monkeypatch.setattr(web, "numerology_call", fake)
     assert owner.get(NUM_PAGE).status_code == 200 and calls == []
     page = owner.get(NUM_PAGE + "?commerce=1")
-    assert page.status_code == 200 and "Бесплатный пилот" in page.text
+    assert page.status_code == 200 and "Бесплатно для всех" in page.text
+    assert "Роли команды и назначение по e-mail" in page.text
     assert NUM_READ not in page.text and NUM_WRITE not in page.text
     form = {"revision": 0, "mode": "paused", "price": "199.00", "confirm": "apply"}
     assert owner.post(NUM_PAGE + "/commerce", data={**form, "csrf_token": "bad"}).status_code == 403
-    assert owner.post(NUM_PAGE + "/commerce", data={**form, "csrf_token": _csrf(owner), "confirm": "no"}).status_code == 422
-    assert len(calls) == 1
+    invalid = owner.post(NUM_PAGE + "/commerce", data={**form, "csrf_token": _csrf(owner), "confirm": "no"})
+    assert invalid.status_code == 200 and "Настройки не изменены" in invalid.text
+    assert all(method == "GET" for method, _ in calls)
+    assert state["revision"] == 0
     result = owner.post(NUM_PAGE + "/commerce", data={**form, "csrf_token": _csrf(owner)})
     assert result.status_code == 200 and "199.00" in result.text
     assert ("POST", {"revision": 0, "mode": "paused", "price_minor": 19900, "confirm": True}) in calls
     assert state["revision"] == 1
     result = owner.post(NUM_PAGE + "/commerce", data={**form, "csrf_token": _csrf(owner)})
-    assert result.status_code == 200 and "Ревизия" in result.text
+    assert result.status_code == 200 and "Цена или режим не изменены" in result.text
     assert state["revision"] == 1
     monkeypatch.delenv("OMNI_NEXUS_OWNER_ID", raising=False)
     before = len(calls)
