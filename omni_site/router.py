@@ -25,6 +25,7 @@ from portal.support_admin import operator_ids
 from omni_site.case_library import CATEGORIES
 from omni_site.cloud_public import render_cloud_public
 from omni_site.creative_store import public_items, public_item
+from omni_site.footer_store import public_directory
 from omni_site.trust_content import PAGES, PAGE_BY_SLUG
 from omni_site.solution_journeys import JOURNEYS, BY_SLUG
 from omni_site.blueprint_specification import compile_specification
@@ -39,6 +40,7 @@ from omni_site.blueprint_studio import (
 BASE = Path(__file__).resolve().parent
 router = APIRouter(tags=["Studio Website"])
 templates = Jinja2Templates(directory=str(BASE / "templates"))
+templates.env.globals["public_footer_directory"] = public_directory
 
 _MAP_PUBLIC = (
     ("/", "Главная", "Войти в пространство OmniFactory"),

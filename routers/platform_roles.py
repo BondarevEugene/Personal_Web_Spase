@@ -23,6 +23,7 @@ from portal.models import (
     Subscription,
     utcnow,
 )
+from portal.nexus import is_nexus_owner
 from portal.platform_roles import (
     EDITABLE,
     ROLE_INFO,
@@ -102,7 +103,7 @@ def _center_page(request, user, db, **result):
     return _render(request, "admin_platform_roles.html", user=user, writable=writable, roles=ROLE_INFO,
                    own=[key for key in roles if user.id.lower() in roles[key]], assignments=assignments,
                    invites=invites, events=events, actors=actors, now=utcnow(), editable=sorted(EDITABLE),
-                   mail_ready=invite_mail.ready(), finance_enabled=user.id.lower() in finance_operator_ids(), **result)
+                   identity_admin=is_nexus_owner(user), mail_ready=invite_mail.ready(), finance_enabled=user.id.lower() in finance_operator_ids(), **result)
 
 
 @router.get(CENTER, response_class=HTMLResponse)

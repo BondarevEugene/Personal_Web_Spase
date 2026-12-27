@@ -1,0 +1,33 @@
+name: OmniFactory identity security
+on:
+  pull_request:
+    paths:
+      - 'portal/account_security.py'
+      - 'portal/account_recovery.py'
+      - 'portal/technical_api.py'
+      - 'portal/footer_admin.py'
+      - 'omni_site/footer_store.py'
+      - 'portal/migrations/versions/20261227_portal_62_footer.py'
+      - 'server.py'
+      - 'portal/models.py'
+      - 'portal/migrations/versions/20261227_portal_61_identity.py'
+      - 'portal/templates/account_security.html'
+      - 'portal/templates/account_recovery.html'
+      - 'portal/templates/auth.html'
+      - 'templates/account_security_operations.html'
+      - 'tests/test_account_security_center.py'
+      - '.github/workflows/identity_security.yml'
+permissions:
+  contents: read
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt "ruff>=0.9,<1" "pytest>=8,<10"
+      - run: python -m ruff check portal/account_recovery.py portal/account_security.py portal/technical_api.py portal/footer_admin.py omni_site/footer_store.py portal/migrations/versions/20261227_portal_61_identity.py portal/migrations/versions/20261227_portal_62_footer.py tests/test_account_security_center.py
+      - run: python -m pytest -q tests/test_account_security_center.py tests/test_customer_portal.py tests/test_platform_roles.py

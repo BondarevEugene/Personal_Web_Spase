@@ -10,7 +10,7 @@
 <nav class="access-nav" aria-label="Разделы управления доступом">
 <a href="#matrix">Роли</a>
 {% if writable %}<a href="#assignments">Назначения</a><a href="#invitations">Приглашения</a><a href="#journal">Журнал</a>{% endif %}
-<a href="#my-access">Мой доступ</a>
+{% if writable or identity_admin %}<a href="/account/security/operations">Безопасность аккаунтов ↗</a><a href="/admin/roles/technical">Технические аккаунты / API ↗</a>{% endif %}<a href="#my-access">Мой доступ</a>
 </nav>
 <section class="ch-panel" aria-labelledby="my-access">
 <h2 id="my-access">Мой доступ</h2>

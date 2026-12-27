@@ -2,10 +2,11 @@
 from pathlib import Path
 
 from fastapi import APIRouter, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from core.templates import render
 from omni_site.creative_store import read_override, render_home_hero
+from omni_site.footer_store import augment_home
 from portal.bot_finance import finance_operator_ids
 from portal.db import session_factory
 from portal.routes import current_customer
@@ -22,13 +23,10 @@ async def home(request: Request):
     if index_file.exists():
         with session_factory()() as db:
             home_copy = read_override(db, "home:hero")
+        html=index_file.read_text(encoding="utf-8")
         if home_copy is not None:
-            html = render_home_hero(
-                index_file.read_text(encoding="utf-8"), home_copy,
-            )
-            response = HTMLResponse(html)
-        else:
-            response = FileResponse(index_file)
+            html=render_home_hero(html,home_copy)
+        response=HTMLResponse(augment_home(html))
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Omni-UI"] = "studio-v3-platform"
         return response
