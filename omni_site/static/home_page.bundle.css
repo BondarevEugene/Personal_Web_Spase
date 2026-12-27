@@ -878,4 +878,16 @@ body.of-home {
   .omni-machine-hero .footer-round { width: 56px; height: 56px; font-size: 30px; }
   .omni-machine-hero p { font-size: 29px; }
 }
+
+/* A quiet, readable founder colophon under the studio footer wordmark. */
+.footer-brand .brand-word .footer-founder-credit {
+  margin-top: .55rem;
+  font-size: .69rem;
+  font-weight: 600;
+  letter-spacing: .06em;
+  line-height: 1.35;
+  color: #a4d1bf;
+  white-space: normal;
+}
+.footer-founder-credit strong { font-weight: 750; color: #cce8db; }
 /* END footer_machine.css */
