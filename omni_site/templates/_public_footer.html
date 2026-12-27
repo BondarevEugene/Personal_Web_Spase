@@ -1,5 +1,6 @@
 {# Consistent public navigation and truthful source links. #}
 <footer class="journal-footer omni-global-footer">
+  <link rel="stylesheet" href="/studio-assets/footer_machine.css?v=1">
   <div class="container omni-global-footer-inner">
     <div class="omni-footer-identity">
       <a href="/" class="omni-footer-wordmark">◈ OMNIFACTORY</a>
@@ -17,6 +18,7 @@
       <a href="/studio#contact">Обсудить проект ↗</a>
     </nav>
   </div>
+  <figure class="omni-footer-machine"><img src="/studio-assets/footer_machine.svg?v=1" alt="" width="600" height="250" loading="lazy" decoding="async"><figcaption>OMNIFACTORY / Фабрика систем</figcaption><ol aria-label="От идеи к продукту"><li>Идея</li><li>Архитектура</li><li>Код</li><li>Продукт</li></ol></figure>
   {% if public_footer_directory is defined %}{{ public_footer_directory() }}{% endif %}
   <div class="container omni-footer-bottom">
     <span>OMNIFACTORY / FIRST-PARTY ENGINEERING</span>

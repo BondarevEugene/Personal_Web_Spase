@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="250" viewBox="0 0 600 250" fill="none">
+<title>Инженерный чертёж цифровой фабрики</title>
+<defs>
+ <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" stroke="#8298a2" stroke-opacity=".12" stroke-width=".8"/></pattern>
+ <radialGradient id="light" cx=".52" cy=".48" r=".68"><stop stop-color="#557f70" stop-opacity=".21"/><stop offset="1" stop-color="#172127" stop-opacity="0"/></radialGradient>
+ <style>
+ .gear-a,.gear-b,.gear-c{transform-origin:0 0;animation-duration:4.6s;animation-timing-function:linear;animation-iteration-count:1;animation-fill-mode:both}
+ .gear-a{animation-name:gearA} .gear-b{animation-name:gearB} .gear-c{animation-name:gearC}
+ @keyframes gearA{from{transform:rotate(0deg)}to{transform:rotate(32deg)}}
+ @keyframes gearB{from{transform:rotate(12deg)}to{transform:rotate(-36deg)}}
+ @keyframes gearC{from{transform:rotate(0deg)}to{transform:rotate(64deg)}}
+ @media(prefers-reduced-motion:reduce){.gear-a,.gear-b,.gear-c{animation:none} .gear-b{transform:rotate(12deg)}}
+ </style>
+</defs>
+<rect x="1" y="1" width="598" height="248" rx="9" stroke="#8fa5aa" stroke-opacity=".21"/>
+<rect x="2" y="2" width="596" height="246" rx="8" fill="url(#grid)"/>
+<rect x="2" y="2" width="596" height="246" rx="8" fill="url(#light)"/>
+<g stroke="#879ba5" stroke-opacity=".57" stroke-width="1">
+ <path d="M14 33V14H33 M567 14H586V33 M14 217V236H33 M567 236H586V217"/>
+ <path d="M26 126H130 M480 126H574 M240 18V224 M350 18V224" stroke-dasharray="2 7" opacity=".64"/>
+ <circle cx="240" cy="126" r="108" stroke-dasharray="3 6" opacity=".58"/>
+ <circle cx="240" cy="126" r="92" opacity=".34"/>
+ <path d="M55 170H110L150 152 M407 72L450 36H560 M421 191L459 211H565"/>
+ <path d="M122 226H444 M122 220V232 M444 220V232"/>
+ <path d="M97 72V181 M91 72H103 M91 181H103"/>
+</g>
+<g transform="translate(240 126)"><g class="gear-a" fill="none" stroke="#9cb6b8" stroke-width="1.4">
+      <polygon points="73.00,0.00 82.91,3.91 82.23,11.26 71.78,13.30 70.51,18.89 79.07,25.23 76.51,32.16 65.89,31.43 63.22,36.50 69.85,44.84 65.58,50.87 55.51,47.41 51.62,51.62 55.86,61.39 50.18,66.11 41.35,60.16 36.50,63.22 38.07,73.76 31.36,76.85 24.37,68.81 18.89,70.51 17.68,81.09 10.40,82.35 5.73,72.77 0.00,73.00 -3.91,82.91 -11.26,82.23 -13.30,71.78 -18.89,70.51 -25.23,79.07 -32.16,76.51 -31.43,65.89 -36.50,63.22 -44.84,69.85 -50.87,65.58 -47.41,55.51 -51.62,51.62 -61.39,55.86 -66.11,50.18 -60.16,41.35 -63.22,36.50 -73.76,38.07 -76.85,31.36 -68.81,24.37 -70.51,18.89 -81.09,17.68 -82.35,10.40 -72.77,5.73 -73.00,0.00 -82.91,-3.91 -82.23,-11.26 -71.78,-13.30 -70.51,-18.89 -79.07,-25.23 -76.51,-32.16 -65.89,-31.43 -63.22,-36.50 -69.85,-44.84 -65.58,-50.87 -55.51,-47.41 -51.62,-51.62 -55.86,-61.39 -50.18,-66.11 -41.35,-60.16 -36.50,-63.22 -38.07,-73.76 -31.36,-76.85 -24.37,-68.81 -18.89,-70.51 -17.68,-81.09 -10.40,-82.35 -5.73,-72.77 -0.00,-73.00 3.91,-82.91 11.26,-82.23 13.30,-71.78 18.89,-70.51 25.23,-79.07 32.16,-76.51 31.43,-65.89 36.50,-63.22 44.84,-69.85 50.87,-65.58 47.41,-55.51 51.62,-51.62 61.39,-55.86 66.11,-50.18 60.16,-41.35 63.22,-36.50 73.76,-38.07 76.85,-31.36 68.81,-24.37 70.51,-18.89 81.09,-17.68 82.35,-10.40 72.77,-5.73" fill="#172328" fill-opacity=".82" stroke-linejoin="round"/>
+      <circle r="67" stroke-opacity=".43" stroke-dasharray="2 5"/>
+      <circle r="41.6"/>
+      <path d="M-40.2 0H40.2 M0 -40.2V40.2 M-27.7 -27.7L27.7 27.7 M-27.7 27.7L27.7 -27.7" stroke-opacity=".38"/>
+      <circle r="16.1" fill="#101719" stroke-width="2"/>
+      <circle r="3" fill="#9cb6b8" stroke="none"/>
+      </g></g>
+<g transform="translate(365 126)"><g class="gear-b" fill="none" stroke="#8bc7ae" stroke-width="1.4">
+      <polygon points="46.00,0.00 55.86,3.96 54.84,11.36 44.27,12.49 42.50,17.60 50.09,25.03 46.32,31.48 36.12,28.48 32.53,32.53 36.70,42.30 30.75,46.81 22.48,40.13 17.60,42.50 17.72,53.12 10.49,55.01 5.41,45.68 0.00,46.00 -3.96,55.86 -11.36,54.84 -12.49,44.27 -17.60,42.50 -25.03,50.09 -31.48,46.32 -28.48,36.12 -32.53,32.53 -42.30,36.70 -46.81,30.75 -40.13,22.48 -42.50,17.60 -53.12,17.72 -55.01,10.49 -45.68,5.41 -46.00,0.00 -55.86,-3.96 -54.84,-11.36 -44.27,-12.49 -42.50,-17.60 -50.09,-25.03 -46.32,-31.48 -36.12,-28.48 -32.53,-32.53 -36.70,-42.30 -30.75,-46.81 -22.48,-40.13 -17.60,-42.50 -17.72,-53.12 -10.49,-55.01 -5.41,-45.68 -0.00,-46.00 3.96,-55.86 11.36,-54.84 12.49,-44.27 17.60,-42.50 25.03,-50.09 31.48,-46.32 28.48,-36.12 32.53,-32.53 42.30,-36.70 46.81,-30.75 40.13,-22.48 42.50,-17.60 53.12,-17.72 55.01,-10.49 45.68,-5.41" fill="#172328" fill-opacity=".82" stroke-linejoin="round"/>
+      <circle r="40" stroke-opacity=".43" stroke-dasharray="2 5"/>
+      <circle r="26.2"/>
+      <path d="M-25.3 0H25.3 M0 -25.3V25.3 M-17.5 -17.5L17.5 17.5 M-17.5 17.5L17.5 -17.5" stroke-opacity=".38"/>
+      <circle r="10.1" fill="#101719" stroke-width="2"/>
+      <circle r="3" fill="#8bc7ae" stroke="none"/>
+      </g></g>
+<g transform="translate(435 180)"><g class="gear-c" fill="none" stroke="#91a7af" stroke-width="1.4">
+      <polygon points="34.00,0.00 41.81,3.95 40.45,11.29 31.74,12.18 29.44,17.00 34.24,24.33 29.39,30.01 21.40,26.42 17.00,29.44 17.48,38.19 10.44,40.68 5.32,33.58 0.00,34.00 -3.95,41.81 -11.29,40.45 -12.18,31.74 -17.00,29.44 -24.33,34.24 -30.01,29.39 -26.42,21.40 -29.44,17.00 -38.19,17.48 -40.68,10.44 -33.58,5.32 -34.00,0.00 -41.81,-3.95 -40.45,-11.29 -31.74,-12.18 -29.44,-17.00 -34.24,-24.33 -29.39,-30.01 -21.40,-26.42 -17.00,-29.44 -17.48,-38.19 -10.44,-40.68 -5.32,-33.58 -0.00,-34.00 3.95,-41.81 11.29,-40.45 12.18,-31.74 17.00,-29.44 24.33,-34.24 30.01,-29.39 26.42,-21.40 29.44,-17.00 38.19,-17.48 40.68,-10.44 33.58,-5.32" fill="#172328" fill-opacity=".82" stroke-linejoin="round"/>
+      <circle r="28" stroke-opacity=".43" stroke-dasharray="2 5"/>
+      <circle r="19.4"/>
+      <path d="M-18.7 0H18.7 M0 -18.7V18.7 M-12.9 -12.9L12.9 12.9 M-12.9 12.9L12.9 -12.9" stroke-opacity=".38"/>
+      <circle r="7.5" fill="#101719" stroke-width="2"/>
+      <circle r="3" fill="#91a7af" stroke="none"/>
+      </g></g>
+<g stroke="#a4d1bf" stroke-width="1.1">
+ <path d="M30 112H62V126H91 M477 151H518V177H570" stroke-opacity=".72"/>
+ <circle cx="30" cy="112" r="3" fill="#8bc7ae"/><circle cx="570" cy="177" r="3" fill="#8bc7ae"/>
+ <circle cx="518" cy="177" r="3" fill="#172328"/>
+</g>
+<g font-family="ui-monospace,Consolas,monospace" font-size="11" letter-spacing="1.1" fill="#a9b9bd">
+ <text x="28" y="29">OF / MECHANISM</text><text x="571" y="29" text-anchor="end" fill="#a4d1bf">01 — 04</text>
+ <text x="29" y="102">INPUT</text><text x="572" y="166" text-anchor="end">OUTPUT</text>
+ <text x="48" y="187">01 / SYSTEM</text><text x="560" y="49" text-anchor="end">02 / DRIVE</text>
+ <text x="563" y="225" text-anchor="end">03 / RELAY</text>
+ <text x="280" y="240" text-anchor="middle" font-size="9">ENGINEERED TO EVOLVE</text>
+</g>
+</svg>
