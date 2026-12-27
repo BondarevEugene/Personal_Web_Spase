@@ -302,7 +302,8 @@ def test_technical_accounts_are_independent_and_scoped(db_ready,monkeypatch):
     assert guest.get(api+"/openapi.json").status_code==200
     assert "OmniTechnicalBearer" in guest.get(api+"/openapi.json").text
     assert owner.get(api+"/status").status_code==401
-    assert client.get(route).status_code in (403,404)
+    assert client.get(route,follow_redirects=False).status_code in (403,404)
+    assert "Технические аккаунты" in owner.get(route).text
     result=owner.post(route,data={"csrf_token":csrf(owner,route),"action":"create","name":"external reader",
                                   "scopes":"status:read","days":30,"confirm":"1"})
     assert result.status_code==200, result.text[:500]
