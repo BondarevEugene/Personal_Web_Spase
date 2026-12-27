@@ -59,7 +59,7 @@ def valid_href(raw):
     return parsed.scheme=="https" and bool(parsed.hostname) and not parsed.username and not parsed.password
 
 
-def public_directory():
+def public_directory(include_stylesheet=True):
     groups={key:[] for key in GROUPS}
     try:
         with session_factory()() as db:
@@ -79,8 +79,9 @@ def public_directory():
             links=Markup("").join(Markup('<a href="{}" rel="noreferrer">{}</a>').format(escape(href),escape(label))
                                     for label,href in groups[key])
             sections.append(Markup('<nav aria-label="{}"><h2>{}</h2>{}</nav>').format(escape(title),escape(title),links))
-    return Markup('<link rel="stylesheet" href="/studio-assets/footer_directory.css?v=1"><div class="omni-footer-directory">{}</div>').format(Markup("").join(sections))
+    stylesheet = Markup('<link rel="stylesheet" href="/studio-assets/footer_directory.css?v=1">') if include_stylesheet else Markup("")
+    return stylesheet + Markup('<div class="omni-footer-directory">{}</div>').format(Markup("").join(sections))
 
 
 def augment_home(source):
-    return source.replace("<!--OMNI_FOOTER_DIRECTORY-->",str(public_directory()),1)
+    return source.replace("<!--OMNI_FOOTER_DIRECTORY-->",str(public_directory(include_stylesheet=False)),1)
