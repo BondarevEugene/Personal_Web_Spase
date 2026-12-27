@@ -607,3 +607,45 @@ def test_numerology_snapshot_aggregate_and_owner_feature_write(db_ready, monkeyp
     assert submit_feature().status_code == 403
     assert "Применить настройку" not in owner.get(NUM_PAGE).text
     assert len(calls) == before
+
+
+
+def test_numerology_commerce_owner_only_and_revision(db_ready, monkeypatch):  # noqa: F811
+    owner = _owner(monkeypatch)
+    monkeypatch.setenv(web.NUMEROLOGY_READ_TOKEN_ENV, NUM_READ)
+    monkeypatch.setenv(web.NUMEROLOGY_WRITE_TOKEN_ENV, NUM_WRITE)
+    state = {"version": "1", "product": "portrait_pdf", "currency": "UAH", "mode": "pilot",
+             "price_minor": 0, "revision": 0, "ready": False, "counts": dict.fromkeys(web.COMMERCE_STATES, 0),
+             "collected_minor": 0}
+    calls = []
+
+    def fake(method, endpoint, body=None):
+        assert endpoint == "commerce"
+        calls.append((method, body))
+        if method == "POST":
+            if body["revision"] != state["revision"]:
+                raise web.ManagementError("conflict")
+            state.update(mode=body["mode"], price_minor=body["price_minor"], revision=state["revision"] + 1)
+        return state
+
+    monkeypatch.setattr(web, "numerology_call", fake)
+    assert owner.get(NUM_PAGE).status_code == 200 and calls == []
+    page = owner.get(NUM_PAGE + "?commerce=1")
+    assert page.status_code == 200 and "Бесплатный пилот" in page.text
+    assert NUM_READ not in page.text and NUM_WRITE not in page.text
+    form = {"revision": 0, "mode": "paused", "price": "199.00", "confirm": "apply"}
+    assert owner.post(NUM_PAGE + "/commerce", data={**form, "csrf_token": "bad"}).status_code == 403
+    assert owner.post(NUM_PAGE + "/commerce", data={**form, "csrf_token": _csrf(owner), "confirm": "no"}).status_code == 422
+    assert len(calls) == 1
+    result = owner.post(NUM_PAGE + "/commerce", data={**form, "csrf_token": _csrf(owner)})
+    assert result.status_code == 200 and "199.00" in result.text
+    assert ("POST", {"revision": 0, "mode": "paused", "price_minor": 19900, "confirm": True}) in calls
+    assert state["revision"] == 1
+    result = owner.post(NUM_PAGE + "/commerce", data={**form, "csrf_token": _csrf(owner)})
+    assert result.status_code == 200 and "Ревизия" in result.text
+    assert state["revision"] == 1
+    monkeypatch.delenv("OMNI_NEXUS_OWNER_ID", raising=False)
+    before = len(calls)
+    assert owner.get(NUM_PAGE + "?commerce=1").status_code == 403
+    assert owner.post(NUM_PAGE + "/commerce", data={**form, "csrf_token": _csrf(owner)}).status_code == 403
+    assert len(calls) == before
