@@ -53,5 +53,5 @@ body.of-request{background:radial-gradient(ellipse at 85% 0%,#28303a,transparent
   {% include "_project_inquiry_form.html" %}
 </section>
 </main>
-<footer class="of-request-wrap of-request-footer"><span>OMNIFACTORY / PYTHON ENGINEERING</span><a href="/">Главная</a><a href="/services">Услуги</a><a href="/cases">Кейсы</a><a href="/trust">Как работаем</a></footer>
+{% if public_footer_directory is defined %}{{ public_footer_directory() }}{% endif %}<footer class="of-request-wrap of-request-footer"><span>OMNIFACTORY / PYTHON ENGINEERING</span><a href="/">Главная</a><a href="/services">Услуги</a><a href="/cases">Кейсы</a><a href="/trust">Как работаем</a></footer>
 </body></html>

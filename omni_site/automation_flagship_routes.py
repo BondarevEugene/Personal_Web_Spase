@@ -15,8 +15,12 @@ from omni_site.automation_flagship import (
     template_definition,
 )
 
+from omni_site.footer_store import public_directory
+
 router = APIRouter(tags=["Automation Flagship"])
+
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+templates.env.globals["public_footer_directory"] = public_directory
 
 
 @router.get("/integrations", response_class=HTMLResponse)

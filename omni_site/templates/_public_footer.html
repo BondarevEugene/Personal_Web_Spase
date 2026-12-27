@@ -17,6 +17,7 @@
       <a href="/studio#contact">Обсудить проект ↗</a>
     </nav>
   </div>
+  {% if public_footer_directory is defined %}{{ public_footer_directory() }}{% endif %}
   <div class="container omni-footer-bottom">
     <span>OMNIFACTORY / FIRST-PARTY ENGINEERING</span>
     <a href="#main">К началу страницы ↑</a>

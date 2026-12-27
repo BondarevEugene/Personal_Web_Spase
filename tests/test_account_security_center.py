@@ -323,3 +323,31 @@ def test_technical_accounts_are_independent_and_scoped(db_ready,monkeypatch):
     assert guest.get(api+"/status",headers=auth(new_key)).status_code==200
     assert owner.post(route,data={"csrf_token":csrf(owner,route),"action":"revoke","id":identifier,"confirm":"1"},follow_redirects=False).status_code==303
     assert guest.get(api+"/status",headers=auth(new_key)).status_code==401
+
+
+def test_footer_directory_managed_without_losing_fixed_links(db_ready,monkeypatch):
+    owner=register("footeradmin")
+    guest=TestClient(app)
+    with session_factory()() as db:
+        uid=db.scalar(select(Customer).where(Customer.username=="footeradmin")).id
+    monkeypatch.setenv("OMNI_SUPPORT_OPERATOR_IDS",uid)
+    monkeypatch.setenv("OMNI_ROLE_ADMIN_IDS",uid)
+    route="/admin/footer"
+    assert guest.get(route,follow_redirects=False).status_code in (303,403,404)
+    assert "Обсудить проект" in guest.get("/").text
+    assert "Восстановление пароля" in guest.get("/services").text
+    assert "Политика конфиденциальности" not in guest.get("/").text  # unconfigured default remains hidden
+    data={"csrf_token":csrf(owner,route),"action":"save","section":"contact","label":"Тестовая связь",
+          "href":"https://example.test/feedback","position":"10","visible":"1","confirm":"1"}
+    assert owner.post(route,data={**data,"href":"javascript:alert(1)"}).status_code==400
+    data["csrf_token"]=csrf(owner,route)
+    assert owner.post(route,data=data,follow_redirects=False).status_code==303
+    for path in ("/","/services","/cases","/studio"):
+        result=guest.get(path).text
+        assert "Тестовая связь" in result and "https://example.test/feedback" in result
+        assert "GEN-OS" in result
+    from omni_site.footer_store import PortalFooterLink
+    with session_factory()() as db:
+        rid=db.scalar(select(PortalFooterLink.id).where(PortalFooterLink.label=="Тестовая связь"))
+    assert owner.post(route,data={**data,"csrf_token":csrf(owner,route),"id":rid,"visible":"0"},follow_redirects=False).status_code==303
+    assert "Тестовая связь" not in guest.get("/").text

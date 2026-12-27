@@ -71,6 +71,7 @@ from portal.workspace_center import router as workspace_center_router
 from portal.routes import router as customer_portal_router
 from portal.account_security import router as account_security_router
 from portal.technical_api import router as technical_api_router
+from portal.footer_admin import router as footer_admin_router
 from portal.billing_routes import router as customer_billing_router
 from portal.finance_center import router as customer_finance_router
 from portal.accounting_admin import router as accounting_router
@@ -124,6 +125,7 @@ app.include_router(control_release_studio_router)
 app.include_router(client_cloud_router)
 app.include_router(platform_roles_router)
 app.include_router(technical_api_router)
+app.include_router(footer_admin_router)
 app.include_router(admin_router)
 app.include_router(bot_directory_api, include_in_schema=False)
 

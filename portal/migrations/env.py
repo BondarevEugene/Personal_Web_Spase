@@ -4,6 +4,7 @@ from sqlalchemy import create_engine, pool
 
 from portal.db import Base, migration_url
 import portal.models  # noqa: F401
+import omni_site.footer_store  # noqa: F401
 import portal.managed_web_observation  # noqa: F401
 import portal.mobile_releases  # noqa: F401
 import portal.control_mobile  # noqa: F401
