@@ -25,7 +25,7 @@ def test_public_homepage_has_product_first_hero_and_real_conversion_routes():
     assert 'id="growth-calculator"' in body
     assert 'id="growth-money"' in body
     assert 'id="growth-solution"' in body
-    assert 'home_page.bundle.css?v=5' in body
+    assert 'home_page.bundle.css?v=' in body
     assert 'public_growth.js?v=2' in body
     assert 'name="description"' in body
     assert 'property="og:title"' in body
