@@ -31,6 +31,10 @@ on:
       - 'tests/test_bot_passport.py'
       - 'portal/fleet_direct.py'
       - 'portal/bot_control_*.py'
+      - 'portal/bot_commerce_*.py'
+      - 'templates/admin_bot_commerce.html'
+      - 'templates/admin_bot_control_hub.html'
+      - 'tests/test_bot_commerce.py'
       - 'portal/bot_channel*.py'
       - 'templates/admin_bot_channels.html'
       - 'omni_site/static/bot-channels.css'
@@ -80,8 +84,9 @@ jobs:
       - run: python -m ruff check portal/numerologics_monitor.py portal/migrations/versions/20261220_portal_55_bot_monitor.py tests/test_numerologics_monitor.py
       - run: python -m ruff check portal/bot_control_contract.py portal/bot_control_routes.py portal/bot_control_store.py portal/migrations/versions/20261228_portal_63_bot_control.py tests/test_bot_control.py
       - run: python -m ruff check portal/bot_channels_contract.py portal/bot_channel_routes.py tests/test_bot_channels.py
+      - run: python -m ruff check portal/bot_commerce_contract.py portal/bot_commerce_routes.py tests/test_bot_commerce.py
       - run: node --check omni_site/static/owned-bot-monitor.js
-      - run: python -m pytest -q tests/test_bot_channels.py tests/test_bot_control.py tests/test_numerologics_monitor.py tests/test_numerologics_pricing.py tests/test_bot_directory.py tests/test_management_report.py tests/test_bot_passport.py tests/test_operator_attention_queue.py tests/test_operator_console.py tests/test_fleet_gateway.py tests/test_fleet_direct.py tests/test_fleet_migration.py tests/test_railway_fleet_reconciliation.py tests/test_admin_attention.py tests/test_portal_support_operator.py tests/test_growth_board.py tests/test_growth_next_step.py
+      - run: python -m pytest -q tests/test_bot_commerce.py tests/test_bot_channels.py tests/test_bot_control.py tests/test_numerologics_monitor.py tests/test_numerologics_pricing.py tests/test_bot_directory.py tests/test_management_report.py tests/test_bot_passport.py tests/test_operator_attention_queue.py tests/test_operator_console.py tests/test_fleet_gateway.py tests/test_fleet_direct.py tests/test_fleet_migration.py tests/test_railway_fleet_reconciliation.py tests/test_admin_attention.py tests/test_portal_support_operator.py tests/test_growth_board.py tests/test_growth_next_step.py
         env:
           OMNI_REQUIRE_WEB_BROWSER: '1'
 
