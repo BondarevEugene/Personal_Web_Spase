@@ -17,6 +17,7 @@ import portal.platform_roles  # noqa: F401
 import portal.managed_bot_graphs  # noqa: F401
 import portal.accounting_register  # noqa: F401
 import portal.fleet_direct  # noqa: F401
+import portal.bot_control_store  # noqa: F401
 import portal.project_finance  # noqa: F401
 import portal.project_github  # noqa: F401
 import portal.project_team  # noqa: F401
