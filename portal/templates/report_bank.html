@@ -1,0 +1,56 @@
+{% extends "operator_console.html" %}
+{% block section_key %}analytics{% endblock %}
+{% block title %}Сверка банковских выписок · OmniFactory{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/report-center.css?v=3">{% endblock %}
+{% block content %}
+<div class="report-center">
+  <header class="rc-head"><div><p class="rc-kicker">OMNIFACTORY / CASH CONTROL</p><h1>Сверка банковских выписок</h1><p>Что реально поступило и списалось со счёта, какие операции требуют проверки.</p></div><span class="rc-badge">Только чтение</span></header>
+  <nav class="rc-links"><a href="/admin/reports?kind=accounting">← Центр отчётности</a><a href="/admin/analytics">Учётный реестр ↗</a><a href="{{ path }}/template.csv">Шаблон CSV ↓</a></nav>
+  <section class="rc-filter">
+    <h2>01 / Загрузить выписку одного счёта</h2>
+    <p class="rc-note">Подготовьте CSV UTF-8 (до 256 КБ и 1000 операций). Одна книга и одна валюта. Укажите исходные остатки из выписки. Файл и реквизиты не сохраняются, в реестре ничего не меняется.</p>
+    {% if error %}<p class="rc-notice" role="alert">{{ error }}</p>{% endif %}
+    {% if books %}
+    <form class="rc-form rc-bank-form" action="{{ path }}" method="post" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>Учётная книга<select name="book" required>{% for b in books %}<option value="{{ b.id }}"{% if b.id == params.book %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></label>
+      <label>Валюта<select name="currency">{% for c in currencies %}<option value="{{ c }}"{% if c == params.currency %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+      <label>Начало периода<input type="date" name="first" value="{{ params.first }}" min="2000-01-01" max="{{ today }}" required></label>
+      <label>Конец периода<input type="date" name="last" value="{{ params.last }}" min="2000-01-01" max="{{ today }}" required></label>
+      <label>Остаток на начало<input name="opening" value="{{ params.opening }}" inputmode="decimal" maxlength="16" placeholder="1000,00" required></label>
+      <label>Остаток на конец<input name="closing" value="{{ params.closing }}" inputmode="decimal" maxlength="16" placeholder="1200,00" required></label>
+      <label class="rc-bank-file">Файл выписки<input type="file" name="statement" accept=".csv,text/csv" required></label>
+      <div class="rc-bank-actions"><button name="format" value="preview">Сопоставить операции</button><button name="format" value="xlsx">Выгрузить Excel</button><button name="format" value="csv">Выгрузить CSV</button></div>
+    </form>
+    <details class="rc-custom"><summary>Как подготовить файл?</summary><p class="rc-note">Из выгрузки банка оставьте 4 столбца: дата YYYY-MM-DD; уникальный номер операции без ФИО/IBAN; сумма со знаком (+ поступление, − списание); валюта. Без описания контрагента. Используйте номер документа или номер источника, ранее внесённый в реестр. Не меняйте суммы из банковской выписки. Дата и валюта должны совпадать с формой.</p>
+    <pre class="rc-bank-example">date;reference;amount;currency
+2026-01-10;DEMO-1;250.00;UAH
+2026-01-11;DEMO-2;-50.00;UAH</pre><p class="rc-note">Пример: начало 1000, конец 1200. Строки демонстрационные, не финансовые данные. Для отчёта используйте реальную выписку. Период не более 366 дней.</p></details>
+    {% else %}<p>Сначала <a href="/admin/analytics">создайте книгу учёта</a>.</p>{% endif %}
+  </section>
+  {% if tables %}
+  <section class="rc-decisions">
+    <div class="rc-decision-head"><div><p class="rc-kicker">02 / RESULT</p><h2>{{ book_name }} · {{ params.currency }}</h2><p>{{ period.label }}. Результаты соответствуют только загруженному счёту.</p></div></div>
+    {% if delta != 0 %}<article class="rc-decision rc-status-act"><h4>Остатки не сходятся</h4><p>Разница {{ display(tables[0].rows[8][1]) }} {{ params.currency }}. Проверьте полноту выгрузки, дубликаты и начальный/конечный остаток. Сопоставления ниже предварительные.</p></article>{% else %}<article class="rc-decision rc-status-ok"><h4>Арифметика выписки сходится</h4><p>Это не подтверждает её подлинность или полное соответствие реестру.</p></article>{% endif %}
+    <div class="rc-kpis">{% for label,value in tables[0].rows[2:9] %}<article><span>{{ label }}</span><strong>{{ display(value) }}</strong><small>{{ params.currency }}</small></article>{% endfor %}</div>
+    <div class="rc-status-strip">{% for key,label in states.items() %}<div class="rc-status-{{ 'ok' if key=='exact' else 'act' if key=='missing' or key=='conflict' else 'review' }}"><span>{{ label }}</span><strong>{{ counts[key] }}</strong></div>{% endfor %}</div>
+    <div class="rc-decision-grid">{% for status,count,inflow,outflow,action in tables[1].rows if count %}<article class="rc-decision rc-status-{{ 'ok' if status==states.exact else 'act' if status==states.missing or status==states.conflict else 'review' }}"><h4>{{ status }}</h4><p class="rc-fact">{{ count }} строк · поступления {{ display(inflow) }} / списания {{ display(outflow) }} {{ params.currency }}</p><p class="rc-next"><b>Следующий шаг</b>{{ action }}</p></article>{% endfor %}</div>
+    <p class="rc-note">Сначала разберите расхождения и операции без записи. Совпадающие реквизиты являются сильными кандидатами, не фактом завершённой бухгалтерской сверки. Возможные совпадения не считайте проведёнными. В реестре могут быть другие счета, сводные выплаты и сторнированные операции.</p>
+  </section>
+  <section class="rc-flow"><h2>Расчётный остаток по дням</h2><p>Валюта {{ params.currency }} · график из выписки, не прибыль. {% if delta %}Данные не сошлись по остатку.{% endif %}</p>
+    <svg class="rc-bank-chart" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Динамика расчётного остатка">
+      <line x1="0" y1="{{ baseline }}" x2="100" y2="{{ baseline }}" stroke="#80909d" stroke-dasharray="1 2" stroke-width=".6" vector-effect="non-scaling-stroke"/>
+      <polyline points="{{ points }}" fill="none" stroke="#abdcd3" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+    </svg><div class="rc-bank-axis"><span>{{ period.first }}</span><span>{{ period.last }}</span></div>
+    <p>Расчётный остаток на конец: <strong>{{ display(final) }} {{ params.currency }}</strong>.</p>
+  </section>
+  {% for table in tables %}
+  <details class="rc-table"{% if table.title == "Сопоставление строк выписки" %} open{% endif %}><summary><div><h3>{{ table.title }}</h3><span>{{ table.source }}</span></div><span class="rc-count">{{ table.rows|length }}</span></summary>
+    <p class="rc-basis">{{ table.basis }}</p>
+    {% if table.rows %}<div class="rc-scroll" role="region" tabindex="0" aria-label="{{ table.title }}"><table><thead><tr>{% for col in table.columns %}<th scope="col">{{ col }}</th>{% endfor %}</tr></thead><tbody>{% for row in table.rows %}<tr>{% for cell in row %}<td>{{ display(cell) }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% else %}<p class="rc-empty">Нет строк.</p>{% endif %}
+  </details>
+  {% endfor %}
+  <p class="rc-notice">Снимок не хранится. Для выгрузки повторно выберите файл и Excel / CSV выше. Если понадобится проводка, проверьте документ и внесите её через учётный реестр. Не дублируйте продажу выплатой провайдера.</p>
+  {% endif %}
+</div>
+{% endblock %}
