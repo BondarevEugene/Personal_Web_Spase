@@ -1,0 +1,46 @@
+{% extends "operator_console.html" %}
+{% block section_key %}fleet{% endblock %}
+{% block title %}Коммерческая политика · Food_Porn{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/bot-control.css?v=1">{% endblock %}
+{% block content %}
+<div class="bc">
+<a class="bc-back" href="/admin/fleet/control">← Центр управления ботами</a>
+<header class="bc-hero">
+<p class="bc-kicker">CONTROL PLANE / COMMERCE</p><h1>Новые коммерческие счета</h1>
+<p>Food_Porn · Меню · WayForPay · UAH. Меняется только цена нового коммерческого счёта, либо временно приостанавливается его создание. Оплата и проверка выпущенных счетов, VIP, песочница и остальные продукты остаются по прежним правилам.</p>
+<div class="bc-status"><div><small>Активная версия</small><strong>{{ state.active }}</strong></div><div><small>Синхронизация</small><strong>{{ "Подтверждено ботом" if delivery.confirmed else "Ожидает подтверждения" }}</strong></div><div><small>Локальное разрешение</small><strong>{{ "Получено" if delivery.ready and delivery.inventory.opted_in else "Не подтверждено" }}</strong></div></div>
+</header>
+{% if error %}<p role="alert" class="bc-error">{{ error }}</p>{% endif %}
+<section class="bc-card">
+<h2>01 / Состояние модуля</h2>
+<div class="bc-status"><div><small>WayForPay (локально)</small><strong>{{ {"configured":"Настроен","test":"Песочница","missing":"Не настроен","unknown":"Неизвестно"}[delivery.inventory.gateway] }}</strong></div><div><small>Встроенная цена сервиса</small><strong>{{ delivery.inventory.default_uah ~ " ₴" if delivery.inventory.default_uah else "Нет свежих данных" }}</strong></div><div><small>Текущая политика</small><strong>{{ modes[live.menu_wayforpay.mode] }}{% if live.menu_wayforpay.price_uah %} · {{ live.menu_wayforpay.price_uah }} ₴{% endif %}</strong></div></div>
+<p>Сигнал не проверяет настоящий эквайринг. Локальный режим может учитывать цену Mini CRM. Для выдачи нового счёта при включённом управлении требуется свежая подписанная политика; при потере связи новые счета WayForPay остановятся, прежние останутся доступны.</p>
+{% if not can_edit %}<p>Доступ только на чтение. Владелец коммерческой политики назначается отдельно.</p>{% endif %}
+{% if can_edit and not can_publish %}<p>Черновики доступны. Для публикации требуется свежее локальное разрешение бота и рабочий режим WayForPay.</p>{% endif %}
+</section>
+<section class="bc-card"><h2>02 / Черновик · ревизия {{ state.revision }}</h2>
+{% if can_edit %}
+<form method="post" action="{{ page_path }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="revision" value="{{ state.revision }}">
+<label>Политика новых счетов<select name="mode">{% for key, title in modes.items() %}<option value="{{ key }}" {% if draft.menu_wayforpay.mode == key %}selected{% endif %}>{{ title }}</option>{% endfor %}</select></label>
+<label>Цена (UAH, например 100.00; только в режиме новой цены)<input name="price" inputmode="decimal" maxlength="9" value="{{ draft.menu_wayforpay.price_uah or '' }}"></label>
+<div class="bc-actions"><button class="bc-secondary" name="action" value="preview">Предпросмотр</button><button class="bc-primary" name="action" value="save">Сохранить черновик</button></div>
+</form>
+{% else %}<p>{{ modes[draft.menu_wayforpay.mode] }}{% if draft.menu_wayforpay.price_uah %} · {{ draft.menu_wayforpay.price_uah }} ₴{% endif %}</p>{% endif %}
+{% if preview %}<div class="bc-preview"><h3>До → После</h3><p>{{ modes[live.menu_wayforpay.mode] }} {{ live.menu_wayforpay.price_uah or "" }} → {{ modes[draft.menu_wayforpay.mode] }} {{ draft.menu_wayforpay.price_uah or "" }}</p><p>Предпросмотр ничего не меняет и не создаёт счёт.</p></div>{% endif %}
+</section>
+{% if can_edit %}<section class="bc-card"><h2>03 / Выпуск и откат</h2>
+<form method="post" action="{{ page_path }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="revision" value="{{ state.revision }}">
+<label class="bc-check"><input type="checkbox" name="confirm" value="1" required> Подтверждаю политику для новых счетов.</label>
+<button class="bc-primary" name="action" value="publish" {% if not can_publish or not state.revision or preview %}disabled{% endif %}>Опубликовать</button>
+</form>
+<form method="post" action="{{ page_path }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="revision" value="{{ state.revision }}">
+<label>Версия<select name="version"><option value="0">0 · Локальная цена</option>{% for version in state.versions %}<option value="{{ version }}">{{ version }}</option>{% endfor %}</select></label>
+<label class="bc-check"><input type="checkbox" name="confirm" value="1" required> Подтверждаю возврат политики для новых счетов.</label>
+<button class="bc-secondary" name="action" value="rollback" {% if not state.revision %}disabled{% endif %}>Вернуть версию</button>
+</form></section>{% endif %}
+<section class="bc-card"><h2>Другие модули</h2><p>Monobank, Portmone, Stars, подарки, видео и Little Legend не меняются этим пакетом. Их настройки остаются в Mini CRM. Ключи, режим песочницы, возвраты и подтверждение платежа находятся в самом платёжном сервисе.</p><a class="bc-secondary" href="/admin/fleet/food_porn/presentation">Контент и статус остальных способов оплаты</a></section>
+</div>
+{% endblock %}

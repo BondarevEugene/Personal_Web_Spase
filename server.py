@@ -78,6 +78,7 @@ from portal.accounting_admin import router as accounting_router
 from portal.support_admin import router as support_admin_router
 from portal.fleet_direct import router as direct_fleet_router
 from portal.bot_control_routes import router as bot_control_router
+from portal.bot_commerce_routes import router as bot_commerce_router
 from portal.bot_channel_routes import router as bot_channel_router
 from portal.telegram_service import router as studio_support_router
 from portal.growth_admin import router as growth_admin_router
@@ -130,6 +131,7 @@ app.include_router(technical_api_router)
 app.include_router(footer_admin_router)
 app.include_router(bot_channel_router)
 app.include_router(bot_control_router)
+app.include_router(bot_commerce_router)
 app.include_router(admin_router)
 app.include_router(bot_directory_api, include_in_schema=False)
 
