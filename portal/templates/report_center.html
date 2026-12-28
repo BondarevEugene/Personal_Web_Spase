@@ -1,11 +1,11 @@
 {% extends "operator_console.html" %}
 {% block section_key %}analytics{% endblock %}
 {% block title %}{{ title }} · OmniFactory{% endblock %}
-{% block assets %}<link rel="stylesheet" href="/studio-assets/report-center.css?v=1">{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/report-center.css?v=2">{% endblock %}
 {% block content %}
 <div class="report-center">
   <header class="rc-head">
-    <div><p class="rc-kicker">OMNIFACTORY / REPORTING CENTER</p><h1>Центр отчётности</h1><p>От управленческого решения до подтверждающего источника. Одна структура отчётов, понятные единицы измерения, выгрузки для работы.</p></div>
+    <div><p class="rc-kicker">OMNIFACTORY / DECISION ROOM</p><h1>Центр отчётности</h1><p>Сначала решения, затем цифры. Что мешает заработать, выполнить обязательства и сохранить качество работы.</p></div>
     <span class="rc-badge">Внутренний отчёт</span>
   </header>
   <nav class="rc-tabs" aria-label="Виды отчётов">
@@ -17,6 +17,7 @@
     <div class="rc-presets">
       {% for label, first, last in presets %}<a href="{{ report_path }}?kind={{ kind }}&amp;first={{ first }}&amp;last={{ last }}{% if selected_book %}&amp;book={{ selected_book.id }}{% endif %}"{% if first == period.first and last == period.last %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
     </div>
+    <details class="rc-custom"><summary>Период: {{ period.label }}{% if selected_book %} · {{ selected_book.name }}{% endif %} · изменить ▾</summary>
     <form action="{{ report_path }}" method="get" class="rc-form">
       <input type="hidden" name="kind" value="{{ kind }}">
       <label>С даты<input type="date" name="first" required min="2000-01-01" max="{{ today }}" value="{{ period.first }}"></label>
@@ -24,8 +25,51 @@
       {% if finance_enabled and kind in ('summary','finance','accounting') %}<label>Учётная книга<select name="book"><option value="">Все книги отдельно</option>{% for book in books %}<option value="{{ book.id }}"{% if selected_book and book.id == selected_book.id %} selected{% endif %}>{{ book.name }}</option>{% endfor %}</select></label>{% endif %}
       <button type="submit">Сформировать отчёт</button>
     </form>
-    <p class="rc-note">Даты включительно, Europe/Kyiv. Сегодня учитывается до момента формирования; не более 366 дней. Книги и валюты не объединяются. Источники с другим периодом явно помечены.</p>
+    <p class="rc-note">Даты включительно, Europe/Kyiv. Сегодня учитывается до момента формирования; не более 366 дней. Книги и валюты не объединяются. Источники с другим периодом явно помечены.</p></details>
   </section>
+  <section class="rc-decisions" aria-label="Управленческие решения">
+    <div class="rc-decision-head"><div><p class="rc-kicker">01 / ACTION BOARD</p><h2>Что требует решения сегодня</h2><p>Факты, последствия для работы и конкретные следующие шаги. Период отчёта отделён от текущих задач.</p></div><span class="rc-badge">{{ card_count }} выводов</span></div>
+    <div class="rc-status-strip">{% for level,label,cards in decisions %}<div class="rc-status-{{ level }}"><span>{{ label }}</span><strong>{{ cards|length }}</strong></div>{% endfor %}</div>
+    {% if not card_count %}<p class="rc-empty">По доступным показателям и выбранному разделу не выявлено условий, требующих действий. Это не подтверждает полноту данных.</p>{% endif %}
+    {% for level,label,cards in decisions if cards %}
+      <section class="rc-decision-group" aria-label="{{ label }}">
+        <h3><span class="rc-dot rc-status-{{ level }}"></span>{{ label }} <small>{{ cards|length }}</small></h3>
+        <div class="rc-decision-grid">
+        {% for c in cards[:8] %}
+          <article class="rc-decision rc-status-{{ level }}">
+            <p class="rc-kicker">{{ sections[c.area] }}</p><h4>{{ c.title }}</h4>
+            <p class="rc-fact">{{ c.fact }}</p>
+            <p class="rc-effect"><b>Почему это важно</b>{{ c.impact }}</p>
+            <p class="rc-next"><b>Что сделать</b>{{ c.action }}</p>
+            <footer><span>{{ c.source }}</span><a href="{{ c.href }}">К источнику →</a></footer>
+          </article>
+        {% endfor %}
+        </div>
+        {% if cards|length > 8 %}<details class="rc-more"><summary>Ещё {{ cards|length - 8 }} выводов</summary><div class="rc-decision-grid">
+        {% for c in cards[8:] %}<article class="rc-decision rc-status-{{ level }}"><h4>{{ c.title }}</h4><p class="rc-fact">{{ c.fact }}</p><p class="rc-effect"><b>Почему это важно</b>{{ c.impact }}</p><p class="rc-next"><b>Что сделать</b>{{ c.action }}</p><footer><span>{{ c.source }}</span><a href="{{ c.href }}">К источнику →</a></footer></article>{% endfor %}
+        </div></details>{% endif %}
+      </section>
+    {% endfor %}
+  </section>
+  {% if cash_charts %}<section class="rc-flow"><p class="rc-kicker">02 / RECORDED ECONOMICS</p><h2>Экономика записанных операций</h2>
+    <p>Сравнение на единой шкале внутри книги и валюты. Сторно сохранены со знаком; это не остаток счёта.</p>
+    <div class="rc-flow-grid">{% for name,unit,lines in cash_charts %}<article><h3>{{ name }} · {{ unit }}</h3>
+      {% for label,value,width,color in lines %}<div class="rc-flow-row"><span>{{ label }}</span><strong>{{ display(value) }}</strong><div class="rc-track"><div class="rc-bar rc-bar-{{ color }}" style="width:{{ width }}%"></div></div></div>{% endfor %}
+    </article>{% endfor %}</div>
+  </section>{% endif %}
+  {% if product_charts %}<section class="rc-flow"><p class="rc-kicker">UNIT ECONOMICS / MINI CRM</p><h2>Какие продукты покрывают учтённые затраты?</h2>
+  <p>UAH · месяцы исходного Mini CRM. Данные по оплатам и заказам с AI-учётом не являются одной когортой. Результат не включает нераспределённые/неучтённые расходы.</p>
+  <div class="rc-flow-grid">
+  {% for name,month,paid,tracked,unit_cost,lines in product_charts[:12] %}<article><h3>{{ name }} · {{ month }}</h3>
+    <div class="rc-product-metrics"><div><span>Оплат в UAH</span><strong>{{ paid }}</strong></div><div><span>С AI-учётом</span><strong>{{ tracked }}</strong></div><div><span>На учтённый заказ</span><strong>{{ display(unit_cost) }}{% if unit_cost is not none %} ₴{% endif %}</strong></div></div>
+    {% for label,value,width,color in lines %}<div class="rc-flow-row"><span>{{ label }}</span><strong>{{ display(value) }}</strong><div class="rc-track"><div class="rc-bar rc-bar-{{ color }}" style="width:{{ width }}%"></div></div></div>{% endfor %}
+  </article>{% endfor %}</div>
+  {% if product_charts|length > 12 %}<p>Первые 12 продуктовых месяцев. Остальные в детализации и выгрузке.</p>{% endif %}
+  </section>{% endif %}
+  {% if cohort_chart %}<section class="rc-flow"><p class="rc-kicker">SALES / COHORT</p><h2>Где находятся заявки периода</h2>
+  <p>Распределение текущих этапов одних и тех же заявок, созданных за {{ period.label }}. Не последовательная конверсия и не денежная выручка.</p>
+  <div class="rc-flow-grid"><article>{% for label,value,width,color in cohort_chart %}<div class="rc-flow-row"><span>{{ label }}</span><strong>{{ value }} · {{ width }}%</strong><div class="rc-track"><div class="rc-bar rc-bar-{{ color }}" style="width:{{ width }}%"></div></div></div>{% endfor %}</article></div>
+  </section>{% endif %}
   <section class="rc-delivery">
     <div><h2>{{ title }}</h2><p>{{ period.label }}{% if selected_book %} · {{ selected_book.name }}{% endif %}</p><small>Срез {{ period.now.strftime('%d.%m.%Y %H:%M') }} UTC · {{ tables|length }} таблиц · при выгрузке формируется новый снимок</small></div>
     <div class="rc-buttons" aria-label="Экспорт">
@@ -40,12 +84,13 @@
     {% if finance_enabled %}<a href="/admin/finance">Финансы ботов ↗</a><a href="/admin/analytics">Бухгалтерский реестр ↗</a><a href="/support/growth/campaigns">Маркетинг ↗</a>{% endif %}
   </nav>
   {% if not finance_enabled %}<aside class="rc-notice">Финансовые суммы и бухгалтерские данные доступны только пользователям с финансовой ролью. Они не попадут в этот отчёт и выгрузки.</aside>{% endif %}
+  <div class="rc-drill"><p class="rc-kicker">03 / EVIDENCE</p><h2>Доказательства и детализация</h2><p>Откройте таблицу, чтобы проверить исходные значения, методику и период.</p></div>
   {% if executive %}<section class="rc-kpis" aria-label="Ключевые показатели">{% for name, value, previous, delta in executive %}<article><span>{{ name }}</span><strong>{{ display(value) }}</strong><small>Ранее {{ display(previous) }} · {{ "%+d"|format(delta) }}</small></article>{% endfor %}</section>{% endif %}
   {% for section, group in groups %}
     <section class="rc-section" aria-label="{{ sections[section] }}">
       {% if kind == 'summary' %}<h2 class="rc-section-title">{{ sections[section] }}</h2>{% endif %}
       {% for table in group %}
-      <details class="rc-table" {% if kind != 'summary' or section == 'summary' or loop.first %}open{% endif %}>
+      <details class="rc-table" {% if table.title == 'Ключевые показатели руководителя' %}open{% endif %}>
         <summary><div><h3>{{ table.title }}</h3><span>{{ table.source }}</span></div><span class="rc-count">{{ table.rows|length }} строк</span></summary>
         <p class="rc-basis">{{ table.basis }}</p>
         {% if table.rows %}

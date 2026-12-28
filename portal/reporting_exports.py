@@ -111,6 +111,14 @@ def xlsx_bytes(period: Period, tables: list[Table]):
             ws.column_dimensions[get_column_letter(col)].width = min(42, maxlen + 3)
         ws.column_dimensions["A"].width = max(24, ws.column_dimensions["A"].width)
         ws.column_dimensions["B"].width = max(25, ws.column_dimensions["B"].width)
+        if table.title == "Что требует решения сегодня":
+            # A useful action brief must be readable without resizing every row.
+            for col, width in zip("ABCDEF", (21, 38, 62, 62, 62, 35), strict=True):
+                ws.column_dimensions[col].width = width
+            for rownum, row in enumerate(table.rows, 6):
+                longest = max((len(str(v)) + width - 1) // width
+                              for v, width in zip(row, (21, 38, 62, 62, 62, 35), strict=True))
+                ws.row_dimensions[rownum].height = min(180, max(46, (longest + 2) * 16))
     for col, width in zip("ABCDE", (27, 42, 42, 90, 32), strict=True):
         cover.column_dimensions[col].width = width
     for index, row in enumerate(cover.iter_rows(min_row=4), 4):
