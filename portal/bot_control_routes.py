@@ -6,6 +6,8 @@ import hmac
 import json
 import re
 import time
+from collections.abc import Callable
+from dataclasses import dataclass
 from urllib.parse import parse_qsl
 
 from fastapi import APIRouter, HTTPException, Request
@@ -77,6 +79,24 @@ _DEFAULT_ROWS = {
 DEFAULT_COPY = {lang: dict(zip(FIELDS, row, strict=True)) for lang, row in _DEFAULT_ROWS.items()}
 
 
+@dataclass(frozen=True)
+class ControlWire:
+    spec: store.ControlSpec
+    path: str
+    domain: bytes
+    receipt: bytes
+    signature_header: str
+    empty_inventory: Callable
+    validate_inventory: Callable
+    max_receipt: int
+
+
+PRESENTATION_WIRE = ControlWire(
+    store.PRESENTATION, PATH, DOMAIN, RECEIPT, "X-Presentation-Signature",
+    lambda: dict.fromkeys(PROVIDERS, "unknown"), validate_inventory, 1024,
+)
+
+
 def _trusted(db, ident, now):
     return db.scalar(select(direct.signals.c.telegram_bot_id).where(
         direct.signals.c.bot_key == store.BOT_KEY,
@@ -87,19 +107,19 @@ def _trusted(db, ident, now):
     )) == ident
 
 
-def _delivery(db, now):
-    row = db.get(store.BotControlDelivery, store.BOT_KEY)
-    active, content = store.active_payload(db)
+def control_delivery(db, now, wire=PRESENTATION_WIRE):
+    row = db.get(store.BotControlDelivery, wire.spec.key)
+    active, content = store.active_payload(db, spec=wire.spec)
     digest = hashlib.sha256(encode({"version": active, "content": content})).hexdigest()
     observed = row.received_at if row else None
     ready = (
         direct.configured_secret() and lead_intake_configured()
         and observed is not None and 0 <= now - observed < direct.RECEIPT_MAX_AGE
     )
-    inventory = dict.fromkeys(PROVIDERS, "unknown")
+    inventory = wire.empty_inventory()
     if ready and row.provider_status:
         try:
-            inventory = validate_inventory(json.loads(row.provider_status))
+            inventory = wire.validate_inventory(json.loads(row.provider_status))
         except ValueError:
             pass
     return {
@@ -116,7 +136,7 @@ def _display(request, db, actor, *, draft=None, message=None, error=None, status
     result = form_page(request, "admin_bot_control.html", user=actor, state=state,
                        draft=state["draft"] if draft is None else draft,
                        live=store.active_payload(db)[1], fields=FIELDS,
-                       field_names=FIELD_NAMES, defaults=DEFAULT_COPY, langs=LANG_NAMES, delivery=_delivery(db, int(time.time())),
+                       field_names=FIELD_NAMES, defaults=DEFAULT_COPY, langs=LANG_NAMES, delivery=control_delivery(db, int(time.time())),
                        page_path=ADMIN_PATH, message=message, error=error, preview=preview)
     result.status_code = status
     return result
@@ -189,7 +209,7 @@ async def edit_presentation(request: Request):
                 version = int(data["version"]) if action == "rollback" else None
                 if version is not None and not 0 <= version < 2**31:
                     raise ValueError
-                if version != 0 and not _delivery(db, int(time.time()))["ready"]:
+                if version != 0 and not control_delivery(db, int(time.time()))["ready"]:
                     return _display(request, db, actor, error="Нет свежего подтверждения адаптера. Черновик сохранён.",
                                     status=409)
                 store.switch(db, actor=actor.id, revision=rev, version=version)
@@ -204,8 +224,7 @@ async def edit_presentation(request: Request):
     return RedirectResponse(ADMIN_PATH, status_code=303, headers={"Cache-Control": "no-store"})
 
 
-@router.get(PATH)
-def read_presentation(request: Request):
+def read_control(request: Request, wire):
     secret = direct.configured_secret()
     if not secret or not lead_intake_configured():
         raise HTTPException(404)
@@ -219,14 +238,14 @@ def read_presentation(request: Request):
         or int(ident) >= 2**52 or not re.fullmatch(r"[a-f0-9]{64}", signature)
     ):
         raise HTTPException(403)
-    intent = f"GET\n{PATH}\n{stamp}\n{nonce}\n{ident}".encode()
+    intent = f"GET\n{wire.path}\n{stamp}\n{nonce}\n{ident}".encode()
     if not hmac.compare_digest(signature, hmac.digest(secret.encode(), intent, "sha256").hex()):
         raise HTTPException(403)
     try:
         with session_factory()() as db:
             if not _trusted(db, int(ident), now):
                 raise HTTPException(409)
-            version, content = store.active_payload(db)
+            version, content = store.active_payload(db, spec=wire.spec)
             raw = encode({"version": version, "content": content})
             digest = hashlib.sha256(raw).hexdigest()
             table = store.BotControlDelivery.__table__
@@ -234,26 +253,26 @@ def read_presentation(request: Request):
             if not insert:
                 raise HTTPException(503)
             values = {"nonce": nonce, "pulled_version": version, "pulled_digest": digest, "pulled_at": now}
-            stmt = insert(table).values(key=store.BOT_KEY, **values)
+            stmt = insert(table).values(key=wire.spec.key, **values)
             db.execute(stmt.on_conflict_do_update(index_elements=[table.c.key], set_=values))
             db.commit()
     except (SQLAlchemyError, ValueError, LookupError):
         raise HTTPException(503) from None
     return Response(raw, media_type="application/json", headers={
         "Cache-Control": "no-store",
-        "X-Presentation-Signature": hmac.digest(secret.encode(), DOMAIN + nonce.encode() + b"\n" + raw,
+        wire.signature_header: hmac.digest(secret.encode(), wire.domain + nonce.encode() + b"\n" + raw,
                                                "sha256").hex(),
     })
 
 
-def record_receipt(ident, nonce, version, digest, inventory, stamp, now):
+def record_receipt(ident, nonce, version, digest, inventory, stamp, now, wire):
     try:
         with session_factory()() as db:
             if not _trusted(db, ident, now):
                 raise HTTPException(409)
             table = store.BotControlDelivery
             result = db.execute(update(table).where(
-                table.key == store.BOT_KEY, table.nonce == nonce,
+                table.key == wire.spec.key, table.nonce == nonce,
                 table.pulled_version == version, table.pulled_digest == digest,
                 table.pulled_at.between(now - direct.MAX_AGE, now),
                 table.received_at.is_(None) | (table.received_at <= min(stamp, now)),
@@ -266,8 +285,7 @@ def record_receipt(ident, nonce, version, digest, inventory, stamp, now):
         raise HTTPException(503) from None
 
 
-@router.post(PATH + "/receipt")
-async def confirm_presentation(request: Request):
+async def confirm_control(request: Request, wire):
     secret = direct.configured_secret()
     if not secret or not lead_intake_configured():
         raise HTTPException(404)
@@ -278,17 +296,17 @@ async def confirm_presentation(request: Request):
         raise HTTPException(403)
     raw = bytearray()
     async for part in request.stream():
-        if len(raw) + len(part) > 1024:
+        if len(raw) + len(part) > wire.max_receipt:
             raise HTTPException(413)
         raw.extend(part)
-    expected = hmac.digest(secret.encode(), RECEIPT + stamp.encode() + b"\n" + raw, "sha256").hex()
+    expected = hmac.digest(secret.encode(), wire.receipt + stamp.encode() + b"\n" + raw, "sha256").hex()
     if not hmac.compare_digest(signature, expected):
         raise HTTPException(403)
     try:
         value = json.loads(raw)
         if type(value) is not dict or set(value) != {"bot_id", "nonce", "version", "digest", "inventory"}:
             raise ValueError
-        inventory = validate_inventory(value["inventory"])
+        inventory = wire.validate_inventory(value["inventory"])
         ident, nonce, version, digest = (value[k] for k in ("bot_id", "nonce", "version", "digest"))
         if (type(ident) is not int or not 0 < ident < 2**52
                 or type(version) is not int or not 0 <= version < 2**31
@@ -297,5 +315,15 @@ async def confirm_presentation(request: Request):
             raise ValueError
     except (ValueError, UnicodeError, RecursionError):
         raise HTTPException(422) from None
-    await run_in_threadpool(record_receipt, ident, nonce, version, digest, inventory, int(stamp), now)
+    await run_in_threadpool(record_receipt, ident, nonce, version, digest, inventory, int(stamp), now, wire)
     return Response(status_code=204, headers={"Cache-Control": "no-store"})
+
+
+@router.get(PATH)
+def read_presentation(request: Request):
+    return read_control(request, PRESENTATION_WIRE)
+
+
+@router.post(PATH + "/receipt")
+async def confirm_presentation(request: Request):
+    return await confirm_control(request, PRESENTATION_WIRE)

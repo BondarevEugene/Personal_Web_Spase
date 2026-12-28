@@ -1,0 +1,115 @@
+{% extends "operator_console.html" %}
+{% block section_key %}fleet{% endblock %}
+{% block title %}Каналы связи · Food_Porn{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/bot-control.css?v=1"><link rel="stylesheet" href="/studio-assets/bot-channels.css?v=1">{% endblock %}
+{% block content %}
+<div class="bc bc-channels">
+<a class="bc-back" href="/admin/fleet/food_porn/passport">← Паспорт Food_Porn</a>
+<header class="bc-hero">
+  <p class="bc-kicker">OMNIFACTORY / CONTROL PLANE / MESSAGING</p>
+  <h1>Каналы связи</h1>
+  <p>Один кабинет для существующих шести адаптеров Food_Porn. Настраивайте приветствия, подписи действия и язык сообщения; защищённую ссылку в мастерскую создаёт сам бот.</p>
+  <div class="bc-status">
+    <div><small>Активный контент</small><strong>{{ 'Версия ' ~ state.active if state.active else 'Встроенные тексты' }}</strong></div>
+    <div><small>Квитанция адаптера</small><strong>{{ 'Версия подтверждена' if delivery.confirmed else 'Другая версия' if delivery.ready else 'Нет свежего подтверждения' }}</strong></div>
+    <div><small>Черновик</small><strong>Ревизия {{ state.revision }}</strong></div>
+  </div>
+  <div class="bc-actions"><a class="bc-secondary" href="/admin/fleet/food_porn/presentation">Telegram · Контент и оплата</a></div>
+</header>
+{% if error %}<p class="bc-error" role="alert">{{ error }}</p>{% endif %}
+<section class="bc-card">
+  <h2>01 / Готовность каналов</h2>
+  <p>Проверяются только локальные признаки конфигурации в подписанной квитанции. Внешние аккаунты и права на отправку ни один запрос здесь не авторизует. Наблюдения отражают обработку входящих событий в текущем процессе, не подтверждённую доставку клиенту.</p>
+  <div class="bc-channel-overview">
+  {% for channel, name in channels.items() %}
+    <article class="bc-channel-tile">
+      <header><h3>{{ name }}</h3><span class="bc-pill">{{ 'Ответ на interaction' if channel == 'discord' else 'Webhook → ответ' }}</span></header>
+      <strong>{{ badges[channel].state }}</strong>
+      <p class="bc-channel-auth">Внешняя авторизация: не проверена</p>
+      <p class="bc-channel-activity">{{ badges[channel].activity }}{% if badges[channel].observed %}<br><small>{{ badges[channel].observed }}</small>{% endif %}</p>
+      <details><summary>Что требуется</summary>
+        <ul class="bc-channel-checks">
+          {% for check, value in badges[channel].checks.items() %}
+          <li><span class="{{ 'bc-ok' if value == true else 'bc-missing' if value == false else 'bc-muted' }}">{{ '✓' if value == true else '○' if value == false else '?' }}</span> {{ checks[check] }} <small>{{ 'Присутствует' if value == true else 'Не настроено' if value == false else 'Не измерено' }}</small></li>
+          {% endfor %}
+        </ul>
+        <p><small>Имена параметров в безопасных настройках бота (значения не передаются в Omni):</small></p>
+        <ul class="bc-channel-checks">{% for check in badges[channel].checks %}<li><code>{{ config_keys[channel][check] }}</code></li>{% endfor %}</ul>
+        {% if channel == 'messenger' %}<p><small>При отсутствии MESSENGER_PAGE_ID существующий адаптер обращается к /me.</small></p>{% endif %}
+        {% if channel == 'discord' %}<p><small>Не используется отдельная отправка сообщений: ответ на подписанный interaction.</small></p>{% endif %}
+        <p><small>Относительный путь webhook существующего Food_Porn:</small></p><code>{{ endpoints[channel] }}</code>
+      </details>
+      <a class="bc-secondary" href="#settings-{{ channel }}">Настройки текста ↓</a>
+    </article>
+  {% endfor %}
+  </div>
+</section>
+<form method="post" action="{{ page_path }}" class="bc-card" id="channel-settings">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="revision" value="{{ state.revision }}">
+<h2>02 / Редактор приветствия</h2>
+<p>Пустое приветствие не добавляет текст. Пустая подпись действия использует встроенный перевод. Язык по умолчанию применяется, если канал не сообщил поддерживаемый язык клиента. Введённые пользователем ссылки и упоминания запрещены.</p>
+{% for channel, name in channels.items() %}
+<details class="bc-lang bc-channel-edit" id="settings-{{ channel }}" {% if loop.first %}open{% endif %}>
+  <summary>{{ name }}</summary>
+  <label>Язык по умолчанию
+    <select name="{{ channel }}_fallback">
+      {% for code, label in langs.items() %}<option value="{{ code }}" {% if draft.channels[channel].fallback == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  {% for lang, label in langs.items() %}
+    <fieldset class="bc-channel-language"><legend>{{ label }}</legend>
+      <label>Приветствие <small>необязательно; до {{ fields.welcome }} знаков</small>
+        <textarea name="{{ channel }}_{{ lang }}_welcome" maxlength="{{ fields.welcome }}" rows="2">{{ draft.channels[channel].locales[lang].welcome }}</textarea>
+      </label>
+      <label>Подпись действия <small>до {{ fields.cta }} знаков; ссылка будет добавлена автоматически</small>
+        <input name="{{ channel }}_{{ lang }}_cta" maxlength="{{ fields.cta }}" placeholder="{{ defaults[lang] }}" value="{{ draft.channels[channel].locales[lang].cta }}">
+      </label>
+    </fieldset>
+  {% endfor %}
+</details>
+{% endfor %}
+<label class="bc-check"><input type="checkbox" name="suppress_whatsapp_preview" value="1" {% if draft.suppress_whatsapp_preview %}checked{% endif %}> WhatsApp: скрыть предпросмотр ссылки (только уже создаваемое ответное сообщение)</label>
+<div class="bc-actions"><button type="submit" name="action" value="preview" class="bc-secondary">Предпросмотр</button><button name="action" value="save" class="bc-primary">Сохранить черновик</button></div>
+</form>
+{% if preview %}
+<section class="bc-card" id="channel-preview" tabindex="-1" autofocus>
+  <h2>Предпросмотр черновика</h2>
+  <p>Иллюстрация: никакие сообщения не отправляются, реальные ссылки и данные клиентов не используются.</p>
+  <div class="bc-channel-overview">
+  {% for channel, name in channels.items() %}
+  <article class="bc-channel-tile">
+    <h3>{{ name }}</h3>
+    <small>Язык по умолчанию: {{ langs[draft.channels[channel].fallback] }}</small>
+    {% for lang, label in langs.items() %}
+    <div class="bc-message-preview">
+      <small>{{ label }}</small>
+      {% if draft.channels[channel].locales[lang].welcome %}<p>{{ draft.channels[channel].locales[lang].welcome }}</p>{% endif %}
+      <p><strong>{{ draft.channels[channel].locales[lang].cta or defaults[lang] }}:</strong> <span>[защищённая ссылка]</span></p>
+    </div>
+    {% endfor %}
+    <small>{{ 'Есть изменения' if live.channels[channel] != draft.channels[channel] else 'Без изменений' }}</small>
+  </article>
+  {% endfor %}
+  </div>
+  <p>Предпросмотр WhatsApp: {{ 'скрыт' if draft.suppress_whatsapp_preview else 'как в текущем боте' }}.</p>
+  <p>Для публикации сначала сохраните редактируемый черновик.</p>
+</section>
+{% endif %}
+<section class="bc-card">
+  <h2>03 / Выпуск и откат</h2>
+  <p>Публикация открывается только после свежего подтверждения поддержки этого контракта ботом. Другие пакеты и Telegram не затрагиваются.</p>
+  <form method="post" action="{{ page_path }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="revision" value="{{ state.revision }}">
+    <label class="bc-check"><input type="checkbox" name="confirm" value="1" required> Подтверждаю публикацию сохранённого черновика</label>
+    <button class="bc-primary" name="action" value="publish" {% if not delivery.ready or not state.revision or preview %}disabled{% endif %}>Опубликовать</button>
+  </form>
+  <form method="post" action="{{ page_path }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="revision" value="{{ state.revision }}">
+    <label>Версия для отката <select name="version"><option value="0">Встроенные тексты</option>{% for version in state.versions %}<option value="{{ version }}">Версия {{ version }}</option>{% endfor %}</select></label>
+    <label class="bc-check"><input type="checkbox" name="confirm" value="1" required> Подтверждаю выбор версии</label>
+    <button class="bc-secondary" name="action" value="rollback" {% if not state.revision %}disabled{% endif %}>Вернуть версию</button>
+  </form>
+  <p>Если связь с Omni пропадёт, бот применит встроенные настройки после истечения последнего проверенного пакета (до 180 секунд). Включение аккаунтов, разрешения, назначения провайдеров, маршрутизация оплаты и отправка сообщений остаются в существующих адаптерах.</p>
+</section>
+</div>
+{% endblock %}

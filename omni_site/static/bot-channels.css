@@ -1,0 +1,22 @@
+.bc-channel-overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;margin-top:16px}
+.bc-channel-tile{display:grid;gap:12px;align-content:start;background:#101820;border:1px solid #405061;border-radius:12px;padding:15px;min-width:0;overflow-wrap:anywhere}
+.bc-channel-tile header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between}
+.bc-channel-tile h3{font-size:20px;margin:0}
+.bc-channel-tile p{margin:0;line-height:1.45}
+.bc-pill{background:#24333f;border:1px solid #516578;color:#c6d2df;font-size:11px;padding:5px 8px;border-radius:6px}
+.bc-channel-auth{font-size:13px;color:#e1c89e!important}
+.bc-channel-activity{font-size:13px}
+.bc-channel-checks{list-style:none;padding:0;margin:10px 0;display:grid;gap:10px;font-size:13px}
+.bc-channel-checks li{border-top:1px solid #324453;padding:7px 0}
+.bc-channel-checks small{margin-left:17px;margin-top:4px}
+.bc-ok{color:#b1e5c7;font-weight:800}
+.bc-missing{color:#e9c2a1;font-weight:800}
+.bc-muted{color:#bfc9d4}
+.bc-channel-tile code{display:block;line-height:1.5;overflow-wrap:anywhere;color:#b3d6e9}
+.bc-channel-activity small{display:inline}
+.bc-channel-edit summary{padding:14px 6px;font-size:19px}
+.bc-channel-language{border:1px solid #456273;border-radius:8px;padding:10px;min-width:0;margin:10px 0}
+.bc-channel-language legend{color:#b3decf;font-weight:700;padding:4px 6px}
+.bc-message-preview{background:#1e313e;border-radius:9px;padding:10px;display:grid;gap:8px}
+.bc-message-preview span{color:#b0d9f7}
+.bc-message-preview p{white-space:pre-line}
