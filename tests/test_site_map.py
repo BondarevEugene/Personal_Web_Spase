@@ -31,8 +31,11 @@ def test_map_from_home_and_public_footer(db_ready):  # noqa: F811
         assert f'href="{link}"' in response.text
         assert client.get(link).status_code == 200
     for link in ("/account/projects", "/bots/lab", "/admin", "/admin/swarms", "/admin/fleet",
-                 "/admin/bots/api", "/admin/fleet/registry", "/admin/management"):
+                 "/admin/fleet/registry", "/admin/management"):
         assert f'href="{link}"' not in response.text
+    assert 'href="/admin/bots/api"' not in response.text.split("</main>", 1)[0]
+    assert 'href="/admin/bots/api"' in response.text.split("</main>", 1)[1]
+    assert client.get("/admin/bots/api", follow_redirects=False).status_code == 303
 
 
 def test_map_reveals_workspace_and_operator_links_according_to_existing_roles(db_ready, monkeypatch):  # noqa: F811
@@ -43,7 +46,9 @@ def test_map_reveals_workspace_and_operator_links_according_to_existing_roles(db
         assert f'href="{link}"' in response.text
         assert client.get(link, follow_redirects=False).status_code == 200
     assert 'href="/admin/fleet"' not in response.text
-    assert 'href="/admin/bots/api"' not in response.text
+    assert 'href="/admin/bots/api"' not in response.text.split("</main>", 1)[0]
+    assert 'href="/admin/bots/api"' in response.text.split("</main>", 1)[1]
+    assert client.get("/admin/bots/api", follow_redirects=False).status_code == 403
     assert "Шаги Food_Porn" not in response.text
     assert client.get("/admin/fleet").status_code == 403
 

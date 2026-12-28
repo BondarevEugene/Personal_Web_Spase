@@ -24,6 +24,7 @@ DEFAULTS = [
     ("information","Облачные интеграции","/cloud-integrations",10,True),
     ("information","Процесс работы","/trust/process",20,True),
     ("information","Numerology","https://numerologyportal-production.up.railway.app/",30,True),
+    ("information","API ботов · документация","/admin/bots/api",40,True),
     ("account","Личный кабинет","/account",10,True),("account","Войти","/account/login",20,True),
     ("account","Регистрация","/account/register",30,True),("account","Безопасность и данные","/account/security",40,True),
     ("support","Обращения в поддержку","/account/tickets",10,True),
@@ -68,8 +69,8 @@ def public_directory(include_stylesheet=True):
                 if row.section in GROUPS and valid_href(row.href):
                     groups[row.section].append((row.label,row.href))
     except (SQLAlchemyError,RuntimeError):
-        # Keep access to legal texts even if CMS storage is unavailable.
-        pass
+        # Keep essential navigation available if CMS storage is unavailable.
+        groups["information"].append(("API ботов · документация", "/admin/bots/api"))
     # Keep one fixed path to the legal center unless a visible CMS row already provides it.
     if not any(href == "/legal" for links in groups.values() for _, href in links):
         groups["legal"].insert(0, ("Правовой центр", "/legal"))

@@ -36,6 +36,7 @@ from portal import (
     numerologics_pricing,
 )
 from portal import managed_bot_graphs as graphs
+from portal.bot_api_contract_docs import describe_models, describe_transport
 from portal.bot_api_examples import FRESH
 from portal.bot_channel_routes import WIRE as CHANNEL_WIRE
 from portal.bot_commerce_routes import WIRE as COMMERCE_WIRE
@@ -673,7 +674,14 @@ def schema():
                 if method == "post":
                     op["responses"]["422"]["content"]["application/json"]["schema"] = {
                         "anyOf": [{"$ref": "#/components/schemas/HTTPValidationError"}, {"$ref": "#/components/schemas/Error"}]}
-    return result
+    # FastAPI's OpenAPI encoder excludes null recursively, even inside example
+    # objects. Restore the original validated examples (null is meaningful).
+    for route in api.routes:
+        op = result["paths"][route.path][next(iter(route.methods)).lower()]
+        for code, response in route.responses.items():
+            if examples := response.get("content", {}).get("application/json", {}).get("examples"):
+                op["responses"][str(code)]["content"]["application/json"]["examples"] = examples
+    return describe_transport(describe_models(result))
 
 
 @pages.get(DOCS, dependencies=[access("bots:registry")])
