@@ -141,7 +141,11 @@ def bot_stats(request: Request, response: Response, bot_id: BotKey, days: Days =
         authorized(db, request)
         bot = lookup(bot_id)
     response.headers.update(PRIVATE)
-    window = int(days)
+    return stats_for(bot, int(days))
+
+
+def stats_for(bot, window):
+    """Shared verified metrics adapter for both versioned read APIs."""
     if bot.id != directory.FOOD.id:
         return directory.BotStats(state="unconfigured", days=window)
     secret = fleet_direct.configured_secret()

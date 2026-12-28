@@ -7,11 +7,11 @@
   }
   window.SwaggerUIBundle({
     dom_id: '#bot-swagger',
-    url: '/admin/bots/api/openapi.json',
+    url: "/admin/bots/api/v2/openapi.json",
     validatorUrl: null,
     queryConfigEnabled: false,
     persistAuthorization: false,
-    supportedSubmitMethods: ['get'],
+    supportedSubmitMethods: ['get', 'post'],
     docExpansion: 'list',
     deepLinking: true,
     onComplete: () => { status.hidden = true; },
