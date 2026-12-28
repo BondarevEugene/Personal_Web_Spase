@@ -46,7 +46,9 @@ def test_service_is_bound_to_bot_identity_and_strict_payload(db_ready, monkeypat
     owner, _ = setup_food(monkeypatch)
     guest = TestClient(app)
     outsider = registered("monitorvisitor")
-    assert guest.get(FLEET).status_code == 401
+    login = guest.get(FLEET, follow_redirects=False)
+    assert login.status_code == 303
+    assert login.headers["location"] == "/account/login?next=" + FLEET
     assert outsider.get(FLEET).status_code == 403
     monkeypatch.delenv(monitor.TOKEN_ENV, raising=False)
     assert signal(guest).status_code == 401
