@@ -16,15 +16,30 @@ from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 
-from automation.engine import RunRequest, WorkflowDefinition, bounded, execute
 from automation.connector_diagnostics import diagnose, operator_overview
 from automation.diagnostics import analyze
+from automation.engine import RunRequest, WorkflowDefinition, bounded, execute
+from automation.studio_catalog import CREDENTIALS
+from automation.studio_catalog import catalog as studio_catalog
+from automation.studio_preview import (
+    DraftExport,
+    DraftPreview,
+    export_definition,
+    preview,
+    validate_draft,
+)
 from omni_site.automation_flagship import BY_SLUG, template_definition
 from portal.db import session_factory
-from portal.models import AutomationRun, AutomationWorkflow, AutomationSchedule, utcnow
+from portal.models import (
+    AutomationConnection,
+    AutomationRun,
+    AutomationSchedule,
+    AutomationWorkflow,
+    utcnow,
+)
 from portal.routes import current_customer
 from portal.security import secure_request, verify_csrf
 
@@ -172,6 +187,95 @@ def workflow_connector_diagnostics(workflow_id: str, request: Request):
         return {"workflow_id": workflow.id, "revision": workflow.revision, **result}
 
 
+@router.get("/studio/catalog")
+def studio_operations():
+    """Public documentation; account state is obtained separately."""
+    return studio_catalog()
+
+
+@router.get("/studio/session")
+def studio_session(request: Request, response: Response):
+    """Opaque local-draft namespace, never a credential or authorization token."""
+    with session_factory()() as db:
+        user = require_user(request, db)
+        response.headers["Cache-Control"] = "private, no-store"
+        return {"scope": hashlib.sha256(("studio-v2:" + user.id).encode()).hexdigest(),
+                "owner": user.role == "owner"}
+
+
+@router.get("/studio/readiness")
+def studio_readiness(request: Request, response: Response):
+    """Actual owner-scoped registry + operator configuration, no provider probe."""
+    with session_factory()() as db:
+        user = require_user(request, db)
+        if user.role != "owner":
+            raise HTTPException(403, "Owner access required")
+        rows = db.scalars(select(AutomationConnection).where(
+            AutomationConnection.customer_id == user.id,
+        ).order_by(AutomationConnection.updated_at.desc()).limit(100)).all()
+        gates = operator_overview()["connectors"]
+        results = []
+        for gate in gates:
+            kind = gate["kind"]
+            reference = CREDENTIALS.get(kind)
+            credential_configured = bool(os.getenv(reference)) if reference else None
+            results.append({"kind": kind, "gate": gate["status"],
+                            "credential_configured": credential_configured,
+                            "reasons": gate["reasons"],
+                            "connections": [{"label": row.label, "stored_status": row.status,
+                                             "updated_at": row.updated_at.isoformat() + "Z"}
+                                            for row in rows if row.provider == kind]})
+        response.headers["Cache-Control"] = "private, no-store"
+        return {"connectors": results, "permissions_verified_now": False, "network_calls": 0,
+                "oauth_used_for_engine_execution": False,
+                "notice": "Состояние реестра не означает доступ к ресурсам и не включает live."}
+
+
+@router.post("/studio/preview")
+def studio_preview(data: DraftPreview, request: Request, response: Response):
+    with session_factory()() as db:
+        require_user(request, db)
+        csrf(request)
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return preview(data)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)[:180]) from None
+
+
+@router.post("/studio/export")
+def studio_export(data: DraftExport, request: Request):
+    with session_factory()() as db:
+        require_user(request, db)
+        csrf(request)
+    try:
+        content = export_definition(data.definition)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)[:180]) from None
+    return Response(content=content, media_type="application/json",
+                    headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                             "Content-Disposition": 'attachment; filename="omnifactory-workflow.json"'})
+
+
+@router.post("/studio/import")
+def studio_import(data: DraftExport, request: Request, response: Response):
+    """Validate a portable definition; a separate ordinary save creates a new workflow."""
+    with session_factory()() as db:
+        require_user(request, db)
+        csrf(request)
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        review = validate_draft(data.definition)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)[:180]) from None
+    if not review["valid"]:
+        raise HTTPException(422, "Исправьте структуру импортируемой схемы")
+    definition = data.definition.model_dump()
+    for node in definition["nodes"]:
+        node["config"].pop("credential", None)
+    return {"definition": definition, "review": review, "saved": False}
+
+
 @router.get("/catalog")
 def catalog():
     return {"version": "v1", "supported": [
@@ -291,11 +395,17 @@ def update_workflow(workflow_id: str, request: Request, data: SaveWorkflow):
         row = row_for(db, user.id, workflow_id)
         if data.revision != row.revision:
             raise HTTPException(409, "Workflow has changed; reload before updating")
-        row.name = data.definition.name
-        row.definition_json = data.definition.model_dump_json()
-        row.revision += 1
-        row.updated_at = utcnow()
+        changed = db.execute(update(AutomationWorkflow).where(
+            AutomationWorkflow.id == row.id, AutomationWorkflow.customer_id == user.id,
+            AutomationWorkflow.revision == data.revision,
+        ).values(name=data.definition.name, definition_json=data.definition.model_dump_json(),
+                 revision=AutomationWorkflow.revision + 1, updated_at=utcnow())
+          .execution_options(synchronize_session=False))
+        if changed.rowcount != 1:
+            db.rollback()
+            raise HTTPException(409, "Workflow has changed; reload before updating")
         db.commit()
+        db.refresh(row)
         return visible(row, full=True)
 
 

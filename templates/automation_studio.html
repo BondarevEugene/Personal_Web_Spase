@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#0c1829">
 <link rel="stylesheet" href="/studio-assets/site.css?v=3">
 <link rel="stylesheet" href="/studio-assets/legacy_refresh.css?v=1">
-<link rel="stylesheet" href="/studio-assets/automation_studio.css?v=3">
-<script defer src="/studio-assets/automation_studio.js?v=3"></script>
+<link rel="stylesheet" href="/studio-assets/automation_studio.css?v=4">
+<script defer src="/studio-assets/automation_studio.js?v=4"></script>
 <link rel="stylesheet" href="/studio-assets/unified_shell.css?v=1">
 <link rel="stylesheet" href="/studio-assets/automation_workspace.css?v=1">
 </head>
@@ -23,16 +23,37 @@
  <a class="auto-guide" href="/robotization">Возможности и ограничения ↗</a>
 </div>
 <section class="auto-toolbar" aria-label="Управление workflow">
- <label>Название сценария<input id="auto-name" maxlength="100" value="Новая автоматизация"></label>
- <button id="auto-new">＋ Новый</button><button id="auto-demo">Пример</button>
- <label>Готовый шаблон<select id="auto-template"><option value="document-routing">Маршрутизация документов</option><option value="lead-qualification">Квалификация заявок</option><option value="integration-preview">Проверка интеграции</option></select></label><button id="auto-install-template">Установить шаблон</button>
- <button id="auto-save" class="primary">Сохранить в аккаунте</button>
- <label>Сохранённые сценарии<select id="auto-workflows"><option value="">— Выбрать —</option></select></label>
- <button id="auto-load">Открыть</button><button id="auto-analyze">Проверить архитектуру</button><button id="auto-run" class="primary">▶ Тестовый запуск</button>
- <button id="auto-webhook">Webhook</button>
- <a href="/account/login" class="auto-account">Войти</a>
+ <div class="auto-toolbar-primary">
+  <label>Название сценария<input id="auto-name" maxlength="100" value="Новая автоматизация"></label>
+  <button id="auto-new">＋ Новый</button><button id="auto-save" class="primary">Сохранить в аккаунте</button>
+  <button id="auto-preview" class="primary">▶ Проверить черновик</button>
+ </div>
+ <details class="auto-toolbar-more"><summary>Сценарии, импорт, экспорт и сохранённые версии</summary>
+ <div class="auto-toolbar-secondary">
+  <button id="auto-demo">Пример</button>
+  <label>Готовый шаблон<select id="auto-template"><option value="document-routing">Маршрутизация документов</option><option value="lead-qualification">Квалификация заявок</option><option value="integration-preview">Проверка интеграции</option></select></label><button id="auto-install-template">Установить шаблон</button>
+  <button id="auto-copy">Сохранить копию</button><button id="auto-export">Скачать схему ↓</button><label class="auto-import-label">Импортировать JSON<input id="auto-import" type="file" accept=".json,application/json"></label>
+  <label>Сохранённые сценарии<select id="auto-workflows"><option value="">— Выбрать —</option></select></label>
+  <button id="auto-load">Открыть</button><button id="auto-analyze">Проверить архитектуру</button>
+  <button id="auto-run">Запустить сохранённую версию</button><button id="auto-webhook">Webhook</button>
+  <a href="/account/login" class="auto-account">Войти</a>
+ </div></details>
 </section>
 <p id="auto-status" class="auto-status" role="status" aria-live="polite">Загрузка редактора…</p>
+<section class="auto-integration-hub" aria-labelledby="auto-catalog-title">
+ <details id="auto-catalog-panel" open>
+  <summary><span><small>INTEGRATION HUB</small><strong id="auto-catalog-title">Каталог сервисов и действий</strong></span><span id="auto-catalog-count">Загрузка…</span></summary>
+  <p>Добавляйте реальные узлы движка в текущую схему. Для остальных сервисов доступно описание, а не фиктивный запуск. Внешние действия не выполняются в предпросмотре.</p>
+  <div class="auto-catalog-controls">
+   <label for="auto-catalog-search">Поиск сервиса<input id="auto-catalog-search" type="search" placeholder="Google, Telegram, CRM…" maxlength="100"></label>
+   <label for="auto-catalog-filter">Возможности<select id="auto-catalog-filter"><option value="available">Можно добавить узел</option><option value="all">Все сервисы</option><option value="catalog_only">Только каталог</option><option value="separate">Отдельный модуль</option></select></label>
+   <button id="auto-catalog-refresh" type="button">Обновить состояние</button>
+   <a class="auto-catalog-link" href="/automation/studio/runs#control-tools">Настройки подключений ↗</a>
+  </div>
+  <p id="auto-catalog-status" role="status" aria-live="polite">Проверяем доступные операции…</p>
+  <div id="auto-catalog-list" class="auto-catalog-grid"></div>
+ </details>
+</section>
 <section class="auto-layout">
  <aside class="auto-palette">
  <h2>01 · Библиотека узлов</h2><p>Добавляй действия по нажатию. Соединяй выход одного блока с входом другого.</p>
@@ -52,10 +73,10 @@
   <button data-kind="facebook_page">f <span>Facebook Page<small>Публиковать пост</small></span></button>
   <button data-kind="instagram">◎ <span>Instagram<small>Публиковать изображение</small></span></button>
  </div>
- <p class="auto-hint">Google/Meta требуют токенов с разрешениями в настройках оператора. В dry-run никакие публикации не создаются.</p>
+ <p class="auto-hint">См. каталог выше: операции и фактическая готовность настроек. В dry-run публикации не создаются.</p>
  </aside>
  <section class="auto-canvas-panel">
- <div class="auto-panel-head"><h2>02 · Граф</h2><span id="auto-node-count">0 узлов</span><span>● Логика ◇ &nbsp; ■ Конец</span></div>
+ <div class="auto-panel-head"><h2>02 · Граф</h2><span id="auto-node-count">0 узлов</span><button id="auto-arrange" type="button" class="auto-small-button">▦ Расположить узлы</button></div>
  <div id="auto-canvas" class="auto-canvas" aria-label="Рабочее поле графа"></div>
  </section>
  <aside class="auto-inspector">
@@ -65,9 +86,14 @@
 <section class="auto-bottom">
  <div class="auto-result">
   <h2>04 · Журнал тестового исполнения</h2>
-  <p>Показывает истинный порядок узлов, выбранные ветки и остановки. Содержимое секретов не сохраняется в журнал.</p>
-  <label>Тестовые входные значения, JSON<textarea id="auto-input" rows="3">{"customer":"Алексей"}</textarea></label>
-  <div id="auto-review" class="auto-review" aria-live="polite">Анализ проверит достижимость узлов, возможные риски и незавершённые маршруты.</div><div id="auto-trace" class="auto-trace" aria-live="polite">Нажми «Тестовый запуск».</div>
+  <p>Показывает порядок узлов, выбранные ветки и причины ошибок. Вводите только вымышленные тестовые данные, без секретов и данных клиентов.</p>
+  <section class="auto-input-builder" id="auto-input-builder" aria-labelledby="auto-input-heading">
+   <h3 id="auto-input-heading">Входные данные для проверки</h3><p>Имя переменной, тип, значение. Эти поля можно выбирать при настройке действий.</p>
+   <div id="auto-input-fields"></div><button id="auto-input-add" type="button" class="auto-small-button">＋ Переменная</button>
+   <details><summary>Расширенный режим JSON</summary><label>Входные значения<textarea id="auto-input" rows="3">{"customer":"Алексей","reference":"DEMO-001"}</textarea></label></details>
+  </section>
+  <div id="auto-version-state" class="auto-version-state" role="status">Локальный черновик</div>
+  <div id="auto-review" class="auto-review" aria-live="polite">Анализ проверит достижимость узлов, возможные риски и незавершённые маршруты.</div><div id="auto-trace" class="auto-trace" aria-live="polite">Нажмите «Проверить черновик».</div>
  </div>
  <div class="auto-history">
   <h2>05 · История и Webhook</h2>

@@ -308,8 +308,11 @@ class ConnectorExecutor:
 
 
 def execute(workflow: WorkflowDefinition, input_data: dict[str, Any] | None = None,
-            *, live: bool = False, approval: bool = False) -> RunResult:
+            *, live: bool = False, approval: bool = False,
+            preview_details: bool = False) -> RunResult:
     """Deterministic bounded interpreter with per-node explainable trace."""
+    if live and preview_details:
+        raise ValueError("Parameter previews are dry-run only")
     kinds = {node.kind for node in workflow.nodes}
     if "canvas_block" in kinds and (live or kinds != {"canvas_block"}):
         raise ValueError("Полотно допускает только изолированный тестовый прогон")
@@ -366,6 +369,8 @@ def execute(workflow: WorkflowDefinition, input_data: dict[str, Any] | None = No
                 trace.append({**item, "outcome": "completed"})
                 return RunResult("completed", trace, variables, len(trace))
             elif node.kind in {"http", "google_docs", "google_sheets", "facebook_page", "instagram"}:
+                mapped = (substitute({key: value for key, value in node.config.items()
+                                      if key != "credential"}, variables) if preview_details else None)
                 result = connectors.perform(node, variables)
                 output_name = node.config.get("save_as", "")
                 if output_name:
@@ -374,6 +379,11 @@ def execute(workflow: WorkflowDefinition, input_data: dict[str, Any] | None = No
                     variables[output_name] = bounded(result)
                 item["outcome"] = result.get("mode", "executed")
                 item["http_status"] = result.get("status")
+                if preview_details:
+                    # Opt-in only for ephemeral authenticated draft preview; never in saved runs.
+                    serialized = json.dumps(mapped, ensure_ascii=False, allow_nan=False)
+                    item["parameter_preview"] = serialized[:4000]
+                    item["preview_truncated"] = len(serialized) > 4000
                 current = node.next
             else:
                 raise ValueError("Unsupported node")
