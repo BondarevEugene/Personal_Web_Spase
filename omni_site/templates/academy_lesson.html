@@ -1,0 +1,48 @@
+{% extends "academy_base.html" %}
+{% block title %}{{ lesson.title }} · OmniFactory Academy{% endblock %}
+{% block description %}{{ lesson.summary }}{% endblock %}
+{% block content %}
+<header class="academy-lesson-header">
+ <a class="academy-mini-link" href="/academy?lang={{ lang }}#route">← {{ ui.back }}</a>
+ <p class="academy-kicker">OMNIFACTORY / ACADEMY / {{ "%02d"|format(lesson.number) }} — {{ tracks[lesson.track] }}</p>
+ <h1>{{ lesson.title }}</h1><p class="academy-lead">{{ lesson.summary }}</p>
+ <div class="academy-lesson-meta"><span>{{ "%02d"|format(lesson.number) }} / {{ total }}</span><span>{{ lesson.minutes }} {{ ui.minutes }}</span><span>ORD-01</span></div>
+ <a class="academy-mini-link academy-lesson-jump" href="#download-title">{{ ui.download }} ↓</a>
+</header>
+<div class="academy-lesson-layout">
+ <div class="academy-lesson-body">
+  <section class="academy-panel" id="theory"><p class="academy-kicker">01 / PRINCIPLE</p><h2>{{ ui.theory }}</h2>{% for paragraph in lesson.theory %}<p>{{ paragraph }}</p>{% endfor %}
+  <div class="academy-diagram"><h3>{{ ui.visual }}</h3><ol>{% for node in lesson.diagram %}<li><span>{{ "%02d"|format(loop.index) }}</span><strong>{{ node }}</strong></li>{% endfor %}</ol><small>{{ ui.visual_note }}</small></div>
+  </section>
+  <section class="academy-panel" id="example"><p class="academy-kicker">02 / ORD-01</p><h2>{{ ui.filled }}</h2><p class="academy-example-notice">{{ ui.case_warning }}</p>
+   <div class="academy-doc-sheet">
+   {% for field in lesson.fields %}
+   <div class="academy-doc-row"><div><p class="academy-field-index">{{ "%02d"|format(loop.index) }}</p><h3>{{ field.label }}</h3><small>{{ field.hint }}</small></div><p>{{ field.example }}</p></div>
+   {% endfor %}
+   </div>
+  </section>
+  <section class="academy-panel" id="practice"><p class="academy-kicker">03 / PRACTICE</p><h2>{{ ui.exercise }}</h2><p>{{ lesson.exercise }}</p>
+   <fieldset class="academy-checks"><legend>{{ ui.checks }}</legend>
+   {% for check in lesson.checks %}<label><input type="checkbox" name="check-{{ loop.index }}"><span>{{ check }}</span></label>{% endfor %}
+   </fieldset><small>{{ ui.self_note }}</small>
+  </section>
+  <section class="academy-panel" id="sources"><p class="academy-kicker">04 / REFERENCES</p><h2>{{ ui.sources }}</h2><p>{{ ui.sources_note }}</p><ul class="academy-sources">{% for title,url in lesson.sources %}<li><a href="{{ url }}" rel="noreferrer">{{ title }} ↗</a></li>{% endfor %}</ul></section>
+ </div>
+ <aside class="academy-lesson-sidebar" aria-labelledby="download-title">
+  <div class="academy-panel academy-downloads">
+    <p class="academy-kicker">DOCUMENT KIT / {{ "%02d"|format(lesson.number) }}</p>
+    <h2 id="download-title">{{ ui.download }}</h2>
+    <p>{{ ui.fields }}</p><ul>{% for field in lesson.fields %}<li>{{ field.label }}</li>{% endfor %}</ul>
+    {% for kind,fmt,label in [('template','md',ui.blank_md),('example','md',ui.sample_md),('template','csv',ui.blank_csv),('example','csv',ui.sample_csv)] %}
+     <a class="academy-button {% if loop.first %}primary{% endif %}" href="/academy/download/{{ lesson.slug }}/{{ kind }}/{{ fmt }}?lang={{ lang }}">{{ label }} <span aria-hidden="true">↓</span></a>
+    {% endfor %}
+    <a class="academy-mini-link" href="/academy?lang={{ lang }}#pack">{{ ui.pack }} ↗</a>
+  </div>
+  <nav class="academy-chapters" aria-label="{{ ui.route_title }}"><a href="#theory">{{ ui.theory }}</a><a href="#example">{{ ui.example }}</a><a href="#practice">{{ ui.practice }}</a><a href="#sources">{{ ui.sources }}</a></nav>
+ </aside>
+</div>
+<nav class="academy-lesson-nav" aria-label="{{ ui.route_title }}">
+ {% if previous %}<a class="academy-button" href="/academy/{{ previous.slug }}?lang={{ lang }}"><span>← {{ ui.previous }}</span><strong>{{ previous.title }}</strong></a>{% else %}<a class="academy-button" href="/academy?lang={{ lang }}#route">← {{ ui.back }}</a>{% endif %}
+ {% if next_lesson %}<a class="academy-button primary" href="/academy/{{ next_lesson.slug }}?lang={{ lang }}"><span>{{ ui.next }} →</span><strong>{{ next_lesson.title }}</strong></a>{% else %}<a class="academy-button primary" href="/academy?lang={{ lang }}#pack">{{ ui.pack }} ↗</a>{% endif %}
+</nav>
+{% endblock %}
