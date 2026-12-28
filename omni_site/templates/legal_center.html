@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b1019">
+  <meta name="description" content="{{ document.summary if document else ui.lead }}">
+  <title>{{ document.title if document else ui.center }} — OMNIFACTORY</title>
+  {% for code in languages %}<link rel="alternate" hreflang="{{ code }}" href="{{ page_path }}?lang={{ code }}">{% endfor %}
+  <link rel="alternate" hreflang="x-default" href="{{ page_path }}?lang=uk">
+  <link rel="stylesheet" href="/studio-assets/site.css?v=3">
+  <link rel="stylesheet" href="/studio-assets/legal.css?v=1">
+</head>
+<body class="legal-page">
+  <a class="skip-link" href="#main">{{ ui.skip }}</a>
+  <header class="legal-header">
+    <div class="legal-wrap legal-header-inner">
+      <a class="legal-brand" href="/"><span aria-hidden="true">◈</span><span>OMNI<b>FACTORY</b><small>PYTHON ENGINEERING / LEGAL</small></span></a>
+      <nav class="legal-nav" aria-label="OmniFactory">
+        <a href="/">{{ ui.site }}</a><a href="/legal?lang={{ lang }}" {% if not document %}aria-current="page"{% endif %}>{{ ui.center }}</a><a href="/account">{{ ui.account }} ↗</a>
+      </nav>
+      <nav class="legal-languages" aria-label="{{ ui.language }}">
+        {% for code in languages %}<a href="{{ page_path }}?lang={{ code }}" lang="{{ code }}" hreflang="{{ code }}" {% if lang == code %}aria-current="page"{% endif %}>{{ 'UA' if code == 'uk' else code|upper }}</a>{% endfor %}
+      </nav>
+    </div>
+  </header>
+  <main class="legal-wrap" id="main">
+    <div class="legal-heading">
+      {% if document %}<a class="legal-back" href="/legal?lang={{ lang }}">← {{ ui.all }}</a>{% endif %}
+      <p class="legal-kicker">OMNIFACTORY / LEGAL &nbsp; / &nbsp; {{ ui.status }}</p>
+      <h1>{{ document.title if document else ui.center }}</h1>
+      <p class="legal-lead">{{ document.summary if document else ui.lead }}</p>
+      <span class="legal-badge">{{ ui.version }}: {{ version }}</span>
+      {% if document %}<a class="legal-download" href="/legal/{{ document.slug }}/pdf?lang={{ lang }}">{{ ui.download }} ↓</a>{% endif %}
+    </div>
+    <aside class="legal-notice" aria-label="{{ ui.status }}">{{ notice }}</aside>
+    {% if document %}
+      <div class="legal-detail">
+        <article class="legal-article">
+          {% for heading,text in document.sections %}
+            <section><p class="legal-index">{{ '%02d'|format(loop.index) }}</p><h2>{{ heading }}</h2><p>{{ text }}</p></section>
+          {% endfor %}
+          <section class="legal-sources"><h2>{{ ui.sources }}</h2>
+            <ul>{% for title, url in document.sources %}<li><a href="{{ url }}" rel="noreferrer">{{ title }} ↗</a></li>{% endfor %}</ul>
+          </section>
+        </article>
+        <nav class="legal-sidebar" aria-label="{{ ui.all }}"><h2>{{ ui.all }}</h2>
+          {% for item in documents %}<a href="/legal/{{ item.slug }}?lang={{ lang }}" {% if item.slug == document.slug %}aria-current="page"{% endif %}>{{ item.title }}</a>{% endfor %}
+        </nav>
+      </div>
+    {% else %}
+      <div class="legal-grid" aria-label="{{ ui.all }}">
+        {% for item in documents %}
+          <article class="legal-card"><p class="legal-index">DOC / {{ '%02d'|format(loop.index) }}</p>
+            <h2><a href="/legal/{{ item.slug }}?lang={{ lang }}">{{ item.title }} ↗</a></h2>
+            <p>{{ item.summary }}</p><a class="legal-download secondary" href="/legal/{{ item.slug }}/pdf?lang={{ lang }}">{{ ui.download }} ↓</a>
+          </article>
+        {% endfor %}
+      </div>
+    {% endif %}
+    <nav class="legal-help" aria-label="OmniFactory"><a href="/studio#contact">{{ ui.support }} ↗</a><a href="/account/security?lang={{ lang }}">{{ ui.rights }} ↗</a><a href="/trust">{{ ui.trust }} ↗</a></nav>
+  </main>
+  <footer class="legal-footer"><div class="legal-wrap"><strong>◈ OMNIFACTORY / ENGINEERING</strong><span>{{ ui.version }}: {{ version }}</span><a href="/legal?lang={{ lang }}">{{ ui.all }}</a></div></footer>
+</body>
+</html>

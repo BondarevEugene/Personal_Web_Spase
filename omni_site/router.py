@@ -10,6 +10,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.exc import SQLAlchemyError
 
 from omni_site.academy_routes import router as academy_router
+from omni_site.legal_routes import router as legal_router
 from omni_site.editorial_entries import KINDS, read_media
 from omni_site.editorial_format import format_body
 from omni_site.editorial_storage import StorageUnavailable
@@ -41,6 +42,7 @@ from omni_site.blueprint_studio import (
 BASE = Path(__file__).resolve().parent
 router = APIRouter(tags=["Studio Website"])
 router.include_router(academy_router)
+router.include_router(legal_router)
 templates = Jinja2Templates(directory=str(BASE / "templates"))
 templates.env.globals["public_footer_directory"] = public_directory
 
@@ -54,6 +56,7 @@ _MAP_PUBLIC = (
     ("/journal", "Инженерный журнал", "Разборы и опыт команды"),
     ("/academy", "OmniFactory Academy", "Проектный менеджмент, анализ и шаблоны на трёх языках"),
     ("/trust", "Центр доверия", "Как устроена работа и поддержка"),
+    ("/legal", "Правовой центр", "Информационные документы и реквизиты"),
     ("/studio#contact", "Обсудить проект", "Заполнить форму для команды"),
 )
 
