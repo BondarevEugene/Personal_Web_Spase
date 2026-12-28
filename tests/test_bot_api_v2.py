@@ -250,3 +250,36 @@ def test_openapi_and_examples_conform_to_json_schema():
                     checker.validate(sample["value"])
     example = document["paths"][FOOD.replace("/food_porn", "/{bot_id}") + "/order-metrics"]["get"]
     assert example["responses"]["200"]["content"]["application/json"]["examples"]["sample"]["value"]["current"]["gift"]["conversion_pct"] is None
+
+
+def test_documented_requests_execute_with_same_parameter_examples(db_ready, monkeypatch):  # noqa: F811
+    owner, _ = setup_food(monkeypatch)
+    import pytest
+
+    validator = pytest.importorskip("jsonschema")
+    document = bot_api_v2.schema()
+    for path, methods in document["paths"].items():
+        for method, op in methods.items():
+            concrete = path
+            query = {}
+            for param in op.get("parameters", []):
+                assert "example" in param
+                if param["in"] == "path":
+                    concrete = concrete.replace("{" + param["name"] + "}", str(param["example"]))
+                else:
+                    query[param["name"]] = param["example"]
+            kwargs = {"params": query}
+            if method == "post":
+                kwargs["json"] = op["requestBody"]["content"]["application/json"]["examples"]["confirmation"]["value"]
+            response = owner.request(method, concrete, **kwargs)
+            assert response.status_code == 200, (method, concrete, response.text)
+            media = op["responses"]["200"]["content"]["application/json"]
+            checker = validator.Draft202012Validator({**media["schema"], "components": document["components"]})
+            checker.validate(response.json())
+    for prefix in (FOOD, WEB):
+        for scenario in owner.get(prefix + "/scenarios").json()["items"]:
+            before = owner.get(scenario["href"]).json()
+            preview = owner.post(scenario["href"] + "/preview", json={"graph": before["graph"]})
+            assert preview.status_code == 200, preview.text
+            assert preview.json()["external_calls"] is False
+            assert owner.get(scenario["href"]).json() == before
