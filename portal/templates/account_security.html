@@ -3,6 +3,7 @@
 <body class="account-app"><header class="site-header"><div class="header-inner container"><a class="brand" href="/account">◈ OMNIFACTORY <small>ACCOUNT SECURITY</small></a><nav class="account-header-links"><a href="/account">{{ t("Кабинет") }}</a><a href="/account/security" aria-current="page">{{ t("Безопасность") }}</a></nav></div></header>
 {% include "_workspace_nav.html" %}
 <main class="container account-security-page">
+<p><a href="/legal/privacy?lang={{ ui_lang }}">{{ L("Политика конфиденциальности","Політика конфіденційності","Privacy policy") }} ↗</a> · <a href="/legal/contact?lang={{ ui_lang }}">{{ L("Юридические контакты","Юридичні контакти","Legal contacts") }} ↗</a></p>
 <nav class="account-breadcrumb"><a href="/account">{{ t("Кабинет") }}</a><span>/</span><span>{{ t("Безопасность аккаунта") }}</span></nav>
 <div class="account-security-head"><span class="eyebrow">CLIENT WORKSPACE / IDENTITY PROTECTION</span><h1>{{ t("Безопасность аккаунта") }}</h1><p>{{ t("Управляйте паролем и активными входами. Изменения применяются ко всем устройствам.") }}</p></div>
 {% if changed %}<p class="account-success" role="status">{{ t("Пароль изменён. Остальные устройства вышли из аккаунта.") }}</p>{% endif %}

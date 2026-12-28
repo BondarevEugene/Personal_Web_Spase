@@ -28,6 +28,7 @@
 <label>{{ t("Логин или email") }} <input name="login" type="text" autocomplete="username" maxlength="254" required autofocus placeholder="{{ t('Логин или email') }}"></label>
 <label>{{ t("Пароль") }} <input name="password" type="password" autocomplete="current-password" required placeholder="{{ t('Ваш пароль') }}"></label>
 {% endif %}
+<p class="account-smallprint">{{ {"uk":"Перед продовженням ознайомтеся з документами. Це не згода на розсилку чи платна оферта.","ru":"Перед продолжением ознакомьтесь с документами. Это не согласие на рассылку или платная оферта.","en":"Read the documents before continuing. This is not newsletter consent or a paid offer."}[ui_lang] }} <a href="/legal/privacy?lang={{ ui_lang }}">{{ {"uk":"Політика конфіденційності","ru":"Политика конфиденциальности","en":"Privacy policy"}[ui_lang] }}</a> · <a href="/legal/terms?lang={{ ui_lang }}">{{ {"uk":"Умови використання","ru":"Условия использования","en":"Terms of use"}[ui_lang] }}</a></p>
 <button class="button button-primary account-submit" type="submit">{{ t("Зарегистрироваться") if mode == "register" else t("Войти") }} <span>↗</span></button>
 </form>
 <div class="account-auth-foot">

@@ -68,10 +68,11 @@ def public_directory(include_stylesheet=True):
                 if row.section in GROUPS and valid_href(row.href):
                     groups[row.section].append((row.label,row.href))
     except (SQLAlchemyError,RuntimeError):
-        # Existing static navigation and brand still render during DB outages.
-        return Markup("")
-    if not any(groups.values()):
-        return Markup("")
+        # Keep access to legal texts even if CMS storage is unavailable.
+        pass
+    # Keep one fixed path to the legal center unless a visible CMS row already provides it.
+    if not any(href == "/legal" for links in groups.values() for _, href in links):
+        groups["legal"].insert(0, ("Правовой центр", "/legal"))
     # Explicit, escaped values only; no editable HTML or JavaScript.
     sections=[]
     for key,title in GROUPS.items():

@@ -9,6 +9,7 @@ from fastapi import APIRouter
 
 from omni_site.academy_content import CURRICULUM, LANGUAGES
 from omni_site.content_store import public_articles
+from omni_site.legal_content import DOCUMENTS as LEGAL_DOCUMENTS
 from portal.db import session_factory
 from omni_site.case_library import CASES
 from omni_site.services_catalog import SERVICES
@@ -18,7 +19,7 @@ from fastapi.responses import PlainTextResponse, Response
 
 router = APIRouter(tags=["Public Search Discovery"])
 PUBLIC_PATHS = (
-    "/", "/studio", "/projects", "/robotization", "/techkillers", "/journal", "/cases", "/services", "/cloud-integrations", "/trust", "/demo", "/demo/blueprint", "/academy",
+    "/", "/studio", "/projects", "/robotization", "/techkillers", "/journal", "/cases", "/services", "/cloud-integrations", "/trust", "/demo", "/demo/blueprint", "/academy", "/legal",
 )
 PRIVATE_PREFIXES = (
     "/account", "/support", "/api", "/bots", "/admin", "/cloud",
@@ -68,7 +69,10 @@ def sitemap():
              *(f"/demo/{quote(journey.slug, safe='')}" for journey in JOURNEYS),
              *(f"/academy/{slug}" for slug in CURRICULUM),
              *(f"{path}?lang={lang}" for path in ("/academy", *(f"/academy/{slug}" for slug in CURRICULUM))
-               for lang in LANGUAGES if lang != "ru"))
+               for lang in LANGUAGES if lang != "ru"),
+             *(f"/legal/{doc.slug}" for doc in LEGAL_DOCUMENTS),
+             *(f"{path}?lang={lang}" for path in ("/legal", *(f"/legal/{doc.slug}" for doc in LEGAL_DOCUMENTS))
+               for lang in LANGUAGES if lang != "uk"))
     urls = "\n".join(
         "  <url><loc>" + escape(origin + path) + "</loc></url>"
         for path in dict.fromkeys(paths)
