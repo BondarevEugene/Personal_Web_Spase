@@ -1,0 +1,32 @@
+{% extends "operator_console.html" %}
+{% block section_key %}analytics{% endblock %}
+{% block title %}Эксплуатация Railway · OmniFactory{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/report-center.css?v=4">{% endblock %}
+{% block content %}
+<div class="report-center">
+  <header class="rc-head"><div><p class="rc-kicker">OMNIFACTORY / SERVICE RELIABILITY</p><h1>Эксплуатация и затраты</h1><p>Фактические измерения Railway. Нагрузка, ошибки, релизы и стоимость потреблённых ресурсов.</p></div><span class="rc-badge">Владелец · только чтение</span></header>
+  <nav class="rc-links"><a href="/admin/reports?kind=technical">← Техническая отчётность</a><a href="/admin/integrations">Инфраструктура ↗</a><a href="/bots/lab">Bot Lab / OAuth ↗</a></nav>
+  <section class="rc-filter"><h2>Запрос к Railway</h2><p class="rc-note">Шесть собственных сервисов. Запрос выполняется по требованию через существующий OAuth владельца. Без логов с персональными данными, без изменения настроек или запуска релизов. Запрашиваются календарные дни по Киеву до текущего момента.</p>
+  {% if error %}<p role="alert" class="rc-notice">{{ error }}</p>{% endif %}
+  <form class="rc-form rc-bank-form" method="post" action="{{ path }}">
+    <input name="csrf_token" type="hidden" value="{{ csrf_token }}">
+    <label>Сервис<select name="service">{% for code,target in targets.items() %}<option value="{{ code }}"{% if key==code %} selected{% endif %}>{{ target[0] }}</option>{% endfor %}</select></label>
+    <label>Период<select name="days">{% for d,label in [(1,'Сегодня'),(3,'3 дня'),(7,'7 дней')] %}<option value="{{ d }}"{% if d==days %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <div class="rc-bank-actions"><button name="format" value="preview">Получить показатели</button><button name="format" value="xlsx">Экспорт Excel</button><button name="format" value="csv">Экспорт CSV</button></div>
+  </form></section>
+  {% if tables %}
+  <section class="rc-decisions"><div class="rc-decision-head"><div><p class="rc-kicker">01 / SRE</p><h2>{{ targets[key][0] }}</h2><p>{{ period.label }} · {{ period.now.strftime('%H:%M:%S') }} UTC</p></div><a class="rc-badge" href="{{ dashboard }}" rel="noopener noreferrer">Открыть Railway ↗</a></div>
+    <div class="rc-decision-grid">{% for title,fact,action in tables[0].rows %}<article class="rc-decision rc-status-review"><h4>{{ title }}</h4><p class="rc-fact">{{ fact }}</p><p class="rc-next"><b>Следующий шаг</b>{{ action }}</p></article>{% endfor %}</div>
+    <div class="rc-kpis">{% for label,value,unit,state in tables[1].rows %}<article><span>{{ label }}</span><strong>{{ display(value) }}</strong><small>{{ unit }} · {{ state }}</small></article>{% endfor %}</div>
+    <p class="rc-note">p95 — уровень задержки, ниже которого лежали примерно 95% измеренных HTTP-запросов. Ошибки в журнале могут повторяться. Это не показатель непрерывной доступности сервиса или число потерянных клиентов.</p>
+  </section>
+  <section class="rc-flow"><p class="rc-kicker">02 / FINOPS</p><h2>Ориентир затрат на CPU, RAM и трафик</h2><div class="rc-kpis">{% for label,volume,unit,cost,state in tables[2].rows %}<article><span>{{ label }}</span><strong>{{ display(cost) }}{% if cost is not none %} $ {% endif %}</strong><small>{{ display(volume) }} {{ unit }} · {{ state }}</small></article>{% endfor %}</div>
+  <p class="rc-note">Тарифы контейнеров на 28.12.2026. Неполные измерения не заменяются нулями. Не фактический счёт Railway, не включает хранилище, резервные копии, другие сервисы, кредиты и подписку. <a href="https://docs.railway.com/pricing/plans" rel="noopener noreferrer">Методика тарифов</a>.</p></section>
+  {% if bars %}<section class="rc-flow"><h2>Почасовые HTTP-запросы</h2><div class="rc-sre-bars" role="img" aria-label="Почасовая нагрузка">{% for timestamp,width,value in bars %}<div title="{{ timestamp }} UTC: {{ value }}"{% if width is none %} class="rc-sre-gap"{% endif %}><span style="height:{{ width or 0 }}%"></span></div>{% endfor %}</div><p class="rc-note">Слева направо по времени, UTC. Пропуски выделены; цифры и даты ниже.</p></section>{% endif %}
+  {% for table in tables %}<details class="rc-table"{% if loop.last %} open{% endif %}><summary><div><h3>{{ table.title }}</h3><span>{{ table.source }}</span></div><span class="rc-count">{{ table.rows|length }}</span></summary><p class="rc-basis">{{ table.basis }}</p>
+    {% if table.rows %}<div class="rc-scroll" role="region" tabindex="0" aria-label="{{ table.title }}"><table><thead><tr>{% for col in table.columns %}<th scope="col">{{ col }}</th>{% endfor %}</tr></thead><tbody>{% for row in table.rows %}<tr>{% for value in row %}<td>{{ display(value) }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% else %}<p class="rc-empty">Нет доступных строк.</p>{% endif %}
+  </details>{% endfor %}
+  <p class="rc-note">Выгрузка сформирует новый снимок. Нет данных о фактических завершённых заказах в этой же временной когорте, поэтому стоимость успешного заказа и DORA здесь не вычисляются.</p>
+  {% endif %}
+</div>
+{% endblock %}

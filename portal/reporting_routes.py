@@ -169,7 +169,7 @@ def report_page(request: Request, kind: ReportType = "summary",
                                 for label, value, _, _ in table.rows]
     decisions = [(key, LEVELS[key], [c for c in cards if c.level == key]) for key in LEVELS]
     response = form_page(request, "report_center.html", user=operator, finance_enabled=finance,
-                         kind=kind, title=SECTIONS[kind], sections=SECTIONS, tables=tables, groups=groups, executive=executive, books=books,
+                         owner_observability=is_nexus_owner(operator), kind=kind, title=SECTIONS[kind], sections=SECTIONS, tables=tables, groups=groups, executive=executive, books=books,
                          selected_book=selected_book, period=period, presets=presets, today=today,
                          query=query, report_path=PATH, display=display,
                          decisions=decisions, card_count=len(cards), cash_charts=cash_charts,
