@@ -1,0 +1,120 @@
+@charter
+Project charter
+Define the problem, measurable objective, scope and person accountable for the outcome.
+A charter comes before technology selection. It turns a wish into an agreement that the client and team can verify. Describe the operational change, not a list of screens. Record the baseline, measurement source, target date and verification method.~What the first release excludes is just as important as what it includes. Mark untested assumptions and metrics as hypotheses. Identify the person who can accept the result.
+For your project, write one goal as “today → target → deadline”, specify its measurement method and name three features excluded from the first release. Do not commit to an estimate before agreeing on scope.
+The problem is grounded in an observation rather than a guess.~The goal has a baseline, unit and review date.~There is a named accepting role and an exclusion list.
+ID and problem|Short name, process and source of the problem.|ORD-01. A fictional print workshop receives requests in Telegram. An operator retypes orders into a spreadsheet. In the training sample of 24 orders the median intake time is 12 min.
+Goal and metric|Baseline → target, period and measurement.|G-01: reduce median intake time to 4 minutes or less during a 30-day pilot. Measure contact to registration in the order journal, with at least 24 completed intakes. Figures are hypothetical.
+Scope|What is included and explicitly excluded.|In: request input, confirmation, CRM record, operator queue, manual status. Out: online payment, delivery and automated production.
+Owner and acceptance|Who accepts the result and against what evidence.|The workshop owner accepts the pilot against G-01 and zero duplicate orders when repeating the same request under REQ-02. The analyst maintains a measurement journal.
+@stakeholders
+Stakeholders, plan and risks
+Define decision rights, milestones, budget assumptions and risk responses.
+A role is not the same as a decision right. Map the stakeholders and assign one accountable decision-maker; a decision without an owner tends to stall. Plan for deliverables and dependencies, not just calendar dates.~A risk describes a condition, consequence and response with an owner. An internal estimate is not an agreed commercial price. Evaluate scope changes against time, cost and acceptance.
+Build a three-milestone plan and three risk entries: event, effect, action, owner and review date.
+Each milestone has a verifiable deliverable.~A person is responsible for accepting scope or budget changes.~The response is planned before the risk occurs.
+Stakeholder map|Role, interest, authority and communication.|Workshop owner: G-01 and acceptance; operator: queue and status; customer: confirmation; analyst: requirements; developer: implementation; QA: evidence.
+Plan and budget|Stage, duration, dependency, result and cap.|Week 1: agree BRD/SRS; week 2: test bot and CRM after SRS; week 3: UAT after build; then a 30-day pilot. Training assumption: 60 development hours; agree rate and cap before starting.
+Risk R-01|Condition, impact, response and owner.|Messaging provider unavailable → order may be lost. Developer designs retry and idempotency under REQ-02; QA verifies TC-02 before UAT.
+Changes|Initiator, impact assessment and approval.|If the workshop owner asks for payments, analyst raises CR-01 and evaluates SRS, schedule and security impact; only the owner approves a new scope.
+@process
+AS-IS / TO-BE process map
+Describe the current path and future state including exceptions.
+Observe how work actually happens before optimizing the process. Identify start and end, participants, handoffs, waits, decisions and exceptions. Timing can reveal the bottleneck.~BPMN distinguishes events, activities, gateways and flows. The textual practice map below is not a formal BPMN diagram: when modelling, move it into participant lanes and annotate alternatives.
+Sketch “request received → confirmed → registered” with separate branches for invalid input and retries. Identify the owner of each transition.
+The map includes start, end and participants.~Invalid input and retries have defined outcomes.~The target process links to G-01 and REQ-02.
+AS-IS|Describe the manual path, handoff and measurement.|Customer sends a message → operator clarifies details → retypes into a spreadsheet → replies with number. Waiting and re-entry contribute to the 12 min median.
+TO-BE|Describe the target path without prescribing technology.|Customer chooses details → bot shows summary → customer confirms → API creates record → operator sees queue → customer gets number.
+Branches|Conditions and branch outcomes.|Invalid input: prompt and return to field (REQ-01). Repeat: return prior number, no new record (REQ-02). API unavailable: do not claim success; offer safe retry.
+Metrics|Delays and errors to compare.|Median contact-to-record under G-01; separately measure invalid inputs and duplicates on retry. Production time is excluded.
+@brd
+Business requirements (BRD)
+Define business needs and rules without losing sight of the objective.
+A BRD explains the business value and mandatory rules. Do not replace a requirement with a library or module name. Assign stable IDs and identify each requirement's source.~Priority identifies what the first release needs, not everything requested. An acceptance criterion makes the wording testable; system details go into SRS.
+Write three requirements for your process, give each an ID and priority. Add its value, source and observable result.
+Requirements link to a business objective, not only a screen.~Each expected outcome is unambiguous.~Priorities and exclusions agree with the charter.
+BR-01|Need, priority, source, verification.|Must. The operator needs one record of confirmed details without re-entry; source: AS-IS. Upon confirmation a record appears in the queue; links to G-01.
+BR-02|Need, priority, source, verification.|Must. Repeating one confirmed request must not create a second order; source: R-01. TC-02 expects one number and one record.
+BR-03|Need, priority, source, verification.|Must. Only an operator changes working status; the customer sees their own order status. TC-03 checks the client role cannot change status.
+Out of scope|What is deferred and how it returns to planning.|Payment and delivery are deferred. Additions require CR-01 and are not defects or promises of this release.
+@srs
+System requirements (SRS)
+Decompose business requirements into behaviour, constraints and verification.
+An SRS describes what the system must do for a particular input and state without prematurely prescribing code. Separate functional behaviour, non-functional constraints, access rules and exceptions.~Avoid “easy”, “fast” or “safe” unless the term has measurable conditions. Specify the workload and environment; test results are not guarantees for future production.
+Rewrite a vague requirement as a functional requirement and a non-functional requirement. Add a negative case and a BRD reference.
+Inputs, outcomes and error handling are defined.~The NFR has a measure, environment and workload limit.~Access rules have a corresponding test.
+REQ-01|Precondition, input, outcome and alternatives.|BR-01. After size and quantity (1–20) are entered, the bot shows a summary. No order is created before confirmation. Invalid quantity prompts correction without recording an order. TC-01.
+REQ-02|Idempotency and boundary cases.|BR-02. A repeat with the same key and payload returns the same order_id; a different payload with the same key returns 409 without a new record. TC-02.
+REQ-03|Role, action and forbidden action.|BR-03. Operator changes NEW → IN_PROGRESS → DONE. Customer reads own order only and cannot change status; another order ID reveals no data. TC-03.
+NFR-01|Threshold, method and environment.|Create API p95 ≤ 1 s in test at 5 requests/s for 1 minute excluding Telegram external wait. TC-04; measure the result rather than asserting it in advance.
+@api
+API and integration contract
+Agree on the interface between bot, service and CRM before implementation.
+An API contract is more than a URL. Agree on authorization, input/output model, error handling, versioning and safe retries. Clients must distinguish a temporary outage from invalid input.~Secrets do not belong in documentation and should be transferred through protected storage. Do not repeat payment or other irreversible operations without verified idempotency. Use OpenAPI for the machine-readable contract.
+Describe one endpoint with a JSON example, codes 201, 400/422, 409 and 503. Specify what happens on retry and when a response is missing.
+The contract defines authorization and access boundaries.~Success, invalid input and retries have defined outcomes.~Secrets and personal data are absent from the example.
+Endpoint and access|Method, path, role and headers.|POST /api/v1/orders. Bot service only, Bearer token with orders:create scope; Idempotency-Key required. No token value in the example.
+Request and response|Required data, types and result example.|Request: {"size":"A4","quantity":2}. Service resolves customer binding from verified session context; key scope is that customer only. Response 201: {"order_id":"ORD-001","status":"NEW"}.
+Errors|Code, meaning and permitted client action.|422 invalid quantity: correct input; 403 forbidden: stop; 409 key conflict: inspect request; 503 temporary outage: retry same key with a bounded policy.
+Retry and version|Idempotency conditions, lifetime and test.|REQ-02: same key and payload → 200 with same order_id; changed payload → 409. Key retained for the 30-day pilot; outside that period, reconcile manually. V1 keeps backwards-compatible fields. TC-02.
+@architecture
+Architecture and decision records (C4/ADR)
+Show system boundaries, responsibilities and the reason for design decisions.
+C4 context shows people and external systems; container diagrams show runnable applications and data stores, not technology lists. Label directions, purpose of arrows and trust boundaries.~An ADR documents one significant decision: context, options, choice and consequences. Compare alternatives against constraints, then record when to revisit the decision. C4 aids communication; it is not proof of implementation quality.
+Draw a context diagram and a separate container diagram. Write an ADR with two options and a constraint that would trigger review.
+The system and external participants are distinct.~Every connection has a label and no secret value.~The ADR includes a downside and a review trigger.
+C4 context|Who interacts with the system and why.|Customer → Telegram → ORD-01 system; operator → CRM UI; owner receives aggregate report. Telegram is external.
+Containers|Applications, data store and connections.|Bot → Orders API (HTTPS); CRM UI → API (operator role); API → PostgreSQL (orders, events, keys). No direct database access for customers.
+ADR-01|Alternatives, choice and trade-off.|One API + PostgreSQL versus separate service per stage. Choose one API for the pilot: fewer operational boundaries; downside is shared releases. Review if independent scaling becomes necessary.
+Reliability and boundaries|Failure behaviour and verification.|Unique customer_id/idempotency_key pair protects REQ-02; service secrets are outside documentation; API failure → bot does not confirm creation. Test backup/restore before UAT.
+@data
+Data model and quality rules
+Model entities, relationships, keys and the data lifecycle.
+A logical model explains what entities mean to the business. Specify keys, requiredness, cardinality, states and integrity rules. A table name does not substitute for a business rule.~Minimize personal data; separate operational records, technical logs and analytical aggregates. Do not put secrets in examples. Retention periods must be agreed with respect to objectives, contracts and applicable rules.
+Draw a three-entity model with primary and foreign keys. Explain how repeat confirmation works and how customer data can be removed without deleting another customer's records.
+Relationships and uniqueness constraints are defined.~States and allowed transitions match REQ-03.~Owners and a retention period are defined.
+Customer|Fields, key and minimization.|customer_id UUID PK; telegram_ref protected unique reference. One Customer → many Orders. Do not retain phone/name without need.
+Order|Fields, keys, constraints and state.|order_id TEXT PK (public number does not grant access); customer_id FK; size A4/A3; quantity 1–20; status NEW/IN_PROGRESS/DONE; created_at UTC. Unique pair (customer_id, idempotency_key).
+OrderEvent|Relationship, audit and ordering.|event_id UUID PK; order_id FK; actor_role; old_status, new_status, at UTC. Many events per order. Customers may not write status-change events.
+Lifecycle|Retention, archive, export and deletion verification.|30-day training pilot data; then owner confirms archive/deletion in line with policy; technical key retained for retry window. Removing a personal binding does not affect another order; verify TC-03.
+@journey
+Customer journey and prototype
+Design an understandable experience with observable usability criteria.
+A customer journey map (CJM) describes goals, actions, expectations and friction. A prototype answers specific questions rather than promising a finished system. Start with the happy path, then add errors and ways to correct the input.~Each screen should have a clear next step, an accessible button name and feedback. Check the prototype on narrow screens, with a keyboard and real tasks; never fabricate results.
+Make five screen cards. On each, write the goal, one primary action, a hint and a way to go back. Plan a usability test with three volunteers.
+Explicit confirmation occurs before the order is recorded.~Invalid input is recoverable and does not produce duplicates.~A measurable mobile test is defined.
+Customer scenario|Goal, trigger and expectation.|Customer wants to order printing quickly, opens Telegram and expects a clear number without double orders.
+Screens and actions|Sequence and main CTA.|1 Start → 2 Size → 3 Quantity → 4 Review and confirm → 5 Order number. Back available at 2–4; no order before 4.
+Errors and waiting|Prompts and recovery.|“Enter a quantity between 1 and 20.” API failure: “Confirmation failed; please retry.” Retry uses the same key; a new order requires explicit new start.
+UX test plan|Task, environment and observation.|3 volunteers at 390 px: order 2 A4 sheets, correct 0, repeat confirmation. Observe errors, time and absence of duplicate records. Do not prefill results.
+@backlog
+Backlog, sprints and release plan
+Break delivery into verifiable outcomes and manage changes.
+A backlog orders useful outcomes; a user story links role, need and value. Priority accounts for dependencies, risk and benefit. Do not confuse an effort estimate with a promised deadline.~Definition of Done is the team's shared completion boundary; acceptance criteria are specific to a story. Revise plans against evidence. Never approve new cost without the owner's agreement.
+Create four tasks with an ID, REQ link, dependency, acceptance criterion and estimate. Mark work that can be tested independently and what blocks release.
+Each story has value and an acceptance criterion.~Order reflects dependencies and estimates are labelled assumptions.~The general completion rule includes code and behaviour checks.
+US-01 / intake|Story, requirement, dependency, estimate.|As a customer, I want a summary before ordering; REQ-01, after approved SRS, 12 h hypothetical. TC-01 passes manual checks.
+US-02 / API|Story, requirement, dependency, criterion.|As operator, I want a single record; REQ-02, after data model, 16 h hypothetical. TC-02 passes and retries create no duplicates.
+US-03 / queue|Story, requirement, dependency, criterion.|As operator, I want to update status; REQ-03, after API, 12 h hypothetical. TC-03 verifies access.
+US-04 / readiness|Task, conditions and estimate.|NFR-01, integration checks, UAT and handover; after US-01..03, 20 h hypothetical. Done: review, tests, blockers fixed, documentation, acceptance. Total 60 h is not a commercial promise.
+@uat
+Test cases and traceability
+Link requirements to checks, evidence and acceptance.
+Traceability connects business goal, requirement, implementation and test case. It reveals uncovered requirements and supports change impact analysis, but the table itself does not prove a system works.~UAT checks the outcome from the customer's perspective against an agreed version and data. Record preconditions, steps, expected outcome, actual outcome and evidence. Before execution, status is “not tested”.
+Take three requirements from SRS and add positive and negative tests with role, steps and expected state. Fill actual results separately before release.
+Every mandatory requirement links to a test case.~Negative paths and access checks are included.~Expected outcomes do not replace actual evidence.
+TC-01|BR → REQ → steps → expected outcome.|BR-01 → REQ-01 → enter 0 (error), then 2 A4, review, confirm. Before confirm 0 records; after, one NEW record visible to operator. Actual: not tested.
+TC-02|Retry and key conflict verification.|BR-02 → REQ-02 → same request twice, then different payload with same key. Expected 201/200 with one order_id, then 409; one record. Actual: not tested.
+TC-03|Role and data isolation verification.|BR-03 → REQ-03 → operator changes NEW to IN_PROGRESS; customer tries to update status and read another order. Expected: operator succeeds, customer denied without data. Actual: not tested.
+TC-04|Load check, environment and threshold.|NFR-01 → test API 5 req/s × 60 s, unique test keys, p95 ≤ 1 s. Record version, errors and report; actual: not tested. Owner signs UAT, G-01 measured after pilot.
+@handover
+Handover, operations and changes
+Make the result maintainable by people other than its author.
+A handover is more than a project link. Record the exact version, startup conditions, configuration without secret values, monitoring, backup, recovery, ownership and known limitations.~Release, acceptance and meeting a business goal are different events. If the metric is measured in the pilot, do not claim success on release day. Agree on rollback criteria and log changes.
+Assemble charter, BRD/SRS, diagrams, API, data model, backlog, UAT and operations guide. Check that a new operator can create a test order and locate outage instructions.
+Documents contain no passwords or customer data.~Recovery and rollback are verified separately.~Version, date, accepting role and objective measurement plan are specified.
+Handover pack|Artifacts, version, links and owner.|Training pack ORD-01 v0.1: G-01, BRD, REQ-01..03, NFR-01, API v1, ADR-01, data model, US-01..04, TC-01..04, runbook. Test outcomes not yet confirmed.
+Startup and smoke test|Environment, secrets, minimum verification.|Operator grants role-based access, secrets in vault. On test environment create ORD-001, verify record, status and repeat under TC-02. Record evidence.
+Failure and rollback|Who acts, when and how verification works.|If duplicates or failure in critical path occur, stop the new rollout and return to last verified version; preserve orders. Developer verifies recovery from a test backup.
+Acceptance and pilot|Launch decision and outcome measurement.|Owner accepts agreed version after TC-01..04 and blocker closure. After 30 days measure G-01 on ≥24 intakes; discuss deviations via CR-01. Training example, not a contract.

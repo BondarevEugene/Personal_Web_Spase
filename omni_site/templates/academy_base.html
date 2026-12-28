@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1019">
+<meta name="description" content="{% block description %}{{ ui.lead }}{% endblock %}">
+<meta name="robots" content="index,follow">
+<title>{% block title %}OMNIFACTORY ACADEMY{% endblock %}</title>
+{% for code in languages %}<link rel="alternate" hreflang="{{ code }}" href="{{ page_path }}?lang={{ code }}">{% endfor %}
+<link rel="stylesheet" href="/studio-assets/site.css?v=3">
+<link rel="stylesheet" href="/studio-assets/academy.css?v=1">
+</head>
+<body class="academy-page">
+<a class="skip-link" href="#main">{{ ui.skip }}</a>
+<header class="academy-header">
+  <div class="academy-wrap academy-header-inner">
+    <a class="academy-brand" href="/academy?lang={{ lang }}"><span class="academy-brand-icon" aria-hidden="true">◈</span><span>OMNI<span>FACTORY</span><small>ACADEMY / ENGINEERING</small></span></a>
+    <nav class="academy-header-nav" aria-label="OmniFactory">
+      <a href="/">{{ ui.platform }}</a><a href="/academy?lang={{ lang }}" aria-current="page">{{ ui.academy }}</a><a href="/account">{{ ui.account }} ↗</a>
+    </nav>
+    <nav class="academy-languages" aria-label="{{ ui.language }}">
+      {% for code in languages %}<a href="{{ page_path }}?lang={{ code }}" lang="{{ code }}" hreflang="{{ code }}" {% if code == lang %}aria-current="page"{% endif %}>{{ 'UA' if code == 'uk' else code|upper }}</a>{% endfor %}
+    </nav>
+  </div>
+</header>
+<main id="main" class="academy-wrap">
+{% block content %}{% endblock %}
+</main>
+<footer class="academy-footer">
+ <div class="academy-wrap academy-footer-inner">
+  <div><strong>◈ OMNIFACTORY / ACADEMY</strong><p>{{ ui.notice }}</p></div>
+  <nav aria-label="OmniFactory"><a href="/">{{ ui.platform }}</a><a href="/academy?lang={{ lang }}#library">{{ ui.library }}</a><a href="/account/projects">{{ ui.account_link }}</a><a href="/studio#contact">{{ ui.contact }} ↗</a><a href="#main">{{ ui.top }}</a></nav>
+ </div>
+ <div class="academy-wrap academy-footer-bottom">OMNIFACTORY · PYTHON ENGINEERING <span>{{ ui.version }}</span></div>
+</footer>
+</body>
+</html>

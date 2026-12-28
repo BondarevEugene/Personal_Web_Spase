@@ -1,0 +1,70 @@
+{% extends "academy_base.html" %}
+{% block title %}{{ ui.academy }} · OmniFactory Academy{% endblock %}
+{% block content %}
+<section class="academy-hero" aria-labelledby="academy-title">
+ <div class="academy-hero-copy">
+  <p class="academy-kicker"><span class="academy-live"></span> OMNIFACTORY / ACADEMY / 01</p>
+  <h1 id="academy-title">{{ ui.heading }}<br><span>{{ ui.heading2 }}</span></h1>
+  <p class="academy-lead">{{ ui.lead }}</p>
+  <div class="academy-actions"><a class="academy-button primary" href="/academy/charter?lang={{ lang }}">{{ ui.start }} <span aria-hidden="true">↗</span></a><a class="academy-button" href="#library">{{ ui.library }} <span aria-hidden="true">↓</span></a></div>
+ </div>
+ <figure class="academy-blueprint">
+  <figcaption><span>OF / PROJECT BLUEPRINT</span><span>ORD-01</span></figcaption>
+  <ol class="academy-blueprint-chain">
+   {% for slug, identifier in [('charter','G-01'),('brd','BR-01'),('srs','REQ-01'),('architecture','ADR-01'),('uat','TC-01')] %}
+   {% set item = all_lessons|selectattr('slug','equalto',slug)|first %}
+   <li><a href="/academy/{{ item.slug }}?lang={{ lang }}"><small>{{ identifier }}</small><strong>{{ item.title }}</strong><span aria-hidden="true">↗</span></a></li>
+   {% endfor %}
+  </ol>
+  <div class="academy-blueprint-bottom"><span>01 / DISCOVER</span><span>02 / DESIGN</span><span>03 / DELIVER</span></div>
+ </figure>
+</section>
+<section class="academy-metrics" aria-label="{{ ui.route_title }}">
+ <div><strong>{{ tracks|length }}</strong><span>{{ ui.tracks }}</span></div>
+ <div><strong>{{ all_lessons|length }}</strong><span>{{ ui.lessons }}</span></div>
+ <div><strong>{{ languages|length }}</strong><span>{{ ui.languages }} · UA/EN/RU</span></div>
+ <div><strong>{{ total_minutes }}</strong><span>{{ ui.minutes }} · {{ ui.practice }}</span></div>
+</section>
+<section class="academy-case" aria-labelledby="case-title">
+ <div><p class="academy-kicker">{{ ui.case }}</p><h2 id="case-title">{{ ui.case_title }}</h2><p>{{ ui.case_copy }}</p><small>{{ ui.case_warning }}</small></div>
+ <div class="academy-case-metric" aria-label="{{ ui.case_title }}"><span>G-01 / PILOT</span><strong>12 <span>→</span> 4</strong><small>{{ ui.minutes }} · 30 {% if lang == 'en' %}days{% elif lang == 'uk' %}днів{% else %}дней{% endif %}</small></div>
+</section>
+<section class="academy-section" id="route" aria-labelledby="route-title">
+ <p class="academy-kicker">01 / LEARNING MAP</p><h2 id="route-title">{{ ui.route_title }}</h2><p class="academy-description">{{ ui.route_intro }}</p>
+ <div class="academy-tracks">
+  {% for key, label in tracks.items() %}
+   <article class="academy-track">
+    <span class="academy-track-number">0{{ loop.index }} / {{ key|upper }}</span>
+    <h3>{{ label }}</h3>
+    <ul>{% for item in all_lessons if item.track == key %}<li><a href="/academy/{{ item.slug }}?lang={{ lang }}"><span><small>{{ "%02d"|format(item.number) }}</small> {{ item.title }}</span><b aria-hidden="true">↗</b></a></li>{% endfor %}</ul>
+   </article>
+  {% endfor %}
+ </div>
+</section>
+<section class="academy-section" id="library" aria-labelledby="library-title">
+ <p class="academy-kicker">02 / DOCUMENT LIBRARY</p><h2 id="library-title">{{ ui.library }}</h2>
+ <form action="/academy#library" method="get" class="academy-filter">
+  <input type="hidden" name="lang" value="{{ lang }}">
+  <div><label for="academy-search">{{ ui.search }}</label><input id="academy-search" name="q" type="search" value="{{ q }}" placeholder="{{ ui.placeholder }}" maxlength="100"></div>
+  <div><label for="academy-track">{{ ui.filter }}</label><select id="academy-track" name="track"><option value="">{{ ui.all }}</option>{% for key,label in tracks.items() %}<option value="{{ key }}" {% if selected == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+  <button class="academy-button primary" type="submit">{{ ui.apply }}</button>
+  <a class="academy-button" href="/academy?lang={{ lang }}#library">{{ ui.reset }}</a>
+ </form>
+ <p class="academy-result-count" role="status">{{ ui.results }}: <strong>{{ lessons|length }}</strong></p>
+ <div class="academy-library-grid">{% for item in lessons %}
+ <article class="academy-resource">
+  <div class="academy-resource-meta"><span>{{ "%02d"|format(item.number) }} / {{ tracks[item.track] }}</span><span>{{ item.minutes }} {{ ui.minutes }}</span></div>
+  <h3><a href="/academy/{{ item.slug }}?lang={{ lang }}">{{ item.title }}</a></h3><p>{{ item.summary }}</p>
+  <div class="academy-resource-actions">
+   <a class="academy-button primary" href="/academy/{{ item.slug }}?lang={{ lang }}">{{ ui.open }} ↗</a>
+   <a class="academy-mini-link" href="/academy/download/{{ item.slug }}/template/md?lang={{ lang }}">{{ ui.template }} ↓</a>
+   <a class="academy-mini-link" href="/academy/download/{{ item.slug }}/example/md?lang={{ lang }}">{{ ui.example }} ↓</a>
+  </div>
+ </article>{% else %}<p class="academy-empty">{{ ui.empty }}</p>{% endfor %}</div>
+</section>
+<section class="academy-pack" id="pack" aria-labelledby="pack-title">
+ <div><p class="academy-kicker">03 / CAPSTONE / PROJECT PACK</p><h2 id="pack-title">{{ ui.pack }}</h2><p>{{ ui.pack_copy }}</p></div>
+ <div class="academy-pack-actions"><a class="academy-button primary" href="/academy/package/template/zip?lang={{ lang }}">{{ ui.blank_pack }} ↓</a><a class="academy-button" href="/academy/package/example/zip?lang={{ lang }}">{{ ui.sample_pack }} ↓</a><a class="academy-button" href="/academy/package/template/txt?lang={{ lang }}">{{ ui.text_pack }} ↓</a></div>
+ <div class="academy-handoff"><p>{{ ui.account_copy }}</p><a class="academy-mini-link" href="/account/projects">{{ ui.account_link }} ↗</a><a class="academy-mini-link" href="/studio#contact">{{ ui.contact }} ↗</a></div>
+</section>
+{% endblock %}
