@@ -1,7 +1,7 @@
 {% extends "operator_console.html" %}
 {% block section_key %}leads{% endblock %}
 {% block title %}Маркетинг и продажи · OmniFactory{% endblock %}
-{% block assets %}<link rel="stylesheet" href="/studio-assets/growth-board.css?v=6"><link rel="stylesheet" href="/studio-assets/growth-marketing.css?v=1">{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/growth-board.css?v=6"><link rel="stylesheet" href="/studio-assets/growth-marketing.css?v=2">{% endblock %}
 {% block content %}
 <div class="growth-ui marketing">
   <header class="intro">
@@ -9,7 +9,7 @@
     <h1>Маркетинг и продажи</h1>
     <nav class="tabs" aria-label="Навигация маркетинга">
       <a href="/support/growth">Заявки</a><a href="/support/growth/attention">Внимание</a><a href="/support/growth/campaigns" aria-current="page">Кампании</a>
-      {% if finance_enabled %}<a href="/admin/analytics">Финансовый реестр</a>{% endif %}
+      {% if finance_enabled %}<a href="/support/growth/performance">Эффективность продуктов</a><a href="/admin/analytics">Финансовый реестр</a>{% endif %}
     </nav>
     <p>От рекламной ссылки до заявки и открытого проекта. Агрегированные переходы, без сторонних пикселей, cookies или записей о посетителях.</p>
   </header>
@@ -24,7 +24,7 @@
       <article><span>{{ label }}</span><strong>{{ summary[key] }}</strong></article>
       {% endfor %}
     </div>
-    <p class="marketing-note">Заявки учитываются по дате создания; показан их текущий этап, не историческое прохождение этапов. «Выиграна» и «проект создан» не означают оплату. Переходы — только GET на сгенерированные ссылки; повторения, сканеры ссылок и боты могут учитываться. Это не число уникальных посетителей. Выручка в разрезе кампаний пока не измеряется.</p>
+    <p class="marketing-note">Заявки учитываются по дате создания; показан их текущий этап, не историческое прохождение этапов. «Выиграна» и «проект создан» не означают оплату. Переходы — только GET на сгенерированные ссылки; повторения, сканеры ссылок и боты могут учитываться. Это не число уникальных посетителей. Фактические продажи по коду кампании доступны в разделе эффективности продуктов.</p>
   </section>
   <section class="ops-module">
     <h2>Новая рекламная кампания</h2>

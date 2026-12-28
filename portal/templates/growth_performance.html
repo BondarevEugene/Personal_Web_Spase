@@ -1,0 +1,85 @@
+{% extends "operator_console.html" %}
+{% block section_key %}leads{% endblock %}
+{% block title %}Эффективность продуктов · OmniFactory{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/growth-board.css?v=6"><link rel="stylesheet" href="/studio-assets/growth-marketing.css?v=2">{% endblock %}
+{% block content %}
+<div class="growth-ui marketing performance">
+  <header class="intro">
+    <p class="marketing-kicker">OMNIFACTORY / PRODUCT GROWTH INTELLIGENCE</p>
+    <h1>Эффективность продвижения</h1>
+    <nav class="tabs" aria-label="Маркетинг"><a href="/support/growth">Заявки</a><a href="/support/growth/campaigns">Кампании студии</a><a href="/support/growth/performance" aria-current="page">Продукты</a><a href="/admin/analytics">Финансовый реестр</a></nav>
+    <p>Единая панель: реальные события продуктов, проверенные оплаты и фактические рекламные расходы. Без клиентских данных и автоматического управления рекламным бюджетом.</p>
+  </header>
+  {% if created %}<p class="notice" role="status">Кампания Numerology создана. Ссылка готова к копированию; публикация вручную.</p>{% endif %}
+  <section class="ops-module">
+    <div class="marketing-period"><strong>{{ first }} – {{ today }} · Киев · включая сегодня</strong><nav class="tabs" aria-label="Период">{% for value in ('7','30','90') %}<a href="?days={{ value }}"{% if days == value %} aria-current="page"{% endif %}>{{ value }} дней</a>{% endfor %}</nav></div>
+    <div class="perf-source-grid">
+      {% for product in overview %}
+      <article class="perf-panel">
+        <header><h2>{{ product.title }}</h2><span class="perf-state {{ 'good' if product.state == 'ok' else 'warn' }}">{{ {'ok':'Источник отвечает','unconfigured':'Не подключён','unsupported':'API ещё не опубликован','unauthorized':'Доступ не подтверждён','unavailable':'Нет ответа / данные не прошли проверку'}[product.state] }}</span></header>
+        {% if product.state == 'ok' %}
+        <small>Срез {{ product.generated }} · Киев · только доступные источники</small>
+        <div class="perf-metrics">
+          <div><span>{{ 'Регистраций с меткой' if product.product == 'numerology' else 'Запусков с меткой' }}</span><strong>{{ product.starts }}</strong></div>
+          <div><span>Заказы с меткой</span><strong>{{ product.orders }}</strong></div>
+          <div><span>Оплаченные с меткой</span><strong>{{ product.paid_orders }}</strong></div>
+        </div>
+        {% set maximum=[product.starts, product.orders, product.paid_orders, 1]|max %}
+        <div class="perf-chart" aria-label="События в выбранные даты">
+          {% for label,value in [('Регистрации' if product.product == 'numerology' else 'Запуски',product.starts),('Заказы',product.orders),('Оплаты',product.paid_orders)] %}<div><span>{{ label }}</span><meter min="0" max="{{ maximum }}" value="{{ value }}"></meter><b>{{ value }}</b></div>{% endfor %}
+        </div>
+        <p>Подтверждённые поступления по меткам: {% for amount in product.gross %}<b>{{ amount.amount }} {{ amount.currency }}</b>{% else %}<strong>Нет подтверждённых сумм</strong>{% endfor %}</p>
+        {% if product.product == 'food_porn' %}<p class="marketing-note">Только уже зарегистрированные рекламные ссылки Mini CRM и доступные проверенные платежи. Не вся выручка Food_Porn. Запуск уникален внутри ссылки, не между кампаниями. Недатированные Stars и неподдержанные продукты не включены. Возвраты не сверены; суммы валовые.</p>{% endif %}
+        {% if product.product == 'numerology' %}<p class="marketing-note">Web-портал, не Telegram Stars. Регистрация с добровольной меткой; история до начала учёта не восстанавливается.{% if product.registration_since %} Регистрации учитываются с {{ product.registration_since }}.{% endif %} Суммы только по действующим подтверждённым оплатам без возвратов и дубликатов. При отзыве согласия заказ теряет метку, анонимный счётчик регистрации сохраняется. Метка не подтверждает оплату рекламы.</p>{% endif %}
+        {% if product.unattributed %}<div class="perf-unattributed"><h3>Без кампании / без метки</h3><p>Регистрации: <b>{{ product.unattributed.registrations if product.unattributed.registrations is not none else 'не измерены' }}</b> · заказы: <b>{{ product.unattributed.orders }}</b> · оплаты: <b>{{ product.unattributed.paid_orders }}</b></p><p>{% for amount in product.unattributed_gross %}<b>{{ amount.amount }} {{ amount.currency }}</b>{% else %}Нет подтверждённых сумм{% endfor %}</p></div>{% endif %}
+        {% if 'campaign_limit_reached' in product.notes or 'invalid_campaign_metadata' in product.notes or 'campaign_capacity_full_new_codes_unattributed' in product.notes %}<p class="perf-state warn">Часть кампаний не вошла в отчёт: лимит или некорректная метка.</p>{% endif %}
+        {% else %}<p>Показатели неизвестны, не нулевые. Источник не смешивается с другими продуктами.</p>{% endif %}
+      </article>
+      {% endfor %}
+    </div>
+    <p class="marketing-note">Графики показывают события выбранного периода, а не путь одной когорты. Оплата могла относиться к заказу прошлого периода. Поэтому отношение оплаты к запуска́м не выдаётся за конверсию. Валюты не суммируются; отсутствующие платежи не заменяются оценками.</p>
+  </section>
+  <section class="ops-module">
+    <h2>Каналы привлечения</h2><p>Сравнение только отчетных событий в рамках каждого продукта, без искусственного общего «рейтинга».</p>
+    <div class="perf-source-grid">{% for product in overview %}<article class="perf-panel"><h3>{{ product.title }}</h3>
+      {% if product.state == 'ok' %}{% for item in product.channels %}<div class="perf-channel"><strong>{{ item.channel }}</strong><span>{{ item.starts }} · запусков/регистраций</span><span>{{ item.orders }} заказов / {{ item.paid }} оплат</span><span>{% for amount in item.gross %}{{ amount.amount }} {{ amount.currency }}{% else %}—{% endfor %}</span></div>{% else %}<p>Нет зарегистрированных событий по меткам.</p>{% endfor %}{% else %}<p>Источник недоступен.</p>{% endif %}
+    </article>{% endfor %}</div>
+  </section>
+  <section class="ops-module">
+    <h2>Кампания Numerology</h2>
+    <p>Прямая зарегистрированная ссылка на регистрацию. У нового клиента будет добровольный выбор передать метку; существующие профили не перепривязываются.</p>
+    {% if can_create %}<form class="marketing-form" method="post" action="/support/growth/performance">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><label>Название<input name="label" required minlength="3" maxlength="120" placeholder="Портрет личности · январь"></label>
+      <label>Канал<select name="source">{% for value in sources %}<option value="{{ value }}">{{ channels[value] }}</option>{% endfor %}</select></label>
+      <label>Формат<select name="medium">{% for value in mediums %}<option value="{{ value }}">{{ value }}</option>{% endfor %}</select></label>
+      <label>Код для команды<input name="slug" required minlength="3" maxlength="50" pattern="[a-z0-9][a-z0-9_-]{2,49}" placeholder="portrait-january"></label><button type="submit">Создать ссылку Numerology</button>
+    </form>{% elif at_limit %}<p>Достигнут лимит зарегистрированных кампаний.</p>{% else %}<p class="perf-state warn">Источник регистрации ещё не подтвердил поддержку кампаний. Создание в интерфейсе недоступно.</p>{% endif %}
+    <p>Food_Porn: создавайте кампанию в существующей Mini CRM. Синхронизированные метки и ссылки автоматически появятся ниже при доступности источника.</p>
+  </section>
+  <section class="ops-module">
+    <h2>Кампании продуктов</h2>
+    {% for card in cards %}{% set m=card.metrics %}{% set c=card.campaign %}
+    <article class="marketing-card perf-card">
+      <header><div><small>{{ products[card.product] }} · {{ channels[m.channel] if m else channels[c.source] }}</small><h3>{{ c.label if c else offerings[m.offering] }}</h3><small>{{ c.slug if c else m.code }}{% if card.product == "numerology" and not c %} · Не зарегистрировано в OmniFactory{% endif %}{% if m and m.archived %} · Архив{% endif %}</small></div><b>{{ m.paid_orders if m else '—' }} оплат</b></header>
+      {% if m %}<div class="marketing-stages"><div><span>Запуски / регистрации</span><strong>{{ m.starts }}</strong></div><div><span>«Создать»</span><strong>{{ m.actions if m.actions is not none else '—' }}</strong></div><div><span>Заказы</span><strong>{{ m.orders }}</strong></div><div><span>Оплаты</span><strong>{{ m.paid_orders }}</strong></div></div>
+      <p>Подтверждённые поступления: {% for amount in card.gross %}<b>{{ amount.amount }} {{ amount.currency }}</b>{% else %}—{% endfor %}</p>
+      {% else %}<p class="marketing-note">Для этой метки пока нет полученной записи источника; это не нулевая конверсия.</p>{% endif %}
+      {% if card.clicks is not none %}<p>Запросы короткой ссылки: <b>{{ card.clicks }}</b> (не уникальные). Прямые UTM-переходы сюда не входят.</p>{% endif %}
+      {% if card.link %}<label>Ссылка кампании<input aria-label="Ссылка кампании" readonly value="{{ card.link }}"></label>{% endif %}
+      {% if c %}<details><summary>Прямая ссылка Numerology</summary><input readonly value="{{ c.url }}" aria-label="Прямая ссылка Numerology"></details>{% endif %}
+      <div class="marketing-finance"><h4>Рекламная эффективность</h4>
+        <label>Код направления в финансовом реестре<input readonly value="{{ card.code }}" aria-label="Код направления"></label>
+        {% for f in card.costs %}<dl><div><dt>{{ f.book }} · {{ f.currency }}</dt><dd>{{ f.spend }}</dd></div><div><dt>Расход на оплаченный заказ</dt><dd>{{ f.cpa or '—' }}</dd></div><div><dt>Валовой ROAS (поступления / расход)</dt><dd>{{ (f.roas + '×') if f.roas is not none else '—' }}</dd></div><div><dt>CAC новых покупателей</dt><dd>{{ f.cac or '—' }}</dd></div></dl>{% else %}<p>Фактический рекламный расход не привязан.</p>{% endfor %}
+        <p class="marketing-note">ROAS только в одинаковой валюте и при однозначной книге расходов. Это отношение потоков за период, не прибыль/ROI. CAC и LTV неизвестны без достоверной истории покупателей и полной себестоимости.</p>
+      </div>
+    </article>{% else %}<p>Нет доступных зарегистрированных кампаний продуктов.</p>{% endfor %}
+  </section>
+  <section class="ops-module">
+    <h2>OmniFactory Studio · фактические продажи</h2><p>Поступления и возвраты из существующего реестра по точному коду кампании. Не считаем выигранную заявку оплатой.</p>
+    {% for row in studio_cards %}<article class="marketing-card"><header><h3>{{ row.campaign.label }}</h3><span>{{ row.metrics.won }} выиграно · {{ row.metrics.projects }} проектов</span></header><p>{{ row.clicks }} запросов ссылки · {{ row.metrics.total }} заявок</p><label>Код направления<input readonly value="{{ row.campaign.direction }}"></label>
+      {% for f in row.finance %}<dl class="perf-ledger"><div><dt>{{ f.book }} · {{ f.currency }}</dt><dd></dd></div><div><dt>Продажи</dt><dd>{{ f.sales or '—' }}</dd></div><div><dt>Возвраты</dt><dd>{{ f.refunds or '—' }}</dd></div><div><dt>Продажи за вычетом возвратов</dt><dd>{{ f.net or '—' }}</dd></div><div><dt>Рекламные расходы</dt><dd>{{ f.spend or '—' }}</dd></div><div><dt>Комиссии</dt><dd>{{ f.fees or '—' }}</dd></div><div><dt>ROAS после учтённых возвратов</dt><dd>{{ (f.roas + '×') if f.roas is not none else '—' }}</dd></div></dl>{% else %}<p>Нет связанных проводок.</p>{% endfor %}
+    </article>{% else %}<p>Нет зарегистрированных кампаний студии.</p>{% endfor %}
+    <p class="marketing-note">Факт продажи фиксируется бухгалтерией один раз. Отчёт не создаёт проводки. Выплаты провайдера и переводы не включены как дополнительные доходы; комиссии показаны отдельно.</p>
+  </section>
+</div>
+{% endblock %}
