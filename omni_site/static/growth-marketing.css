@@ -22,3 +22,18 @@
 .marketing-finance dl div,.marketing-other{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .marketing-finance dd{margin:0}.marketing-other{padding:10px 0;border-bottom:1px solid #46607b}
 @media(max-width:650px){.marketing-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.marketing-form{grid-template-columns:minmax(0,1fr)}.marketing-stages{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.performance .perf-source-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0}
+.perf-panel{border:1px solid #426079;border-radius:12px;background:#162333;padding:14px;min-width:0;overflow-wrap:anywhere}
+.perf-panel header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.perf-panel h2,.perf-panel h3{margin:0;color:#f2f7fb}.perf-panel small{color:#bbcadd}
+.perf-state{border:1px solid #617a91;padding:4px 8px;border-radius:6px;font-size:.8rem}
+.perf-state.good{color:#a8ded6;background:#1b393c}.perf-state.warn{color:#efce94;background:#352e22}
+.perf-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+.perf-metrics div{background:#213247;border-radius:8px;padding:8px;min-width:0}.perf-metrics span{font-size:.85rem;color:#c7d6e7}.perf-metrics strong{display:block;font-size:1.65rem;color:#b4e2db}
+.perf-chart{display:grid;gap:8px;margin:12px 0}.perf-chart div{display:grid;grid-template-columns:minmax(75px,1fr) minmax(40px,2fr) auto;gap:8px;align-items:center}.perf-chart meter{width:100%;height:17px;accent-color:#a8ded6}
+.perf-unattributed{border-top:1px solid #49647d;margin-top:10px;padding-top:10px}.perf-channel{display:grid;grid-template-columns:1fr;gap:4px;border-bottom:1px solid #49647d;padding:9px 0}.perf-channel span{color:#c7d6e7}
+.perf-ledger{background:#192b3d;border-radius:8px;padding:10px;margin:0}.perf-ledger div{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.perf-ledger dd{margin:0;font-weight:600}
+@media(max-width:850px){.performance .perf-source-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:400px){.perf-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.perf-metrics strong{font-size:1.35rem}}
+.performance .tabs{display:flex;flex-wrap:wrap;width:auto;max-width:100%;min-width:0}
+.performance .tabs a{white-space:normal;max-width:100%;overflow-wrap:anywhere}

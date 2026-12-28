@@ -32,6 +32,8 @@ STAGES = ("new", "review", "contacted", "qualified", "won", "lost")
 # Blueprint does not yet preserve campaign parameters when generating a brief.
 TARGETS = {"/studio": "OmniFactory · заявка", **{path: label for path, label in PUBLIC_SOURCES.items()
                                                    if path != "/demo/blueprint"}}
+NUMEROLOGY_DESTINATION = "numerology-register"
+NUMEROLOGY_REGISTER = "https://numerologyportal-production.up.railway.app/register"
 LIMIT = 200
 KYIV = ZoneInfo("Europe/Kyiv")
 
@@ -59,14 +61,23 @@ class MarketingCampaign(Base):
         return "ads:" + self.id
 
     @property
+    def product_campaign_code(self):
+        # Stable opaque signup link; no account identifier or client data.
+        return self.source + "--num-" + self.id.replace("-", "")[:16]
+
+    @property
     def landing_path(self):
+        if self.destination == NUMEROLOGY_DESTINATION:
+            return NUMEROLOGY_REGISTER + "?" + urlencode({
+                "utm_source": self.source, "utm_campaign": self.product_campaign_code.split("--", 1)[1],
+            })
         return self.destination + "?" + urlencode({
             "utm_source": self.source, "utm_medium": self.medium, "utm_campaign": self.slug,
         }) + ("#contact" if self.destination == "/studio" else "")
 
     @property
     def url(self):
-        return "https://omnifactory.up.railway.app" + self.landing_path
+        return self.landing_path if self.destination == NUMEROLOGY_DESTINATION else "https://omnifactory.up.railway.app" + self.landing_path
 
     @property
     def tracking_url(self):
@@ -135,7 +146,7 @@ def lead_aggregate(db, start, end):
     ).group_by(lead.utm_source, lead.utm_medium, lead.utm_campaign)
     registry = MarketingCampaign
     match = select(registry.id).where(
-        registry.source == lead.utm_source, registry.medium == lead.utm_medium, registry.slug == lead.utm_campaign,
+        registry.source == lead.utm_source, registry.medium == lead.utm_medium, registry.slug == lead.utm_campaign, registry.destination.in_(TARGETS),
     ).exists()
     registered = {
         (r.source, r.medium, r.slug): dict(r._mapping)

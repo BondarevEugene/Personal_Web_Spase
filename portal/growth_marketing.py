@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
+from portal import product_marketing
 from portal.accounting_register import money
 from portal.bot_finance import finance_operator_ids
 from portal.db import session_factory
@@ -16,6 +17,7 @@ from portal.marketing_campaigns import (
     KYIV,
     LIMIT,
     MEDIUMS,
+    NUMEROLOGY_DESTINATION,
     SOURCES,
     TARGETS,
     MarketingCampaign,
@@ -41,7 +43,7 @@ def campaign_page(request: Request, days: Literal["7", "30", "90"] = "30", saved
     with session_factory()() as db:
         operator = require_operator_page(request, db)
         finance = operator.id.lower() in finance_operator_ids()
-        campaigns = db.scalars(select(MarketingCampaign).order_by(MarketingCampaign.created_at.desc())).all()
+        campaigns = db.scalars(select(MarketingCampaign).where(MarketingCampaign.destination.in_(TARGETS)).order_by(MarketingCampaign.created_at.desc())).all()
         summary, counts, unattributed, more = lead_aggregate(db, start, end)
         spend = financial_rows(db, campaigns, first, today) if finance else {}
         clicks = click_totals(db, first, today)
@@ -59,8 +61,8 @@ def campaign_page(request: Request, days: Literal["7", "30", "90"] = "30", saved
         response = form_page(request, "growth_marketing.html", user=operator, finance_enabled=finance,
                              cards=cards, summary=summary, unattributed=unattributed, more=more,
                              first=first, today=today, days=days, sources=SOURCES, mediums=MEDIUMS,
-                             targets=TARGETS, saved=saved, at_limit=len(campaigns) >= LIMIT,
-                             click_count=sum(clicks.values()))
+                             targets=TARGETS, saved=saved, at_limit=db.scalar(select(func.count()).select_from(MarketingCampaign)) >= LIMIT,
+                             click_count=sum(clicks.get(c.id, 0) for c in campaigns))
         response.headers.update({"Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "Vary": "Cookie"})
         return response
 
@@ -98,7 +100,7 @@ def campaign_redirect(request: Request, campaign_id: str):
         raise HTTPException(404)
     with session_factory()() as db:
         campaign = db.get(MarketingCampaign, campaign_id)
-        if campaign is None or campaign.destination not in TARGETS:
+        if campaign is None or campaign.destination not in {*TARGETS, NUMEROLOGY_DESTINATION}:
             raise HTTPException(404)
         target = campaign.landing_path
         if request.method == "GET":
@@ -107,3 +109,103 @@ def campaign_redirect(request: Request, campaign_id: str):
     return RedirectResponse(target, status_code=303, headers={
         "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer",
     })
+
+
+PERFORMANCE_PATH = "/support/growth/performance"
+
+
+@router.get(PERFORMANCE_PATH, response_class=HTMLResponse)
+def performance_page(request: Request, days: Literal["7", "30", "90"] = "30", created: bool = False):
+    first, today, start, end = period(datetime.now(UTC), int(days))
+    # Authenticate before source requests, and do not hold a DB connection while
+    # waiting for a remote service. Finance access controls all receipt metrics.
+    with session_factory()() as db:
+        operator = require_operator_page(request, db)
+        if operator.id.lower() not in finance_operator_ids():
+            raise HTTPException(403, "Доступ только финансовой роли")
+        operator_id = operator.id
+    reports = product_marketing.read_reports(first, today)
+    overview = [product_marketing.overview(r) for r in reports]
+    with session_factory()() as db:
+        # Recheck role/session after reads.
+        operator = require_operator_page(request, db)
+        if operator.id != operator_id or operator.id.lower() not in finance_operator_ids():
+            raise HTTPException(403, "Доступ только финансовой роли")
+        registry = db.scalars(select(MarketingCampaign).order_by(MarketingCampaign.created_at.desc())).all()
+        studio = [c for c in registry if c.destination in TARGETS]
+        numeric = [c for c in registry if c.destination == NUMEROLOGY_DESTINATION]
+        _, lead_groups, _, _ = lead_aggregate(db, start, end)
+        clicks = click_totals(db, first, today)
+        by_code = {c.product_campaign_code: c for c in numeric}
+        cards = []
+        for result in reports:
+            known = set()
+            for metrics in result.report.campaigns if result.report else ():
+                registered = by_code.get(metrics.code) if result.product == "numerology" else None
+                known.add(metrics.code)
+                code = registered.direction if registered else product_marketing.direction(result.product, metrics.code)
+                link = registered.tracking_url if registered else (
+                    f"https://t.me/MenuDishesForLove_bot?start=adv_{metrics.code}"
+                    if result.product == "food_porn" and not metrics.archived else None)
+                cards.append({"product": result.product, "campaign": registered, "metrics": metrics,
+                              "code": code, "link": link, "clicks": clicks.get(registered.id, 0) if registered else None,
+                              "state": "ok"})
+            if result.product == "numerology":
+                for registered in numeric:
+                    if registered.product_campaign_code not in known:
+                        cards.append({"product": "numerology", "campaign": registered, "metrics": None,
+                                      "code": registered.direction, "link": registered.tracking_url,
+                                      "clicks": clicks.get(registered.id, 0), "state": result.state})
+        ledger = product_marketing.accounting_rows(db, {c.direction for c in studio} | {c["code"] for c in cards},
+                                                   first, today)
+        for card in cards:
+            card["costs"] = product_marketing.product_costs(ledger.get(card["code"], ()), card["metrics"])
+            card["gross"] = product_marketing.money_list(card["metrics"].gross) if card["metrics"] else []
+        # Sales in the studio are recorded by explicit direction, not the lead status.
+        studio_cards = [{"campaign": c, "metrics": lead_groups.get(c.key, empty_counts()),
+                         "clicks": clicks.get(c.id, 0), "finance": product_marketing.studio_costs(ledger.get(c.direction, ()))}
+                        for c in studio]
+        numeric_ready = any(r.product == "numerology" and r.report is not None
+                            and r.report.coverage == "existing_attribution" for r in reports)
+        response = form_page(request, "growth_performance.html", user=operator, first=first, today=today, days=days,
+                             overview=overview, cards=cards, studio_cards=studio_cards, created=created,
+                             can_create=numeric_ready and len(registry) < LIMIT,
+                             numeric_ready=numeric_ready, at_limit=len(registry) >= LIMIT,
+                             products=product_marketing.PRODUCTS, offerings=product_marketing.OFFERINGS,
+                             channels=product_marketing.CHANNELS, sources=SOURCES, mediums=MEDIUMS)
+        response.headers.update({"Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "Vary": "Cookie"})
+        return response
+
+
+@router.post(PERFORMANCE_PATH)
+def register_product_campaign(request: Request, csrf_token: str = Form(""),
+                              label: str = Form("", max_length=120), source: str = Form("", max_length=40),
+                              medium: str = Form("", max_length=40), slug: str = Form("", max_length=50)):
+    verify_csrf(request, csrf_token)
+    label = label.strip()
+    if (not 3 <= len(label) <= 120 or any(ord(char) < 32 for char in label)
+            or source not in SOURCES or medium not in MEDIUMS or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{2,49}", slug)):
+        raise HTTPException(422, "Укажите название, канал, формат и латинский код кампании.")
+    with session_factory()() as db:
+        operator = require_operator(request, db)
+        if operator.id.lower() not in finance_operator_ids():
+            raise HTTPException(403, "Доступ только финансовой роли")
+        operator_id = operator.id
+    first, today, _, _ = period(datetime.now(UTC), 7)
+    if not any(r.product == "numerology" and r.report is not None
+               and r.report.coverage == "existing_attribution" for r in product_marketing.read_reports(first, today)):
+        raise HTTPException(409, "Источник Numerology не подтвердил поддержку кампаний")
+    with session_factory()() as db:
+        operator = require_operator(request, db)
+        if operator.id != operator_id or operator.id.lower() not in finance_operator_ids():
+            raise HTTPException(403, "Доступ только финансовой роли")
+        if db.scalar(select(func.count()).select_from(MarketingCampaign)) >= LIMIT:
+            raise HTTPException(409, "Лимит кампаний достигнут")
+        db.add(MarketingCampaign(actor_id=operator.id, label=label, source=source, medium=medium,
+                                 slug=slug, destination=NUMEROLOGY_DESTINATION))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(409, "Кампания с такими UTM уже существует") from None
+    return RedirectResponse(PERFORMANCE_PATH + "?created=true", status_code=303)

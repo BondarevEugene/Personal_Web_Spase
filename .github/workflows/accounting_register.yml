@@ -4,6 +4,9 @@ on:
     paths:
       - "portal/accounting_*.py"
       - "portal/growth_marketing.py"
+      - "portal/product_marketing.py"
+      - "portal/templates/growth_performance.html"
+      - "tests/test_product_marketing.py"
       - "portal/marketing_campaigns.py"
       - "portal/templates/growth_marketing.html"
       - "omni_site/static/growth-marketing.css"
@@ -37,8 +40,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -r requirements.txt pytest "ruff>=0.9,<1"
-      - run: python -m ruff check portal/accounting_*.py portal/migrations/versions/20261217_portal_37_register.py tests/test_accounting_admin.py portal/growth_marketing.py portal/marketing_campaigns.py portal/migrations/versions/20261228_portal_65_marketing.py tests/test_growth_marketing.py
-      - run: python -m pytest -q tests/test_accounting_admin.py tests/test_operator_console.py tests/test_bot_finance.py tests/test_growth_marketing.py
+      - run: python -m ruff check portal/accounting_*.py portal/migrations/versions/20261217_portal_37_register.py tests/test_accounting_admin.py portal/growth_marketing.py portal/product_marketing.py portal/marketing_campaigns.py portal/migrations/versions/20261228_portal_65_marketing.py tests/test_growth_marketing.py tests/test_product_marketing.py
+      - run: python -m pytest -q tests/test_accounting_admin.py tests/test_operator_console.py tests/test_bot_finance.py tests/test_growth_marketing.py tests/test_product_marketing.py
       - name: PostgreSQL migration round trip
         env:
           OMNI_PORTAL_DATABASE_URL: postgresql://ci:ci-test@localhost:5432/portal
