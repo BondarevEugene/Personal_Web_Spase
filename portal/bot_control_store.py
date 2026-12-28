@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
+from dataclasses import dataclass
 
 from sqlalchemy import Integer, String, Text, select, update
 from sqlalchemy.exc import IntegrityError
@@ -11,6 +13,16 @@ from portal.bot_control_contract import empty_content, encode, validate_content
 from portal.db import Base
 
 BOT_KEY = "food_porn"
+
+
+@dataclass(frozen=True)
+class ControlSpec:
+    key: str
+    blank: Callable
+    validate: Callable
+
+
+PRESENTATION = ControlSpec(BOT_KEY, empty_content, validate_content)
 
 
 class BotControl(Base):
@@ -48,35 +60,35 @@ class ConcurrentEdit(ValueError):
     pass
 
 
-def active_payload(db, version=None):
-    state = db.get(BotControl, BOT_KEY)
+def active_payload(db, version=None, *, spec=PRESENTATION):
+    state = db.get(BotControl, spec.key)
     version = (state.active if state else 0) if version is None else version
     if not version:
-        return 0, empty_content()
-    release = db.get(BotControlRelease, (BOT_KEY, version))
+        return 0, spec.blank()
+    release = db.get(BotControlRelease, (spec.key, version))
     if release is None:
         raise LookupError("Release not found")
-    return version, validate_content(json.loads(release.payload))
+    return version, spec.validate(json.loads(release.payload))
 
 
-def state_for(db):
-    row = db.get(BotControl, BOT_KEY)
+def state_for(db, *, spec=PRESENTATION):
+    row = db.get(BotControl, spec.key)
     versions = db.scalars(select(BotControlRelease.version).where(
-        BotControlRelease.key == BOT_KEY,
+        BotControlRelease.key == spec.key,
     ).order_by(BotControlRelease.version.desc()).limit(50)).all()
     return {
         "revision": row.revision if row else 0,
         "active": row.active if row else 0,
-        "draft": validate_content(json.loads(row.draft_json)) if row else empty_content(),
+        "draft": spec.validate(json.loads(row.draft_json)) if row else spec.blank(),
         "versions": versions,
     }
 
 
-def save(db, content, *, actor, revision):
-    payload = encode(validate_content(content)).decode()
+def save(db, content, *, actor, revision, spec=PRESENTATION):
+    payload = encode(spec.validate(content)).decode()
     if revision == 0:
         try:
-            db.add(BotControl(key=BOT_KEY, revision=1, active=0, latest=0,
+            db.add(BotControl(key=spec.key, revision=1, active=0, latest=0,
                               draft_json=payload, actor=actor))
             db.commit()
             return
@@ -84,7 +96,7 @@ def save(db, content, *, actor, revision):
             db.rollback()
             raise ConcurrentEdit("Refresh the editor") from None
     result = db.execute(update(BotControl).where(
-        BotControl.key == BOT_KEY, BotControl.revision == revision,
+        BotControl.key == spec.key, BotControl.revision == revision,
     ).values(revision=revision + 1, draft_json=payload, actor=actor))
     if result.rowcount != 1:
         db.rollback()
@@ -92,8 +104,8 @@ def save(db, content, *, actor, revision):
     db.commit()
 
 
-def switch(db, *, actor, revision, version=None):
-    row = db.get(BotControl, BOT_KEY)
+def switch(db, *, actor, revision, version=None, spec=PRESENTATION):
+    row = db.get(BotControl, spec.key)
     if revision < 1 or row is None or row.revision != revision:
         raise ConcurrentEdit("Refresh the editor")
     latest = row.latest
@@ -102,13 +114,13 @@ def switch(db, *, actor, revision, version=None):
         if version >= 2**31:
             raise ValueError("Version limit")
         latest = version
-        payload = encode(validate_content(json.loads(row.draft_json))).decode()
-        db.add(BotControlRelease(key=BOT_KEY, version=version, payload=payload, actor=actor))
+        payload = encode(spec.validate(json.loads(row.draft_json))).decode()
+        db.add(BotControlRelease(key=spec.key, version=version, payload=payload, actor=actor))
     else:
-        active_payload(db, version)
+        active_payload(db, version, spec=spec)
     try:
         result = db.execute(update(BotControl).where(
-            BotControl.key == BOT_KEY, BotControl.revision == revision,
+            BotControl.key == spec.key, BotControl.revision == revision,
         ).values(revision=revision + 1, active=version, latest=latest, actor=actor))
         if result.rowcount != 1:
             db.rollback()
