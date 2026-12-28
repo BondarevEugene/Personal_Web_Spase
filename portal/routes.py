@@ -114,6 +114,12 @@ WORKSPACE_LOGIN_TARGETS = frozenset({
     "/admin/bots/api", "/admin/fleet/registry", "/admin/integrations",
     "/account/nexus", "/admin/roles", "/admin/sites/mobile", "/admin/sites/mobile/control", "/account/control-device/security", "/bots/lab/cloud-access", "/admin/integrations/clients",
     "/admin/fleet/food_porn/passport/cloud", "/admin/fleet/web_factory/passport/cloud",
+    "/admin/fleet", "/admin/fleet/control", "/admin/fleet/food_porn/commerce",
+    "/admin/fleet/food_porn/presentation", "/admin/fleet/food_porn/channels",
+    "/admin/fleet/food_porn/passport", "/admin/fleet/web_factory/passport",
+    "/automation/canvas/managed/food-porn-menu-steps",
+    "/automation/canvas/managed/food-porn-storefront",
+    "/automation/canvas/managed/web-factory-confirmation",
 })
 
 

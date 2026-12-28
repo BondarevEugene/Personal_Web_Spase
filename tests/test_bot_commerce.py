@@ -151,3 +151,42 @@ def test_control_hub_and_policy_mobile_browser(db_ready, monkeypatch):  # noqa: 
         finally:
             server.should_exit = True
             thread.join(timeout=5)
+
+
+def test_direct_operator_links_get_html_login_and_restore_target(db_ready, monkeypatch):  # noqa: F811
+    operator(monkeypatch)
+    guest = TestClient(app)
+    paths = (
+        HUB_PATH, ADMIN_PATH, "/admin/fleet", "/admin/fleet/food_porn/presentation",
+        "/admin/fleet/food_porn/channels", "/admin/fleet/food_porn/passport",
+        "/admin/fleet/web_factory/passport", "/automation/canvas/managed/food-porn-menu-steps",
+        "/automation/canvas/managed/food-porn-storefront",
+        "/automation/canvas/managed/web-factory-confirmation",
+    )
+    for path in paths:
+        challenge = guest.get(path + "?next=https://bad.invalid", follow_redirects=False)
+        assert challenge.status_code == 303
+        assert challenge.headers["location"] == "/account/login?next=" + path
+        login = guest.get(challenge.headers["location"])
+        assert login.status_code == 200
+        assert login.headers["content-type"].startswith("text/html")
+        assert f'name="next" value="{path}"' in login.text
+    # Actual form submission, with the session cookie and existing operator role.
+    guest.get("/account/login", params={"next": HUB_PATH})
+    result = guest.post("/account/login", follow_redirects=False, data={
+        "csrf_token": guest.cookies["omni_portal_csrf"],
+        "login": "creativeowner", "password": "Strong-Password-2026", "next": HUB_PATH,
+    })
+    assert result.status_code == 303 and result.headers["location"] == HUB_PATH
+    assert guest.get(HUB_PATH).status_code == 200
+    assert registered("controlvisitor").get(HUB_PATH).status_code == 403
+    # The login allowlist must not accept URLs or new API/runtime destinations.
+    for target in ("//bad.invalid", "https://bad.invalid", HUB_PATH + "?next=//bad.invalid", contract.PATH):
+        login = guest.get("/account/login", params={"next": target})
+        assert 'name="next"' not in login.text
+    sender = TestClient(app)
+    monkeypatch.setenv(direct.SECRET_ENV, SECRET)
+    assert sender.get(contract.PATH, follow_redirects=False).status_code == 403
+    assert sender.get("/automation/canvas/managed/food-porn-menu-steps/runtime",
+                      follow_redirects=False).status_code == 401
+    assert sender.post(ADMIN_PATH, data={"action": "save"}, follow_redirects=False).status_code == 403

@@ -49,7 +49,7 @@ from portal.models import (
 )
 from portal.nexus import is_nexus_owner
 from portal.security import issue_csrf, new_csrf_token, verify_csrf
-from portal.support_admin import operator_ids, require_operator
+from portal.support_admin import operator_ids, require_operator, require_operator_page
 from portal.support_attention import support_reply_queue
 from portal.telegram_service import settings as studio_support_settings
 
@@ -200,7 +200,7 @@ def bot_fleet(request: Request, page: int = 1, q: str = ""):
     page = max(1, min(page, 100000))
     q = q.strip()[:100]
     with session_factory()() as db:
-        operator = require_operator(request, db)
+        operator = require_operator_page(request, db)
         finance_enabled = operator.id.lower() in finance_operator_ids()
         projects = db.execute(
             select(BuilderProject.id, BuilderProject.name, BuilderProject.customer_id, FleetSwarm.name.label("swarm_name"))
@@ -262,7 +262,7 @@ def _passport_response(request, **context):
 @router.get("/fleet/{bot_key}/passport", response_class=HTMLResponse)
 def owned_bot_passport(request: Request, bot_key: str):
     with session_factory()() as db:
-        operator = require_operator(request, db)
+        operator = require_operator_page(request, db)
         if bot_key not in (FOOD_MENU.bot, SUPPORT_CONFIRMATION.bot):
             raise HTTPException(404, "Паспорт бота не найден")
         food = bot_key == FOOD_MENU.bot

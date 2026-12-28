@@ -22,7 +22,12 @@ from portal.models import (
     utcnow,
 )
 from portal.platform_roles import role_ids
-from portal.routes import _SUPPORT_STATUS, current_customer, form_page
+from portal.routes import (
+    _SUPPORT_STATUS,
+    WORKSPACE_LOGIN_TARGETS,
+    current_customer,
+    form_page,
+)
 from portal.security import secure_request, verify_csrf
 from portal.support_attention import support_reply_queue
 from portal.telegram_service_models import TelegramCase
@@ -53,6 +58,21 @@ def require_operator(request: Request, db) -> Customer:
     if user.id.lower() not in operator_ids():
         raise HTTPException(status_code=403, detail="Operator access required")
     return user
+
+
+def require_operator_page(request: Request, db) -> Customer:
+    """Browser-only navigation to an exact allowlisted page; never used by APIs."""
+    try:
+        return require_operator(request, db)
+    except HTTPException as exc:
+        path = request.url.path
+        if exc.status_code != 401 or request.method != "GET" or path not in WORKSPACE_LOGIN_TARGETS:
+            raise
+        # We do not propagate query strings or user-supplied redirect parameters.
+        raise HTTPException(status_code=303, detail="Sign in to OmniFactory", headers={
+            "Location": "/account/login?next=" + path,
+            "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "Vary": "Cookie",
+        }) from None
 
 
 @router.get("", response_class=HTMLResponse)

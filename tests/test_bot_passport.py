@@ -51,7 +51,9 @@ def test_passport_uses_direct_signal_and_hides_nonallowlisted_fields(db_ready, m
     owner, fetch = setup_food(monkeypatch)
     outsider = registered("passportvisitor")
     assert outsider.get(PATH).status_code == 403
-    assert TestClient(app).get(PATH).status_code in (401, 403)
+    login = TestClient(app).get(PATH, follow_redirects=False)
+    assert login.status_code == 303
+    assert login.headers["location"] == "/account/login?next=" + PATH
     fetch.assert_not_called()
     assert 'href="' + PATH + '"' in owner.get("/admin/fleet").text
     response = owner.get(PATH)

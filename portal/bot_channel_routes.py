@@ -19,7 +19,7 @@ from portal.bot_control_routes import (
 from portal.db import lead_intake_configured, session_factory
 from portal.routes import form_page
 from portal.security import verify_csrf
-from portal.support_admin import require_operator
+from portal.support_admin import require_operator, require_operator_page
 
 router = APIRouter(include_in_schema=False)
 ADMIN_PATH = "/admin/fleet/food_porn/channels"
@@ -122,7 +122,7 @@ def _display(request, db, actor, *, draft=None, error=None, status=200, preview=
 @router.get(ADMIN_PATH, response_class=HTMLResponse)
 def channels(request: Request):
     with session_factory()() as db:
-        return _display(request, db, require_operator(request, db))
+        return _display(request, db, require_operator_page(request, db))
 
 
 def _content(data):
