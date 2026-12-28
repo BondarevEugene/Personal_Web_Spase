@@ -16,7 +16,7 @@
     <nav aria-label="Раздел ботов"><a href="/admin/fleet/registry">Реестр ботов ↗</a><a href="/admin/bots/api/v2/openapi.json">OpenAPI v2 JSON ↗</a><a href="/admin/bots/api/openapi.json">Совместимость v1 ↗</a><a href="/admin/roles/technical">Технические аккаунты ↗</a></nav>
   </header>
   <section class="bd-panel"><h2>Начните с задачи, а не с URL</h2>
-    <p>В браузере нажмите Try it out → Execute. Для внешней интеграции создайте отдельный технический аккаунт с минимальными правами; Telegram-токен не нужен.</p>
+    <p>В каждом методе: Headers — заголовки, Parameters — параметры пути и фильтры, Request body — тело запроса, Responses → Schema — поля ответа с типами, обязательностью и пояснениями. В браузере нажмите Try it out → Execute. Для внешней интеграции создайте отдельный технический аккаунт с минимальными правами; Telegram-токен не нужен.</p>
     <ol><li><strong>Дашборд:</strong> <code>GET /api/v2/bots</code> → <code>health</code>, <code>order-metrics</code> , <code>pdf-metrics</code> или <code>support-metrics</code>.</li>
     <li><strong>Редактор сценариев:</strong> <code>scenarios</code> → активный граф → <code>POST …/preview</code>. Трасса покажет шаги без отправки сообщения.</li>
     <li><strong>Контроль конфигурации:</strong> <code>presentation</code>, <code>channels</code>, <code>commerce</code>, <code>pdf-pricing</code>. Сверяйте опубликованную версию с квитанцией; выбранный тариф не доказывает оплату.</li></ol>

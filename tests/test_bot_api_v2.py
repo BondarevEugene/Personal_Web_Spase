@@ -154,3 +154,99 @@ def test_support_aggregation_is_bound_to_current_bot(db_ready, monkeypatch):  # 
     assert "private" not in response.text
     monkeypatch.delenv("OMNI_STUDIO_BOT_TOKEN")
     assert owner.get(WEB + "/support-metrics").json()["current"] is None
+
+
+def test_complete_field_and_header_documentation():
+    doc = bot_api_v2.schema()
+    for name, model in doc["components"]["schemas"].items():
+        for key, spec in model.get("properties", {}).items():
+            assert spec.get("description"), (name, key)
+            for child, child_spec in spec.get("properties", {}).items():
+                assert child_spec.get("description"), (name, key, child)
+    for path, methods in doc["paths"].items():
+        for method, op in methods.items():
+            assert "Заголовки запроса" in op["description"]
+            assert "Authorization" in op["description"]
+            assert "Cookie" in op["description"]
+            assert "Accept" in op["description"]
+            for param in op.get("parameters", []):
+                assert param.get("description"), (path, param)
+                assert param["required"] is (param["in"] == "path")
+                if param["name"] == "days":
+                    assert param["schema"]["default"] == 30
+            if method == "post":
+                assert op["requestBody"]["required"]
+                assert "Content-Type" in op["description"]
+            for response in op["responses"].values():
+                for header in response["headers"].values():
+                    assert header.get("description")
+    block = doc["components"]["schemas"]["Block"]
+    assert "links" not in block["required"]  # optional request field; no bogus required flag
+    assert "graph" in doc["components"]["schemas"]["ScenarioPreviewRequest"]["required"]
+    assert "last_received_at" in doc["components"]["schemas"]["ReleaseStatus"]["required"]
+    assert doc["components"]["securitySchemes"]["OmniTechnicalBearer"]["description"]
+
+
+def test_footer_link_editable_and_protected(db_ready, monkeypatch):  # noqa: F811
+    from omni_site.footer_store import PortalFooterLink
+
+    owner, _ = setup_food(monkeypatch)
+    guest = TestClient(app)
+    for path in ("/", "/studio", "/services"):
+        response = guest.get(path)
+        assert response.status_code == 200
+        assert 'href="/admin/bots/api"' in response.text
+    assert guest.get("/admin/bots/api", follow_redirects=False).status_code == 303
+    assert guest.get(DOCS).status_code == 401
+    with session_factory()() as db:
+        uid = db.scalar(select(Customer).where(Customer.username == "creativeowner")).id
+        row = db.scalar(select(PortalFooterLink).where(PortalFooterLink.href == "/admin/bots/api"))
+        assert row.visible
+        ident, label, section, position = row.id, row.label, row.section, row.position
+    monkeypatch.setenv("OMNI_NEXUS_OWNER_ID", uid)
+    center = "/admin/footer"
+    assert owner.post(center, data={"csrf_token": csrf(owner, center), "action": "save", "id": ident,
+        "section": section, "label": label, "href": "/admin/bots/api", "position": position,
+        "confirm": "1"}, follow_redirects=False).status_code == 303
+    assert 'href="/admin/bots/api"' not in guest.get("/studio").text
+
+
+def test_footer_seed_keeps_owner_edit_on_migration_roundtrip(db_ready):  # noqa: F811
+    from alembic import command
+    from alembic.config import Config
+
+    from omni_site.footer_store import PortalFooterLink
+
+    with session_factory()() as db:
+        row = db.scalar(select(PortalFooterLink).where(PortalFooterLink.href == "/admin/bots/api"))
+        row.label = "Мои методы API"
+        row.visible = False
+        db.commit()
+    config = Config("portal_alembic.ini")
+    command.downgrade(config, "-1")
+    command.upgrade(config, "head")
+    with session_factory()() as db:
+        rows = db.scalars(select(PortalFooterLink).where(PortalFooterLink.href == "/admin/bots/api")).all()
+        assert len(rows) == 1 and rows[0].label == "Мои методы API" and not rows[0].visible
+
+
+def test_openapi_and_examples_conform_to_json_schema():
+    import pytest
+
+    validator = pytest.importorskip("jsonschema")
+    openapi = pytest.importorskip("openapi_spec_validator")
+    document = bot_api_v2.schema()
+    openapi.validate(document)
+    for entry in document["paths"].values():
+        for method, operation in entry.items():
+            media = operation["responses"]["200"]["content"]["application/json"]
+            checker = validator.Draft202012Validator({**media["schema"], "components": document["components"]})
+            for sample in media["examples"].values():
+                checker.validate(sample["value"])
+            if method == "post":
+                media = operation["requestBody"]["content"]["application/json"]
+                checker = validator.Draft202012Validator({**media["schema"], "components": document["components"]})
+                for sample in media["examples"].values():
+                    checker.validate(sample["value"])
+    example = document["paths"][FOOD.replace("/food_porn", "/{bot_id}") + "/order-metrics"]["get"]
+    assert example["responses"]["200"]["content"]["application/json"]["examples"]["sample"]["value"]["current"]["gift"]["conversion_pct"] is None
