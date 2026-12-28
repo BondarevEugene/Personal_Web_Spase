@@ -18,3 +18,8 @@
 #numerologics-tariff{scroll-margin-top:1rem}
 #numerologics-tariff .bd-form input[type=number]{width:min(100%,14rem);box-sizing:border-box}
 @media(max-width:540px){#numerologics-tariff .bd-form{display:grid}#numerologics-tariff .bd-form input[type=number]{width:100%}}
+.bd-panel{min-width:0;overflow-wrap:anywhere}
+.bd-panel pre{max-width:100%;overflow:auto;white-space:pre;background:#111821;color:#cee6ed;border:1px solid #3d536c;border-radius:8px;padding:12px;font-size:.82rem}
+.bd-panel code{overflow-wrap:anywhere}
+.bd-panel pre code{overflow-wrap:normal}
+.bd-swagger .swagger-ui .opblock-description-wrapper pre{white-space:pre-wrap;overflow-wrap:anywhere}

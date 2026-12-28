@@ -33,6 +33,7 @@ from routers.mobile_release_studio import router as mobile_release_studio_router
 from routers.control_mobile import router as control_mobile_router
 from routers.control_release_studio import router as control_release_studio_router
 from routers.bot_directory import api as bot_directory_api, pages as bot_directory_pages
+from routers.bot_api_v2 import api as bot_api_v2, pages as bot_api_v2_pages
 
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles
@@ -120,6 +121,7 @@ mount_static(app)
 app.include_router(home_router)
 app.include_router(accounting_router)
 app.include_router(bot_directory_pages)
+app.include_router(bot_api_v2_pages)
 app.include_router(cloud_hub_router)
 app.include_router(managed_web_router)
 app.include_router(mobile_release_studio_router)
@@ -134,6 +136,7 @@ app.include_router(bot_control_router)
 app.include_router(bot_commerce_router)
 app.include_router(admin_router)
 app.include_router(bot_directory_api, include_in_schema=False)
+app.include_router(bot_api_v2, include_in_schema=False)
 
 # Публичный сайт студии OmniFactory
 app.mount(

@@ -124,7 +124,7 @@ def test_swagger_try_out_sends_authenticated_get(db_ready, monkeypatch):  # noqa
                 operation = page.locator(".opblock").filter(has_text="Список собственных ботов")
                 operation.locator(".opblock-summary").click()
                 operation.get_by_role("button", name="Try it out").click()
-                with page.expect_response(lambda res: res.url == origin + API) as response:
+                with page.expect_response(lambda res: res.url == origin + "/api/v2/bots") as response:
                     operation.get_by_role("button", name="Execute", exact=True).click()
                 assert response.value.status == 200
                 assert response.value.json()["bots"][0]["id"] == "food_porn"

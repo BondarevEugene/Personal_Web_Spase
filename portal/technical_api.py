@@ -36,7 +36,11 @@ router=APIRouter(tags=["Technical accounts v1"])
 BASE="/api/tech/v1"
 CENTER="/admin/roles/technical"
 SCOPES={"status:read":"Состояние и общие показатели","content:read":"Опубликованные страницы и статьи",
-        "projects:read":"Сводные показатели проектов"}
+        "projects:read":"Сводные показатели проектов",
+        "bots:registry":"Боты: реестр, доступные возможности и состояние",
+        "bots:metrics":"Боты: агрегированные показатели и диагностика",
+        "bots:configuration":"Боты: опубликованные сценарии, контент и каналы",
+        "bots:commerce":"Боты: выбранные тарифы и готовность оплаты (только чтение)"}
 bearer=HTTPBearer(auto_error=False,scheme_name="OmniTechnicalBearer",bearerFormat="omnitech")
 
 
