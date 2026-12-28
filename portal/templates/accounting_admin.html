@@ -11,6 +11,7 @@
   {% for code,label in [('register','Реестр и налоги'),('sources','Портал и проекты'),('bots','Mini CRM ботов')] %}
   <a href="{{ scoped(code) }}"{% if tab == code %} aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}
+  <a href="/admin/reports/bank-reconciliation">Сверка выписки ↗</a>
 </nav>
 <section class="ops-module">
 <form class="acc-filter" method="get">

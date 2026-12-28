@@ -188,6 +188,24 @@ def test_center_browser_mobile_desktop(db_ready, monkeypatch):  # noqa: F811
                 page.get_by_role("link",name="Прошлый месяц").click()
                 assert page.locator('input[name="last"]').input_value()==(local_today().replace(day=1)-timedelta(days=1)).isoformat()
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.get_by_role("link", name="Сверка выписки ↗").click()
+                page.wait_for_url("**/admin/reports/bank-reconciliation")
+                assert page.get_by_role("heading",name="Сверка банковских выписок").is_visible()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                day = local_today().isoformat()
+                page.locator('input[name="first"]').fill(day)
+                page.locator('input[name="last"]').fill(day)
+                page.locator('input[name="opening"]').fill("1000")
+                page.locator('input[name="closing"]').fill("1100")
+                page.locator('input[type="file"]').set_input_files({
+                    "name": "demo.csv", "mimeType": "text/csv",
+                    "buffer": f"date;reference;amount;currency\n{day};DEMO-1;100;UAH\n".encode(),
+                })
+                page.get_by_role("button", name="Сопоставить операции").click()
+                assert page.get_by_role("heading", name="Арифметика выписки сходится").is_visible()
+                assert page.get_by_role("heading", name="Расчётный остаток по дням").is_visible()
+                assert page.get_by_role("heading", name="Возможное совпадение", exact=True).is_visible()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 page.set_viewport_size({"width":1440,"height":900})
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         finally:
