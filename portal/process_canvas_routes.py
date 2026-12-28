@@ -175,7 +175,11 @@ def managed_page(request: Request, ident: str):
     secure_request(request)
     with session_factory()() as db:
         if not current_customer(request, db):
-            return RedirectResponse("/account/login", status_code=303)
+            from portal.routes import WORKSPACE_LOGIN_TARGETS
+
+            path = request.url.path
+            target = "/account/login?next=" + path if path in WORKSPACE_LOGIN_TARGETS else "/account/login"
+            return RedirectResponse(target, status_code=303, headers={"Cache-Control": "no-store"})
         user = require_operator(request, db)
         binding = _binding(ident)
         state = managed.get_state(db, binding)
