@@ -128,7 +128,48 @@ def test_swagger_try_out_sends_authenticated_get(db_ready, monkeypatch):  # noqa
                     operation.get_by_role("button", name="Execute", exact=True).click()
                 assert response.value.status == 200
                 assert response.value.json()["bots"][0]["id"] == "food_porn"
-                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                # The original reported failure: a demo body without its two
+                # required path values. Swagger must execute the matched example.
+                preview = page.locator(".opblock").filter(has_text="Проверить и проиграть граф без публикации")
+                preview.locator(".opblock-summary").click()
+                preview.get_by_role("button", name="Try it out").click()
+                with page.expect_response(lambda res: res.url == origin + "/api/v2/bots/web_factory/scenarios/web-factory-confirmation/preview") as res:
+                    preview.get_by_role("button", name="Execute", exact=True).click()
+                assert res.value.status == 200
+                assert res.value.json()["external_calls"] is False
+
+                # Guided real IDs: registry -> scenario list -> graph -> preview.
+                page.locator("#dp-load").click()
+                page.locator("#dp-bot").select_option("web_factory")
+                page.locator("#dp-resource").select_option("scenarios")
+                page.locator("#dp-execute").click()
+                page.locator("#dp-scenario").select_option("web-factory-confirmation")
+                page.locator("#dp-graph").click()
+                page.locator("#dp-preview").wait_for(state="visible")
+                before = owner.get("/api/v2/bots/web_factory/scenarios/web-factory-confirmation").json()
+                assert '"graph"' in page.locator("#dp-body").input_value()
+                with page.expect_response(lambda res: res.url.endswith("/web-factory-confirmation/preview")) as res:
+                    page.locator("#dp-preview").click()
+                assert res.value.status == 200 and res.value.json()["external_calls"] is False
+                page.wait_for_function("document.getElementById('dp-status').textContent.includes('без внешних')")
+                page.locator("#dp-code-panel summary").click()
+                assert "web-factory-confirmation/preview" in page.locator("#dp-code").inner_text()
+                assert "$OMNI_API_KEY" in page.locator("#dp-code").inner_text()
+                assert owner.get("/api/v2/bots/web_factory/scenarios/web-factory-confirmation").json() == before
+                page.locator("#dp-bot").select_option("numerologicsbot")
+                assert page.locator("#dp-preview-panel").is_hidden()
+                assert "scenarios" not in page.locator("#dp-resource option").evaluate_all("(opts) => opts.map(o => o.value)")
+                page.locator("#dp-resource").select_option("card")
+                with page.expect_response(lambda res: res.url.endswith("/api/v2/bots/numerologicsbot")) as res:
+                    page.locator("#dp-execute").click()
+                assert res.value.status == 200 and res.value.json()["id"] == "numerologicsbot"
+                page.locator("#dp-resource").select_option("pdf-metrics")
+                with page.expect_response(lambda res: res.url.endswith("/numerologicsbot/pdf-metrics")) as res:
+                    page.locator("#dp-execute").click()
+                assert res.value.status == 200
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), page.evaluate("Array.from(document.querySelectorAll('body *')).filter(e => e.getBoundingClientRect().right > innerWidth + 2).slice(0,25).map(e => [e.tagName, e.id, String(e.className), Math.round(e.getBoundingClientRect().right)])")
+                page.set_viewport_size({"width": 1440, "height": 900})
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), page.evaluate("Array.from(document.querySelectorAll('body *')).filter(e => e.getBoundingClientRect().right > innerWidth + 2).slice(0,25).map(e => [e.tagName, e.id, String(e.className), Math.round(e.getBoundingClientRect().right)])")
         finally:
             server.should_exit = True
             thread.join(5)

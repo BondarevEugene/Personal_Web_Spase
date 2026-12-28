@@ -650,7 +650,17 @@ def schema():
             for param in op.get("parameters", []):
                 if param["name"] == "bot_id":
                     param["schema"]["examples"] = [bot]
+                    param["example"] = bot
                     param["description"] += " Допустимые боты: " + ", ".join(allowed or KEYS) + "."
+                elif param["name"] == "scenario_id":
+                    param["example"] = "web-factory-confirmation" if method == "post" else "food-porn-menu-steps"
+                    param["schema"]["examples"] = [param["example"]]
+                elif param["name"] == "days":
+                    param["example"] = 30
+            if "{bot_id}" in path:
+                op["description"] += "\n\n**Откуда взять bot_id:** GET /api/v2/bots → bots[].id. Выбирайте ресурс из resources[].href."
+            if "{scenario_id}" in path:
+                op["description"] += "\n\n**Откуда взять scenario_id:** GET /api/v2/bots/{bot_id}/scenarios → items[].key. bot_id и scenario_id должны относиться к одному боту."
             cmd = f'curl -H "Authorization: Bearer $OMNI_API_KEY" "https://omnifactory.up.railway.app{concrete}"'
             if method == "post":
                 body = {"graph": DEMO_GRAPH.model_dump(mode="json")}
@@ -674,6 +684,21 @@ def schema():
                 if method == "post":
                     op["responses"]["422"]["content"]["application/json"]["schema"] = {
                         "anyOf": [{"$ref": "#/components/schemas/HTTPValidationError"}, {"$ref": "#/components/schemas/Error"}]}
+    # Links follow the contract, not a guessed identifier. For preview the
+    # consumer must explicitly wrap the returned graph in the request object.
+    result["paths"][BASE + "/{bot_id}/scenarios/{scenario_id}"]["get"]["responses"]["200"]["links"] = {
+        "PreviewActiveGraph": {
+            "operationId": "previewBotScenario",
+            "parameters": {"bot_id": "$request.path.bot_id", "scenario_id": "$response.body#/key"},
+            "description": "Передайте graph из ответа в JSON-объекте {graph: …}. Проверка ничего не публикует.",
+        }
+    }
+    result["paths"][BASE + "/{bot_id}"]["get"]["responses"]["200"]["links"] = {
+        "ReadHealth": {
+            "operationId": "getBotHealth", "parameters": {"bot_id": "$response.body#/id"},
+            "description": "Получить последнее наблюдение для выбранного бота.",
+        }
+    }
     # FastAPI's OpenAPI encoder excludes null recursively, even inside example
     # objects. Restore the original validated examples (null is meaningful).
     for route in api.routes:
