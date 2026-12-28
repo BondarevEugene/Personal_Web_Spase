@@ -1,0 +1,24 @@
+.marketing{display:grid;gap:14px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.marketing .marketing-kicker{letter-spacing:.12em;color:#94cbd7;font-size:.75rem}
+.marketing .ops-module{min-width:0;overflow-wrap:anywhere}
+.marketing-period{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.marketing-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:12px 0}
+.marketing-kpis article,.marketing-card{border:1px solid #426079;border-radius:12px;padding:14px;background:#162333}
+.marketing-kpis span,.marketing-note,.marketing-card small{color:#bbcadd}.marketing-kpis strong{display:block;font-size:2rem;color:#a8ded6}
+.marketing-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.marketing label{display:grid;gap:5px;min-width:0}
+.marketing :is(input,select,button){max-width:100%;min-width:0;min-height:44px;box-sizing:border-box;font:inherit}
+.marketing :is(input,select){background:#17283a;color:#f3f9ff;border:1px solid #5c7894;border-radius:7px;padding:9px}
+.marketing button{background:#acdcd4;color:#16292a;border:0;border-radius:8px;padding:10px;font-weight:700;cursor:pointer}
+.marketing-card{margin:10px 0;display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.marketing-card h3{margin:0;color:#f2f7fb}.marketing-card header{display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap}
+.marketing-card p{margin:0}.marketing-card input{width:100%;text-overflow:ellipsis}
+.marketing-stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.marketing-stages div{padding:8px;background:#213247;border-radius:6px}
+.marketing-stages strong{display:block;color:#b4e2db}
+.marketing-meter{display:grid;gap:4px;grid-template-columns:minmax(0,1fr) auto}.marketing-meter meter{grid-row:2;width:100%;height:16px}
+.marketing-finance{border-top:1px solid #49647d;padding-top:10px;display:grid;gap:8px}
+.marketing-finance dl{margin:0;background:#192b3d;border-radius:8px;padding:9px;display:grid;gap:6px}
+.marketing-finance dl div,.marketing-other{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.marketing-finance dd{margin:0}.marketing-other{padding:10px 0;border-bottom:1px solid #46607b}
+@media(max-width:650px){.marketing-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.marketing-form{grid-template-columns:minmax(0,1fr)}.marketing-stages{grid-template-columns:repeat(2,minmax(0,1fr))}}

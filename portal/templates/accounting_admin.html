@@ -86,7 +86,7 @@
     <label>Тип<select name="kind">{% for key,label in kinds.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
     <label>Валюта<select name="currency">{% for cur in currencies %}<option value="{{ cur }}">{{ 'Stars' if cur == 'XTR' else cur }}</option>{% endfor %}</select></label>
     <label>Сумма<input name="amount" inputmode="decimal" maxlength="12" required placeholder="1000,00"></label>
-    <label>Направление / проект / бот<input name="direction" maxlength="80" placeholder="Например: Food_Porn" required></label>
+    <label>Направление / проект / бот<input name="direction" maxlength="80" list="campaign-directions" placeholder="Например: Food_Porn" required><datalist id="campaign-directions">{% for code,label in marketing_directions %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</datalist><small>Для рекламы выберите код из <a href="/support/growth/campaigns">кампании</a>.</small></label>
     <label>Документ или номер строки выписки<input name="document" maxlength="160" required></label>
     <label>Уникальный номер в источнике<input name="reference" maxlength="132" placeholder="Если отличается от документа"></label>
     <label>Связать с продажей<select name="related"><option value="">Не связывать</option>{% for choice in choices %}
