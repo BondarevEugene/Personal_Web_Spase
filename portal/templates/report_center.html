@@ -1,0 +1,63 @@
+{% extends "operator_console.html" %}
+{% block section_key %}analytics{% endblock %}
+{% block title %}{{ title }} · OmniFactory{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/report-center.css?v=1">{% endblock %}
+{% block content %}
+<div class="report-center">
+  <header class="rc-head">
+    <div><p class="rc-kicker">OMNIFACTORY / REPORTING CENTER</p><h1>Центр отчётности</h1><p>От управленческого решения до подтверждающего источника. Одна структура отчётов, понятные единицы измерения, выгрузки для работы.</p></div>
+    <span class="rc-badge">Внутренний отчёт</span>
+  </header>
+  <nav class="rc-tabs" aria-label="Виды отчётов">
+    {% for id, label in sections.items() if finance_enabled or id not in ('finance','accounting') %}
+    <a href="{{ report_path }}?kind={{ id }}&amp;first={{ period.first }}&amp;last={{ period.last }}{% if selected_book and id in ('finance','accounting','summary') %}&amp;book={{ selected_book.id }}{% endif %}"{% if id == kind %} aria-current="page"{% endif %}><span>{{ loop.index }}</span>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <section class="rc-filter" aria-label="Период и параметры">
+    <div class="rc-presets">
+      {% for label, first, last in presets %}<a href="{{ report_path }}?kind={{ kind }}&amp;first={{ first }}&amp;last={{ last }}{% if selected_book %}&amp;book={{ selected_book.id }}{% endif %}"{% if first == period.first and last == period.last %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    </div>
+    <form action="{{ report_path }}" method="get" class="rc-form">
+      <input type="hidden" name="kind" value="{{ kind }}">
+      <label>С даты<input type="date" name="first" required min="2000-01-01" max="{{ today }}" value="{{ period.first }}"></label>
+      <label>По дату<input type="date" name="last" required min="2000-01-01" max="{{ today }}" value="{{ period.last }}"></label>
+      {% if finance_enabled and kind in ('summary','finance','accounting') %}<label>Учётная книга<select name="book"><option value="">Все книги отдельно</option>{% for book in books %}<option value="{{ book.id }}"{% if selected_book and book.id == selected_book.id %} selected{% endif %}>{{ book.name }}</option>{% endfor %}</select></label>{% endif %}
+      <button type="submit">Сформировать отчёт</button>
+    </form>
+    <p class="rc-note">Даты включительно, Europe/Kyiv. Сегодня учитывается до момента формирования; не более 366 дней. Книги и валюты не объединяются. Источники с другим периодом явно помечены.</p>
+  </section>
+  <section class="rc-delivery">
+    <div><h2>{{ title }}</h2><p>{{ period.label }}{% if selected_book %} · {{ selected_book.name }}{% endif %}</p><small>Срез {{ period.now.strftime('%d.%m.%Y %H:%M') }} UTC · {{ tables|length }} таблиц · при выгрузке формируется новый снимок</small></div>
+    <div class="rc-buttons" aria-label="Экспорт">
+      <a href="{{ report_path }}/export/xlsx?{{ query }}">Excel .xlsx ↓</a>
+      <a href="{{ report_path }}/export/pdf?{{ query }}">PDF ↓</a>
+      <a href="{{ report_path }}/export/csv?{{ query }}">CSV ↓</a>
+    </div>
+  </section>
+  <nav class="rc-links" aria-label="Первоисточники">
+    <a href="/admin/management">Операционная панель ↗</a><a href="/admin/fleet">Сервисы и боты ↗</a>
+    <a href="/support/growth">CRM ↗</a>
+    {% if finance_enabled %}<a href="/admin/finance">Финансы ботов ↗</a><a href="/admin/analytics">Бухгалтерский реестр ↗</a><a href="/support/growth/campaigns">Маркетинг ↗</a>{% endif %}
+  </nav>
+  {% if not finance_enabled %}<aside class="rc-notice">Финансовые суммы и бухгалтерские данные доступны только пользователям с финансовой ролью. Они не попадут в этот отчёт и выгрузки.</aside>{% endif %}
+  {% if executive %}<section class="rc-kpis" aria-label="Ключевые показатели">{% for name, value, previous, delta in executive %}<article><span>{{ name }}</span><strong>{{ display(value) }}</strong><small>Ранее {{ display(previous) }} · {{ "%+d"|format(delta) }}</small></article>{% endfor %}</section>{% endif %}
+  {% for section, group in groups %}
+    <section class="rc-section" aria-label="{{ sections[section] }}">
+      {% if kind == 'summary' %}<h2 class="rc-section-title">{{ sections[section] }}</h2>{% endif %}
+      {% for table in group %}
+      <details class="rc-table" {% if kind != 'summary' or section == 'summary' or loop.first %}open{% endif %}>
+        <summary><div><h3>{{ table.title }}</h3><span>{{ table.source }}</span></div><span class="rc-count">{{ table.rows|length }} строк</span></summary>
+        <p class="rc-basis">{{ table.basis }}</p>
+        {% if table.rows %}
+        <div class="rc-scroll" role="region" tabindex="0" aria-label="{{ table.title }}">
+          <table><thead><tr>{% for col in table.columns %}<th scope="col">{{ col }}</th>{% endfor %}</tr></thead>
+          <tbody>{% for row in table.rows %}<tr>{% for value in row %}<td{% if value is number %} class="rc-number"{% endif %}>{% if value is none %}<span class="rc-unknown" title="Нет проверенного значения">—</span>{% else %}{{ display(value) }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+        </div>
+        {% else %}<p class="rc-empty">В выбранном периоде нет записей этого источника.</p>{% endif %}
+      </details>
+      {% endfor %}
+    </section>
+  {% endfor %}
+  <footer class="rc-note">Отчёты служат внутреннему управлению и сверке. Не являются банковской выпиской, налоговой декларацией, финансовой отчётностью по МСФО или подтверждением полного покрытия источников. Нет данных ≠ ноль.</footer>
+</div>
+{% endblock %}

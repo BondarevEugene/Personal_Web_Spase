@@ -40,7 +40,7 @@
       </nav>
     </header>
     <nav class="ops-nav" aria-label="Рабочие разделы">
-      {% for id, href, title in [('overview','/admin','Обзор'),('leads','/support/growth','Заявки'),('support','/support/desk','Поддержка'),('fleet','/admin/fleet','Боты'),('sites','/admin/sites','Сайты'),('finance','/admin/finance','Финансы'),('analytics','/admin/analytics','Отчёты')] if id not in ('finance','analytics') or finance_enabled %}
+      {% for id, href, title in [('overview','/admin','Обзор'),('leads','/support/growth','Заявки'),('support','/support/desk','Поддержка'),('fleet','/admin/fleet','Боты'),('sites','/admin/sites','Сайты'),('finance','/admin/finance','Финансы'),('analytics','/admin/reports','Отчёты')] if id != 'finance' or finance_enabled %}
       <a href="{{ href }}"{% if section == id %} aria-current="{{ 'location' if focus_lead or attention_view or operator_attention_view or management_view or (section == 'support' and ticket) else 'page' }}"{% endif %}>{{ icon(id) }}<span>{{ title }}</span></a>
       {% endfor %}
     </nav>
