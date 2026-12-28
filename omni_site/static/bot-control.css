@@ -1,0 +1,30 @@
+.bc{max-width:1120px;margin:auto;display:grid;gap:24px;color:#e7eaf0}
+.bc-kicker{font-size:12px;letter-spacing:.17em;color:#b0d5c9;font-weight:700}
+.bc h1{font-size:clamp(28px,5vw,46px);line-height:1.1;margin:12px 0}
+.bc h2{font-size:clamp(18px,3vw,24px)}
+.bc p{max-width:88ch;line-height:1.55;color:#c1cad6}
+.bc-back{color:#b0d5c9}
+.bc-card,.bc-hero{padding:clamp(16px,4vw,32px);background:#171e26;border:1px solid #3d4e60;border-radius:16px;min-width:0}
+.bc-status,.bc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:14px}
+.bc-status div{display:grid;gap:6px;background:#101820;border:1px solid #405061;border-radius:10px;padding:14px;min-width:0}
+.bc small{display:block;color:#bfc9d4;font-size:12px}
+.bc-lang{border:1px solid #405061;border-radius:10px;margin:14px 0;padding:14px;min-width:0}
+.bc summary{color:#c7e5dd;cursor:pointer;font-weight:700;padding:6px}
+.bc-grid{margin-top:16px}
+.bc label{display:block;font-weight:600;min-width:0}
+.bc input:not([type=checkbox]),.bc textarea,.bc select{box-sizing:border-box;margin:6px 0 14px;width:100%;max-width:100%;padding:12px;background:#101820;color:#eef4fa;border:1px solid #5b6e82;border-radius:8px;font:inherit}
+.bc input::placeholder,.bc textarea::placeholder{color:#9eabb9;opacity:1}
+.bc input[type=checkbox]{accent-color:#aedbcf;width:20px;height:20px;flex:none}
+.bc .bc-check{display:flex;align-items:flex-start;gap:10px;padding:8px 0}
+.bc-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+.bc-primary,.bc-secondary{display:inline-flex;align-items:center;justify-content:center;text-align:center;min-height:44px;border-radius:8px;padding:10px 18px;border:1px solid #aedbcf;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
+.bc-primary{background:#aedbcf;color:#0e211e}
+.bc-secondary{background:#253240;color:#e5f2ee;border-color:#72889d}
+.bc-primary:disabled,.bc-secondary:disabled{background:#2c3540;color:#c4ccd6;border-color:#687584;cursor:not-allowed}
+.bc :focus-visible{outline:3px solid #c0eee0;outline-offset:3px}
+.bc-error{background:#402126;border:1px solid #d29da3;padding:14px;border-radius:8px;color:#ffe3e3!important}
+.bc-preview{background:#0d1821;border:1px solid #516173;border-radius:14px;padding:16px;max-width:450px;overflow-wrap:anywhere}
+.bc-preview p{white-space:pre-line}
+.bc-demo-button{display:block;background:#273947;color:#e6f0fa;border:1px solid #5e748d;border-radius:6px;padding:10px;margin:6px 0;text-align:center}
+.bc form+form{margin-top:20px;padding-top:20px;border-top:1px solid #405061}
+@media(max-width:500px){.bc-actions>*{width:100%}}

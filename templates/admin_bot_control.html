@@ -1,0 +1,101 @@
+{% extends "operator_console.html" %}
+{% block section_key %}fleet{% endblock %}
+{% block title %}Control Plane · Food_Porn{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/bot-control.css?v=1">{% endblock %}
+{% block content %}
+<div class="bc">
+<a class="bc-back" href="/admin/fleet/food_porn/passport">← Паспорт Food_Porn</a>
+<header class="bc-hero">
+  <p class="bc-kicker">OMNIFACTORY / BOT CONTROL PLANE</p>
+  <h1>Контент и оплата</h1>
+  <p>Управляйте тремя языками, текстами витрины и шагов, оформлением сообщений и порядком уже доступных способов оплаты. Действующие проверки и заказы не меняются.</p>
+  <div class="bc-status">
+    <div><small>Опубликовано</small><strong>{{ 'Версия ' ~ state.active if state.active else 'Встроенные тексты' }}</strong></div>
+    <div><small>Доставка</small><strong>{{ 'Подтверждено ботом' if delivery.confirmed else 'Отличается от версии бота' if delivery.ready else 'Нет свежего подтверждения' }}</strong></div>
+    <div><small>Черновик</small><strong>Ревизия {{ state.revision }}</strong></div>
+  </div>
+</header>
+{% if error %}<p class="bc-error" role="alert">{{ error }}</p>{% endif %}
+{% if message %}<p role="status">{{ message }}</p>{% endif %}
+<section class="bc-card">
+  <h2>01 / Сценарий и переходы</h2>
+  <p>Действующий редактор управляет последовательностью и ветвлениями. Контент этого раздела не меняет callback, порядок этапов или права клиентов.</p>
+  <div class="bc-actions"><a class="bc-secondary" href="/automation/canvas/managed/food-porn-menu-steps">Редактор этапов</a><a class="bc-secondary" href="/automation/canvas/managed/food-porn-storefront">Порядок кнопок</a></div>
+</section>
+<form method="post" action="{{ page_path }}" class="bc-card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="revision" value="{{ state.revision }}">
+  <h2>02 / Контент</h2>
+  <p>Пустое поле означает встроенный текст. Только простой текст; форматирование заголовка доступно ниже. Поля одного языка не заменяют другой язык.</p>
+  {% for lang, label in langs.items() %}
+  <details {% if lang == 'ru' %}open{% endif %} class="bc-lang">
+    <summary>{{ label }}</summary>
+    <div class="bc-grid">
+      {% for field, limit in fields.items() %}
+      <label>{{ field_names[field] }} <small>до {{ limit }} знаков</small>
+      {% if field == 'home_intro' %}
+      <textarea name="{{ lang }}_{{ field }}" maxlength="{{ limit }}" rows="4" placeholder="{{ defaults[lang][field] }}">{{ draft.locales[lang][field] }}</textarea>
+      {% else %}
+      <input name="{{ lang }}_{{ field }}" maxlength="{{ limit }}" placeholder="{{ defaults[lang][field] }}" value="{{ draft.locales[lang][field] }}">
+      {% endif %}
+      </label>
+      {% endfor %}
+    </div>
+  </details>
+  {% endfor %}
+  <h2>03 / Оформление и оплата</h2>
+  {% set provider_labels = {'wayforpay':'WayForPay','mono':'Monobank','portmone':'Portmone','stars':'Telegram Stars'} %}
+  {% set status_labels = {'configured':'Локально настроен', 'test':'Тестовый режим', 'missing':'Не готов по локальным параметрам', 'local':'Локальная политика; цена не проверена', 'unknown':'Нет свежих данных'} %}
+  <div class="bc-status">{% for key, name in provider_labels.items() %}<div><small>{{ name }}</small><strong>{{ status_labels[delivery.inventory[key]] }}</strong></div>{% endfor %}</div>
+  <p>Это состояние локальной конфигурации, полученное в подписанной квитанции. Не проверка внешнего эквайера или реальной оплаты.</p>
+  <label class="bc-check"><input type="checkbox" name="bold_headline" value="1" {% if draft.bold_headline %}checked{% endif %}> Жирный заголовок витрины (Telegram HTML)</label>
+  <label class="bc-check"><input type="checkbox" name="wayforpay_first" value="1" {% if draft.wayforpay_first %}checked{% endif %}> WayForPay показывать первым, если он уже разрешён и счёт создан</label>
+  <p>Настоящие суммы, валюта, режим тестирования, ключи и подтверждение оплаты остаются на стороне бота. Telegram не поддерживает произвольный шрифт кнопок. Другие каналы пока не подключены к этому контракту.</p>
+  <div class="bc-actions"><button type="submit" name="action" value="preview" class="bc-secondary">Предпросмотр</button><button name="action" value="save" class="bc-primary">Сохранить черновик</button></div>
+</form>
+{% if preview %}
+<section class="bc-card" id="preview">
+  <h2>Предпросмотр черновика</h2>
+  {% for lang, label in langs.items() %}
+    <h3>{{ label }}</h3>
+    <div class="bc-preview">
+      {% if draft.bold_headline %}<strong>{{ draft.locales[lang].home_headline or defaults[lang].home_headline }}</strong>{% else %}<span>{{ draft.locales[lang].home_headline or defaults[lang].home_headline }}</span>{% endif %}
+      <p>{{ draft.locales[lang].home_intro or defaults[lang].home_intro }}</p>
+      {% for field in ['home_menu','home_examples','home_gift','home_book'] %}
+      <span class="bc-demo-button">{{ draft.locales[lang][field] or defaults[lang][field] }}</span>
+      {% endfor %}
+      <p>Оплата: {{ draft.locales[lang].payment_card or defaults[lang].payment_card }} · WayForPay · [сумма] UAH</p>
+    </div>
+  {% endfor %}
+  <p><strong>Изменения относительно активной версии:</strong></p>
+  {% for lang in langs %}
+    {% for field in fields %}
+      {% if live.locales[lang][field] != draft.locales[lang][field] %}<p>{{ langs[lang] }} / {{ field_names[field] }}: {{ live.locales[lang][field] or 'Встроенный' }} → {{ draft.locales[lang][field] or 'Встроенный' }}</p>{% endif %}
+    {% endfor %}
+  {% endfor %}
+  <p>Жирный заголовок: {{ 'да' if live.bold_headline else 'нет' }} → {{ 'да' if draft.bold_headline else 'нет' }}; WayForPay первым: {{ 'да' if live.wayforpay_first else 'нет' }} → {{ 'да' if draft.wayforpay_first else 'нет' }}.</p>
+  <p>Это предварительная визуализация, не отправка сообщений. Для публикации сначала сохраните черновик.</p>
+</section>
+{% endif %}
+<section class="bc-card">
+<h2>04 / Выпуск и откат</h2>
+<form method="post" action="{{ page_path }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="revision" value="{{ state.revision }}">
+  <label class="bc-check"><input type="checkbox" name="confirm" value="1" required> Подтверждаю публикацию сохранённого черновика</label>
+  <button class="bc-primary" name="action" value="publish" {% if not delivery.ready or not state.revision or preview %}disabled{% endif %}>Опубликовать</button>
+</form>
+<form method="post" action="{{ page_path }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="revision" value="{{ state.revision }}">
+  <label>Версия для отката <select name="version"><option value="0">Встроенные тексты</option>{% for version in state.versions %}<option value="{{ version }}">Версия {{ version }}</option>{% endfor %}</select></label>
+  <label class="bc-check"><input type="checkbox" name="confirm" value="1" required> Подтверждаю выбор версии</label>
+  <button class="bc-secondary" name="action" value="rollback" {% if not state.revision %}disabled{% endif %}>Вернуть версию</button>
+</form>
+<p>При отсутствии связи бот применяет свои встроенные настройки не позднее срока действия последнего проверенного пакета. Подтверждение доставки не означает, что клиент уже открыл экран.</p>
+</section>
+<section class="bc-card"><h2>05 / Подключаемые каналы</h2>
+  <p><strong>Telegram:</strong> редактирование контента поддерживается текущим адаптером после его выпуска.</p>
+  <p><strong>Messenger, Instagram, WhatsApp:</strong> в этот контракт пока не включены; подключение требует отдельных адаптеров, разрешений и тестов.</p>
+  <p><strong>Платёжные модули:</strong> управление отображением WayForPay; создание и проверка счетов остаются в действующем платёжном контуре.</p>
+</section>
+</div>
+{% endblock %}
