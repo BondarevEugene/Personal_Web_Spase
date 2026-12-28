@@ -13,6 +13,16 @@ from portal.accounting_register import AccountingBook
 from portal.bot_finance import finance_operator_ids
 from portal.db import session_factory
 from portal.nexus import is_nexus_owner
+from portal.reporting_decisions import (
+    LEVELS,
+    brief,
+    campaign_finance_table,
+    current_receivables,
+    decision_table,
+    project_budgets,
+    schedule_table,
+    settlement_table,
+)
 from portal.reporting_exports import csv_bytes, display, pdf_bytes, xlsx_bytes
 from portal.reporting_finance import accounting_tables, financial_tables
 from portal.reporting_operations import management_tables, technical_tables
@@ -60,13 +70,17 @@ def assemble(request, kind, first, last, book_id, *, page):
         tables = []
         if "management" in selected:
             tables += management_tables(db, period)
+            tables.append(schedule_table(db, period))
         if "technical" in selected:
             tables += technical_tables(db, period, include_cloud=is_nexus_owner(operator))
             tables += web_snapshot_tables(db, period)
         if "finance" in selected:
             tables += financial_tables(db, period, book_id or None)
+            tables.append(project_budgets(db, period))
         if "accounting" in selected:
             tables += accounting_tables(db, period, book_id or None)
+            tables.append(current_receivables(db, period))
+            tables.append(settlement_table(db, period, book_id or None))
         operator_id = operator.id
     if "finance" in selected:
         tables += source_tables(period)
@@ -77,6 +91,9 @@ def assemble(request, kind, first, last, book_id, *, page):
             operator, checked_finance, _ = scope(request, db, kind, book_id, page=page)
             if operator.id != operator_id or not checked_finance:
                 raise HTTPException(403, "Доступ к отчёту изменился")
+            campaign_table = campaign_finance_table(db, tables, period)
+            if campaign_table is not None:
+                tables.append(campaign_table)
     if kind == "summary":
         rows = []
         for section in ("management", "technical", "finance", "accounting"):
@@ -93,14 +110,18 @@ def assemble(request, kind, first, last, book_id, *, page):
                                "Сводный отчёт не складывает несовместимые валюты, источники и периоды.",
                                ("Раздел", "Таблиц", "Доступ и покрытие"), tuple(rows)))
     tables.sort(key=lambda table: ("summary", "management", "technical", "finance", "accounting").index(table.section))
-    return operator, finance, books, book, period, tables
+    cards = brief(tables, period, finance=finance and kind in {"summary", *FINANCIAL},
+                  book_filtered=bool(book_id))
+    if kind != "summary":
+        cards = [c for c in cards if c.area == kind]
+    return operator, finance, books, book, period, tables, cards
 
 
 @router.get(PATH, response_class=HTMLResponse)
 def report_page(request: Request, kind: ReportType = "summary",
                 first: str = Query("", max_length=10), last: str = Query("", max_length=10),
                 book: str = Query("", max_length=36)):
-    operator, finance, books, selected_book, period, tables = assemble(request, kind, first, last, book, page=True)
+    operator, finance, books, selected_book, period, tables, cards = assemble(request, kind, first, last, book, page=True)
     today = period.now.astimezone(KYIV).date()
     quarter = today.replace(month=((today.month - 1) // 3) * 3 + 1, day=1)
     previous_end = today.replace(day=1) - timedelta(days=1)
@@ -113,10 +134,46 @@ def report_page(request: Request, kind: ReportType = "summary",
               for section in ("summary", "management", "technical", "finance", "accounting")
               if any(table.section == section for table in tables)]
     executive = next((t.rows for t in tables if t.title == "Ключевые показатели руководителя"), ())
+    # Actual ledger components on a shared scale within each book/currency.
+    cash_charts = []
+    for table in tables:
+        if table.title != "Результат по книгам и валютам":
+            continue
+        for name, unit, sales, refunds, costs, fees, result, tax, payout, transfer, count in table.rows:
+            if not count:
+                continue
+            data = (("Продажи", sales, "income"), ("Возвраты", refunds, "cost"),
+                    ("Расходы", costs, "cost"), ("Комиссии", fees, "cost"),
+                    ("Результат", result, "income" if result >= 0 else "cost"))
+            scale = max(abs(value) for _, value, _ in data) or 1
+            cash_charts.append((name, unit, [(label, value, round(abs(value) * 100 / scale, 2), color)
+                                           for label, value, color in data]))
+    product_charts, cohort_chart = [], []
+    for table in tables:
+        if table.title == "Экономика продуктов Mini CRM":
+            for name, month, paid, tracked, revenue, ai, allocated, full_cost, unit_cost, result, margin in table.rows:
+                if not (paid or tracked or full_cost):
+                    continue
+                entries = (("Выручка", revenue, "income"), ("Прямой AI", ai, "cost"),
+                           ("Распределено", allocated, "cost"), ("Учтённые затраты", full_cost, "cost"),
+                           ("Результат", result, "income" if result >= 0 else "cost"))
+                scale = max(abs(value) for _, value, _ in entries) or 1
+                product_charts.append((name, month, paid, tracked, unit_cost,
+                                       [(label, value, round(abs(value) * 100 / scale, 2), color)
+                                        for label, value, color in entries]))
+        if table.title == "Когорта заявок CRM: текущие этапы":
+            total = sum(row[1] for row in table.rows)
+            if total:
+                cohort_chart = [(label, value, round(value * 100 / total, 2),
+                                 "income" if label == "Выиграна" else "cost" if label == "Без сделки" else "neutral")
+                                for label, value, _, _ in table.rows]
+    decisions = [(key, LEVELS[key], [c for c in cards if c.level == key]) for key in LEVELS]
     response = form_page(request, "report_center.html", user=operator, finance_enabled=finance,
                          kind=kind, title=SECTIONS[kind], sections=SECTIONS, tables=tables, groups=groups, executive=executive, books=books,
                          selected_book=selected_book, period=period, presets=presets, today=today,
-                         query=query, report_path=PATH, display=display)
+                         query=query, report_path=PATH, display=display,
+                         decisions=decisions, card_count=len(cards), cash_charts=cash_charts,
+                         product_charts=product_charts, cohort_chart=cohort_chart)
     response.headers.update(HEADERS)
     return response
 
@@ -125,7 +182,8 @@ def report_page(request: Request, kind: ReportType = "summary",
 def report_export(request: Request, format: Literal["csv", "xlsx", "pdf"], kind: ReportType = "summary",
                   first: str = Query("", max_length=10), last: str = Query("", max_length=10),
                   book: str = Query("", max_length=36)):
-    _, _, _, _, period, tables = assemble(request, kind, first, last, book, page=False)
+    _, _, _, _, period, tables, cards = assemble(request, kind, first, last, book, page=False)
+    tables.insert(0, decision_table(cards, kind))
     if format == "csv":
         media_type = "text/csv; charset=utf-8"
         content = csv_bytes(period, tables)

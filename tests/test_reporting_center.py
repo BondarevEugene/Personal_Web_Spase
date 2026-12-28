@@ -155,6 +155,11 @@ def test_center_browser_mobile_desktop(db_ready, monkeypatch):  # noqa: F811
     browser_api=pytest.importorskip("playwright.sync_api")
     disable_external(monkeypatch)
     client=finance(monkeypatch)
+    bid = book(client, "Mobile test book")
+    assert post(client, f"/admin/analytics/{bid}/entries", {
+        "request_id":uuid(), "occurred":local_today().isoformat(), "kind":"sale", "currency":"UAH",
+        "amount":"100", "direction":"Demo", "document":"Synthetic sale",
+    }).status_code == 303
     with socket.socket() as listener, browser_api.sync_playwright() as playwright:
         listener.bind(("127.0.0.1",0))
         origin=f"http://127.0.0.1:{listener.getsockname()[1]}"
@@ -173,6 +178,9 @@ def test_center_browser_mobile_desktop(db_ready, monkeypatch):  # noqa: F811
                 page.get_by_role("link",name="Отчёты",exact=True).click()
                 page.wait_for_url("**/admin/reports")
                 assert page.get_by_role("heading",name="Центр отчётности").is_visible()
+                assert page.get_by_role("heading",name="Что требует решения сегодня").is_visible()
+                assert page.get_by_role("heading",name="Экономика записанных операций").is_visible()
+                assert page.get_by_role("link",name="К источнику →").first.is_visible()
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 page.get_by_role("link",name="Финансовая отчётность").click()
                 page.wait_for_url("**kind=finance**")
@@ -201,7 +209,9 @@ def test_product_report_interoperability_when_marketing_is_installed(monkeypatch
         "coverage":"existing_attribution","campaigns":[campaign],"note_codes":[]})
     monkeypatch.setattr(pm,"read_reports",lambda *_:[pm.SourceResult("food_porn","ok",report),
                                                    pm.SourceResult("numerology","unavailable")])
-    table,=product_receipt_tables(period)
+    table, campaigns, receipts = product_receipt_tables(period)
+    assert ("food_porn", campaign["code"], "UAH", 35000) in receipts.rows
+    assert campaigns.rows[0][4:8] == (12, 6, 4, 2)
     assert any(row[:5]==("Food_Porn","С меткой кампании",2,"UAH",Decimal(350)) for row in table.rows)
     assert any(row[:5]==("Food_Porn","С меткой кампании",2,"XTR",50) for row in table.rows)
     assert any(row[0]=="Numerology" and row[4] is None for row in table.rows)
