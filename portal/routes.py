@@ -111,7 +111,7 @@ def unsuccessful_login(key: str):
 
 WORKSPACE_LOGIN_TARGETS = frozenset({
     "/automation/canvas", "/automation/studio/runs", "/bots/lab",
-    "/admin/bots/api", "/admin/fleet/registry", "/admin/integrations",
+    "/admin/bots/api", "/admin/fleet/registry", "/admin/integrations", "/support/growth/campaigns",
     "/account/nexus", "/admin/roles", "/admin/sites/mobile", "/admin/sites/mobile/control", "/account/control-device/security", "/bots/lab/cloud-access", "/admin/integrations/clients",
     "/admin/fleet/food_porn/passport/cloud", "/admin/fleet/web_factory/passport/cloud",
     "/admin/fleet", "/admin/fleet/control", "/admin/fleet/food_porn/commerce",

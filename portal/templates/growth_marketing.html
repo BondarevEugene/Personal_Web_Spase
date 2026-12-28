@@ -1,0 +1,81 @@
+{% extends "operator_console.html" %}
+{% block section_key %}leads{% endblock %}
+{% block title %}Маркетинг и продажи · OmniFactory{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/growth-board.css?v=6"><link rel="stylesheet" href="/studio-assets/growth-marketing.css?v=1">{% endblock %}
+{% block content %}
+<div class="growth-ui marketing">
+  <header class="intro">
+    <p class="marketing-kicker">OMNIFACTORY / GROWTH PERFORMANCE</p>
+    <h1>Маркетинг и продажи</h1>
+    <nav class="tabs" aria-label="Навигация маркетинга">
+      <a href="/support/growth">Заявки</a><a href="/support/growth/attention">Внимание</a><a href="/support/growth/campaigns" aria-current="page">Кампании</a>
+      {% if finance_enabled %}<a href="/admin/analytics">Финансовый реестр</a>{% endif %}
+    </nav>
+    <p>От рекламной ссылки до заявки и открытого проекта. Агрегированные переходы, без сторонних пикселей, cookies или записей о посетителях.</p>
+  </header>
+  {% if saved %}<p class="notice" role="status">Кампания создана. Скопируйте её ссылку для размещения.</p>{% endif %}
+  <section class="ops-module marketing-summary">
+    <div class="marketing-period"><strong>Когорты заявок · {{ first }} – {{ today }} (Киев)</strong>
+      <nav class="tabs" aria-label="Период">{% for value in ('7','30','90') %}<a href="?days={{ value }}"{% if days == value %} aria-current="page"{% endif %}>{{ value }} дней</a>{% endfor %}</nav>
+    </div>
+    <div class="marketing-kpis">
+      <article><span>Переходы по ссылкам</span><strong>{{ click_count }}</strong></article>
+      {% for key, label in [('total','Заявок'),('qualified','Сейчас в работе'),('won','Выиграны'),('projects','Связаны с проектом')] %}
+      <article><span>{{ label }}</span><strong>{{ summary[key] }}</strong></article>
+      {% endfor %}
+    </div>
+    <p class="marketing-note">Заявки учитываются по дате создания; показан их текущий этап, не историческое прохождение этапов. «Выиграна» и «проект создан» не означают оплату. Переходы — только GET на сгенерированные ссылки; повторения, сканеры ссылок и боты могут учитываться. Это не число уникальных посетителей. Выручка в разрезе кампаний пока не измеряется.</p>
+  </section>
+  <section class="ops-module">
+    <h2>Новая рекламная кампания</h2>
+    <p>Зарегистрируйте стабильную UTM-ссылку перед размещением. Это не покупка рекламы.</p>
+    {% if at_limit %}<p role="status">Достигнут лимит кампаний. Старые ссылки продолжают работать.</p>{% else %}
+    <form class="marketing-form" method="post" action="/support/growth/campaigns">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>Название<input name="label" required minlength="3" maxlength="120" placeholder="CRM для малого бизнеса"></label>
+      <label>Канал<select name="source" required>{% for value in sources %}<option value="{{ value }}">{{ value }}</option>{% endfor %}</select></label>
+      <label>Формат<select name="medium" required>{% for value in mediums %}<option value="{{ value }}">{{ value }}</option>{% endfor %}</select></label>
+      <label>UTM-код<input name="slug" required minlength="3" maxlength="50" pattern="[a-z0-9][a-z0-9_-]{2,49}" placeholder="crm-jan-2027"><small>Латиница, цифры, - и _.</small></label>
+      <label>Страница<select name="destination">{% for path,title in targets.items() %}<option value="{{ path }}">{{ title }}</option>{% endfor %}</select></label>
+      <button type="submit">Создать ссылку</button>
+    </form>
+    {% endif %}
+  </section>
+  <section class="ops-module">
+    <h2>Кампании · {{ cards|length }}</h2>
+    <p class="marketing-note">Группировка по точному сочетанию utm_source + utm_medium + utm_campaign, без угадывания источника. Кампания без заявок тоже остаётся видимой.</p>
+    {% for card in cards %}
+    {% set c=card.campaign %}{% set m=card.metrics %}
+    <article class="marketing-card">
+      <header><div><h3>{{ c.label }}</h3><small>{{ c.source }} / {{ c.medium }} / {{ c.slug }}</small></div><strong>{{ m.total }} заявок</strong></header>
+      <div class="marketing-stages">
+        {% for key,label in [('new','Новые'),('review','На разборе'),('contacted','Связались'),('qualified','В работе'),('won','Выиграны'),('lost','Без сделки')] %}
+        <div><span>{{ label }}</span><strong>{{ m[key] }}</strong></div>{% endfor %}
+      </div>
+      <div class="marketing-meter"><span>Выиграны / заявки</span><meter min="0" max="{{ m.total or 1 }}" value="{{ m.won }}"></meter><strong>{{ '%.1f'|format(m.won * 100 / m.total) + '%' if m.total else '—' }}</strong></div>
+      <p>Переходы по ссылке: <strong>{{ card.clicks }}</strong> · Связано с проектом: <strong>{{ m.projects }}</strong></p>
+      <label>Ссылка для публикации<input readonly value="{{ c.tracking_url }}" aria-label="Рекламная ссылка {{ c.label }}"></label>
+      <a href="{{ c.url }}" target="_blank" rel="noopener noreferrer">Посмотреть страницу без учёта перехода ↗</a>
+      <details><summary>Прямая UTM-ссылка (без счётчика)</summary><input readonly value="{{ c.url }}" aria-label="Прямая UTM-ссылка {{ c.label }}"></details>
+      {% if finance_enabled %}
+      <div class="marketing-finance">
+        <h4>Фактические расходы</h4>
+        <label>Код направления в финансовом реестре<input readonly value="{{ c.direction }}"></label>
+        <p>Указывайте этот код в существующем реестре при регистрации фактического рекламного расхода. Здесь новая проводка не создаётся.</p>
+        {% for row in card.costs %}
+        <dl><div><dt>{{ row.book }} · {{ row.currency }}</dt><dd>{{ row.formatted }}</dd></div><div><dt>Расход / заявка</dt><dd>{{ row.cpl or '—' }}</dd></div><div><dt>Расход / выигранная заявка</dt><dd>{{ row.per_won or '—' }}</dd></div></dl>
+        {% else %}<p>Нет связанных проводок за период. Расход неизвестен, не нулевой.</p>{% endfor %}
+        <p class="marketing-note">Сторно учитываются. Валюты и книги не объединяются. Это отношение расхода за период ко всем заявкам кампании за тот же период; не CAC и не ROAS.</p>
+      </div>
+      {% endif %}
+    </article>
+    {% else %}<p>Создайте первую кампанию, чтобы связать рекламу и её заявки.</p>{% endfor %}
+  </section>
+  <section class="ops-module">
+    <h2>Другие источники с заявками</h2>
+    <p>Нет зарегистрированной UTM-кампании. Источник без метки не считаем органическим автоматически.</p>
+    {% for m in unattributed %}<div class="marketing-other"><span>{{ m.source or 'Без источника' }} / {{ m.medium or 'Без формата' }} / {{ m.slug or 'Без кампании' }}</span><strong>{{ m.total }} · выиграны {{ m.won }} · проекты {{ m.projects }}</strong></div>{% else %}<p>За выбранный период нет других источников.</p>{% endfor %}
+    {% if more %}<p>Показано 30 крупнейших групп. Суммарные показатели выше включают остальные.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

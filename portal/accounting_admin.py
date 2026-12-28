@@ -42,6 +42,7 @@ from portal.bot_finance import (
 from portal.bot_finance_view import presentation
 from portal.db import session_factory
 from portal.finance_center import excel_safe
+from portal.marketing_campaigns import campaign_directions
 from portal.models import Invoice, PaymentRecord, uuid
 from portal.project_finance import parse_minor
 from portal.routes import form_page
@@ -142,12 +143,13 @@ def index(request: Request, month: str = "", book: str = "",
         books = db.scalars(select(AccountingBook).order_by(AccountingBook.name)).all()
         current = need_book(db, book) if book else (books[0] if books else None)
         data = {"rows": [], "totals": {}, "choices": [], "closed": False, "reversed_ids": set(),
-                "has_next": False, "allocated_tax": [], "direction_rows": []}
+                "has_next": False, "allocated_tax": [], "direction_rows": [], "marketing_directions": []}
         if tab == "register" and current:
             rows = db.execute(operation_rows(current.id, start, end).offset((page - 1) * 50).limit(51)).all()
             identifiers = [row[0].id for row in rows[:50]]
             op = AccountingOperation
             data.update(rows=rows[:50], totals=aggregate(db, current.id, start, end),
+                        marketing_directions=campaign_directions(db),
                         allocated_tax=tax_paid_for(db, current.id, start),
                         direction_rows=directions(db, current.id, start, end),
                         choices=db.scalars(select(op).where(op.book_id == current.id, op.kind == "sale",

@@ -83,6 +83,7 @@ from portal.bot_commerce_routes import router as bot_commerce_router
 from portal.bot_channel_routes import router as bot_channel_router
 from portal.telegram_service import router as studio_support_router
 from portal.growth_admin import router as growth_admin_router
+from portal.growth_marketing import router as growth_marketing_router
 from portal.public_content_admin import router as public_content_router
 from portal.creative_studio_admin import router as creative_studio_router
 from portal.client_projects import router as client_projects_router, operator_router as operator_projects_router
@@ -194,6 +195,7 @@ app.include_router(customer_finance_router)
 app.include_router(support_admin_router)
 app.include_router(studio_support_router)
 app.include_router(growth_admin_router)
+app.include_router(growth_marketing_router)
 app.include_router(public_content_router)
 app.include_router(creative_studio_router)
 app.include_router(client_projects_router)
