@@ -5,7 +5,7 @@
 {% block content %}
 <div class="report-center">
   <header class="rc-head"><div><p class="rc-kicker">OMNIFACTORY / CASH CONTROL</p><h1>Сверка банковских выписок</h1><p>Что реально поступило и списалось со счёта, какие операции требуют проверки.</p></div><span class="rc-badge">Только чтение</span></header>
-  <nav class="rc-links"><a href="/admin/reports?kind=accounting">← Центр отчётности</a><a href="/admin/analytics">Учётный реестр ↗</a><a href="{{ path }}/template.csv">Шаблон CSV ↓</a></nav>
+  <nav class="rc-links"><a href="/admin/reports?kind=accounting">← Центр отчётности</a><a href="/admin/analytics">Учётный реестр ↗</a><a href="/admin/reports/treasury">Казначейство ↗</a><a href="{{ path }}/template.csv">Шаблон CSV ↓</a></nav>
   <section class="rc-filter">
     <h2>01 / Загрузить выписку одного счёта</h2>
     <p class="rc-note">Подготовьте CSV UTF-8 (до 256 КБ и 1000 операций). Одна книга и одна валюта. Укажите исходные остатки из выписки. Файл и реквизиты не сохраняются, в реестре ничего не меняется.</p>

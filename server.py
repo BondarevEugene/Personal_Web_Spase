@@ -77,6 +77,7 @@ from portal.billing_routes import router as customer_billing_router
 from portal.finance_center import router as customer_finance_router
 from portal.reporting_routes import router as reporting_router
 from portal.reporting_bank_routes import router as reporting_bank_router
+from portal.reporting_treasury_routes import router as reporting_treasury_router
 from portal.reporting_order_economics_routes import router as reporting_order_economics_router
 from portal.reporting_order_quality_routes import router as reporting_order_quality_router
 from portal.reporting_railway_routes import router as reporting_railway_router
@@ -142,6 +143,7 @@ app.include_router(bot_control_router)
 app.include_router(bot_commerce_router)
 app.include_router(reporting_router)
 app.include_router(reporting_bank_router)
+app.include_router(reporting_treasury_router)
 app.include_router(reporting_order_economics_router)
 app.include_router(reporting_order_quality_router)
 app.include_router(reporting_railway_router)
