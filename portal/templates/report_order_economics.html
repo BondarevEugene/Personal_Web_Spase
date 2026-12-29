@@ -1,0 +1,52 @@
+{% extends "operator_console.html" %}
+{% block section_key %}analytics{% endblock %}
+{% block title %}Экономика заказов · OmniFactory{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/report-center.css?v=3"><link rel="stylesheet" href="/studio-assets/report-order-economics.css?v=1">{% endblock %}
+{% block content %}
+<div class="report-center">
+  <header class="rc-head"><div><p class="rc-kicker">OMNIFACTORY / UNIT ECONOMICS</p><h1>Экономика заказов</h1><p>Какие продукты окупают учтённые затраты и где подтверждений не хватает.</p></div><span class="rc-badge">Только чтение</span></header>
+  <nav class="rc-links"><a href="/admin/reports?kind=finance">← Центр отчётности</a><a href="/admin/finance">Финансы ботов ↗</a><a href="/admin/reports/bank-reconciliation">Сверка выписки ↗</a></nav>
+  <section class="rc-filter">
+    <h2>01 / Выберите группу заказов</h2>
+    <p class="rc-note">Заказы, созданные в выбранные дни по Киеву (до 90 дней и 500 заказов). Оплаты и затраты учитываются до момента формирования отчёта, в том числе после выбранного периода. Не банковская выручка за период. Никаких проводок или изменения тарифов.</p>
+    {% if error %}<p role="alert" class="rc-notice">{{ error }}</p>{% endif %}
+    <form method="get" action="{{ path }}" class="rc-form rc-bank-form">
+      <input type="hidden" name="run" value="1">
+      <label>С даты<input type="date" name="first" value="{{ params.first }}" min="2000-01-01" max="{{ today }}" required></label>
+      <label>По дату<input type="date" name="last" value="{{ params.last }}" min="2000-01-01" max="{{ today }}" required></label>
+      <label>Комиссия, % (сценарий)<input name="fee" inputmode="decimal" maxlength="8" value="{{ params.fee }}" placeholder="Не задана"></label>
+      <label>Прочие затраты на заказ, UAH<input name="other" inputmode="decimal" maxlength="12" value="{{ params.other }}" placeholder="Не заданы"></label>
+      <label>Целевая маржа, %<input name="margin" inputmode="decimal" maxlength="8" value="{{ params.margin }}" placeholder="Не задана"></label>
+      <div class="rc-bank-actions"><button name="format" value="preview">Рассчитать</button><button name="format" value="xlsx">Excel ↓</button><button name="format" value="csv">CSV ↓</button></div>
+    </form>
+    <p class="rc-note">Для сценария цены заполните все три поля, включая нули лишь при наличии оснований. Фактические комиссии и возвраты по заказам пока не сверены с расчётной выпиской. Вклад до комиссий не является чистой прибылью.</p>
+  </section>
+  {% if generated %}<p class="rc-note">Сформировано: {{ generated }}. Снимок не сохраняется. Экспорт строит новый снимок.</p>{% endif %}
+  {% if tables %}
+  <section aria-label="Карточки продуктов" class="rc-economics-grid">
+    {% for r in tables[0].rows if r[1] %}
+    <article class="rc-economics-card">
+      <h3>{{ r[0] }}</h3>
+      <dl>
+        <div><dt>Оплаты / заказы</dt><dd>{{ r[2] }} / {{ r[1] }}</dd></div>
+        <div><dt>Брутто UAH</dt><dd>{{ display(r[4]) }}</dd></div>
+        <div><dt>AI оценка UAH</dt><dd>{{ display(r[6]) }}</dd></div>
+        <div><dt>Подтверждённые USD</dt><dd>{{ display(r[7]) }}</dd></div>
+        <div><dt>Вклад до комиссий UAH</dt><dd>{{ display(r[11]) }}</dd></div>
+        <div><dt>Прямые затраты выше оплаты</dt><dd class="rc-risk">{{ r[9] }}</dd></div>
+      </dl>
+      {% if r[1] %}<label class="rc-note">Есть данные по AI: {{ r[3] }} из {{ r[1] }}<progress value="{{ r[3] }}" max="{{ r[1] }}"></progress></label>{% else %}<p class="rc-note">Заказов в выбранной группе нет.</p>{% endif %}
+    </article>
+    {% else %}<p class="rc-note">Заказов в выбранной группе нет.</p>
+    {% endfor %}
+  </section>
+  {% endif %}
+  {% for table in tables %}
+  <details class="rc-table" open><summary>{{ table.title }}</summary><p class="rc-note">{{ table.basis }}</p>
+    {% if table.rows %}<div class="rc-scroll" tabindex="0" aria-label="{{ table.title }}"><table><thead><tr>{% for col in table.columns %}<th>{{ col }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in table.rows %}<tr>{% for value in row %}<td>{{ display(value) }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% else %}<p class="rc-empty">Нет строк.</p>{% endif %}
+  </details>
+  {% endfor %}
+  <p class="rc-notice">Оценки AI и подтверждённые списания не суммируются. У меню и карты желаний считаются записанные успешные AI-операции; повторные вызовы, которые не попали в журнал, неизвестны. Little Legend показывает подтверждённые USD отдельно от UAH. У старых коллажей неизвестно, были ли файлы действительно доставлены.</p>
+</div>
+{% endblock %}
