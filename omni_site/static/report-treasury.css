@@ -1,0 +1,18 @@
+.treasury .treasury-chart{margin:1rem 0;padding:1rem;border:1px solid #526271;border-radius:14px;background:#142530;color:#eaf5f8}
+.treasury-chart svg{display:block;width:100%;height:clamp(160px,24vw,300px)}
+.treasury-scale{display:flex;justify-content:space-between;font-size:.8rem;color:#c1d1da}
+.treasury .treasury-list{display:grid;gap:.8rem}
+.treasury-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.55rem;padding:1rem;border:1px solid #526271;border-radius:12px;overflow-wrap:anywhere}
+.treasury-entry h3,.treasury-entry p{margin:.2rem 0}
+.treasury-entry details{grid-column:1/-1}
+.treasury-entry summary,.treasury .rc-custom summary{cursor:pointer;padding:.55rem 0}
+.treasury-in{color:#8be1cd}.treasury-out,.treasury-negative{color:#ffb4a5}
+.treasury .treasury-check{display:flex;align-items:center;gap:.6rem}
+.treasury .treasury-check input{width:1.2rem;min-width:1.2rem;height:1.2rem}
+.treasury .rc-form button{min-height:44px}
+.treasury .rc-kpis strong{overflow-wrap:anywhere}
+@media(max-width:540px){.treasury-entry{grid-template-columns:1fr}.treasury .rc-form{grid-template-columns:minmax(0,1fr)}.treasury .rc-form>*{min-width:0}.treasury .rc-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.treasury .rc-kpis strong{font-size:1.15rem}}
+.treasury-overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:.7rem}
+.treasury .treasury-account{display:grid;gap:.3rem;padding:.8rem;border:1px solid #526271;border-radius:12px;text-decoration:none;color:inherit;overflow-wrap:anywhere}
+.treasury .treasury-account[aria-current=page]{border:2px solid #7ed9c6}
+.treasury-account small,.treasury-account span{font-size:.8rem}
