@@ -366,6 +366,8 @@ window.fixtureDevice(method,opts):prior(plugin,method,opts);
                 page.reload()
                 page.locator(".hero").wait_for()
                 assert page.evaluate("localStorage.length===0 && sessionStorage.length===0")
+                page.locator('button[data-tab="profile"]').click()
+                page.get_by_text(fingerprint[:12], exact=True).wait_for()
                 owner_page.goto(origin + SECURITY)
                 owner_page.get_by_text("Fixture phone", exact=False).wait_for()
                 owner_page.locator('form[action$="/revoke-device"] input[type="checkbox"]').check()

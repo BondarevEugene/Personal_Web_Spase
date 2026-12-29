@@ -61,7 +61,7 @@ function updates(){
  return panel('updates',content);
 }
 function profile(){
- return panel('profile','<div class="profile-icon">'+icon('profile')+'</div><div class="line"><span>'+t('scope')+'</span><b>'+t('owner')+' · '+t('read_only')+'</b></div><div class="line"><span>'+t('expires')+'</span><b>'+format(data.security.expires_at)+'</b></div><div class="line"><span>'+t('version')+'</span><b>'+esc(releaseVersion.version_name)+'</b></div><p class="hint">'+t('security_hint')+'</p>'+btn('security','open_security'))+
+ return panel('profile','<div class="profile-icon">'+icon('profile')+'</div><div class="line"><span>'+t('scope')+'</span><b>'+t('owner')+' · '+t('read_only')+'</b></div><div class="line"><span>'+t('expires')+'</span><b>'+format(data.security.expires_at)+'</b></div>'+(trusted?'<div class="line"><span>'+t('device_no')+'</span><b>'+esc(trusted.device_id.slice(0,12))+'</b></div>':'')+'<div class="line"><span>'+t('version')+'</span><b>'+esc(releaseVersion.version_name)+'</b></div><p class="hint">'+t('security_hint')+'</p>'+btn('security','open_security'))+
  updates()+panel('identity','<p class="hint">'+t('identity_hint')+'</p>')+panel('lang',language())+'<section class="panel stack"><p class="hint">'+t('no_pii')+'</p><button class="secondary" data-logout>'+t(demo?'demo_end':'logout')+'</button></section>';
 }
 const views={overview,bots,sites,releases,profile};
