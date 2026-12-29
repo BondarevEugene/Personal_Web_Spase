@@ -83,12 +83,12 @@ class Evidence(BaseModel):
         return self
 
 
-def read(period: Period):
+def read_signed(period: Period, path: str, evidence_model):
     sources = [s for s in bot_finance.source_configuration() if s.bot_key == "food_porn"]
     if len(sources) != 1:
         raise ValueError("Не подключён подписанный финансовый источник Food_Porn.")
     source = sources[0]
-    target = f"{PATH}?from_day={period.first.isoformat()}&through_day={period.last.isoformat()}"
+    target = f"{path}?from_day={period.first.isoformat()}&through_day={period.last.isoformat()}"
     stamp = str(int(time.time()))
     signature = hmac.new(source.read_key.encode("ascii"), f"{stamp}.GET.{target}".encode("ascii"), hashlib.sha256).hexdigest()
     try:
@@ -105,7 +105,7 @@ def read(period: Period):
                 data.extend(chunk)
                 if len(data) > MAX_BYTES:
                     raise ValueError("Ответ слишком большой; уменьшите период.")
-        evidence = Evidence.model_validate_json(data)
+        evidence = evidence_model.model_validate_json(data)
         if (evidence.from_day != period.first or evidence.through_day != period.last
                 or evidence.generated_at.tzinfo is None
                 or abs(datetime.now(UTC) - evidence.generated_at) > timedelta(minutes=5)):
@@ -113,6 +113,10 @@ def read(period: Period):
         return evidence
     except httpx.HTTPError:
         raise ValueError("Источник заказов недоступен. Проверьте подключение и версию Food_Porn.") from None
+
+
+def read(period: Period):
+    return read_signed(period, PATH, Evidence)
 
 
 def d(value):
