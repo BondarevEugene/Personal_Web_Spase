@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy import delete, func, or_, select
 
 from portal import account_recovery
+from portal.control_mobile import invalidate_all as invalidate_mobile_access
 from portal.db import session_factory
 from portal.models import (
     Customer,
@@ -51,6 +52,7 @@ def security_page(request: Request, notice: str | None = None):
         if user is None:
             return RedirectResponse("/account/login", status_code=303)
         sessions = sessions_for_user(db, user.id)
+        invalidate_mobile_access(db, user.id)
         current = token_hash(request.cookies.get(SESSION_COOKIE, ""))
         return form_page(
             request, "account_security.html",
@@ -95,6 +97,7 @@ def change_password(
         user.password_hash = hash_password(new_password)
         # Revoke every old token (including other devices) and establish a new
         # login bound to this same user. Never reuse an old token after rotation.
+        invalidate_mobile_access(db, user.id)
         db.execute(delete(PortalSession).where(PortalSession.customer_id == user.id))
         db.execute(delete(PortalAccountChallenge).where(PortalAccountChallenge.customer_id==user.id))
         raw, hashed, expires = new_session()
@@ -117,6 +120,7 @@ def revoke_other_sessions(request: Request, csrf_token: str = Form(""),
             return RedirectResponse("/account/login", status_code=303)
         if not password_matches(user.password_hash, password):
             raise HTTPException(403, "Подтвердите действие текущим паролем")
+        invalidate_mobile_access(db, user.id)
         current = token_hash(request.cookies.get(SESSION_COOKIE, ""))
         db.execute(delete(PortalSession).where(
             PortalSession.customer_id == user.id,
@@ -139,6 +143,7 @@ def logout_all_sessions(request: Request, csrf_token: str = Form(""),
             return RedirectResponse("/account/login", status_code=303)
         if not password_matches(user.password_hash, password):
             raise HTTPException(403, "Подтвердите действие текущим паролем")
+        invalidate_mobile_access(db, user.id)
         db.execute(delete(PortalSession).where(PortalSession.customer_id == user.id))
         db.commit()
     response = RedirectResponse("/account/login", status_code=303)
@@ -215,6 +220,7 @@ def recover_account(request: Request, csrf_token: str=Form(""), action: str=Form
             verified=bool(user and account_recovery.consume(db,user,"recover",code))
             if verified:
                 user.password_hash=hash_password(password)
+                invalidate_mobile_access(db, user.id)
                 db.execute(delete(PortalSession).where(PortalSession.customer_id==user.id))
                 db.execute(delete(PortalAccountChallenge).where(PortalAccountChallenge.customer_id==user.id))
             db.commit()

@@ -9,11 +9,20 @@
   <p class="oc-kicker">OMNIFACTORY · CONTROL</p>
   {% if security %}
   <h1>Мобильный доступ</h1>
-  <p>Приложение получает отдельную сессию только для чтения. Права владельца проверяются на каждом запросе.</p>
+  <p>Доверенные устройства автоматически обновляют доступ только для чтения. Права владельца проверяются на каждом запросе.</p>
   {% if revoked %}<p class="oc-result" role="status">Все мобильные доступы отозваны.</p>{% endif %}
   <div class="oc-metric"><span>Неистёкшие мобильные сессии</span><strong>{{ count if count is not none else "Нет данных" }}</strong></div>
   <p>Отзыв не завершает обычные веб-сессии и не изменяет данные клиентов. Устройства должны подтвердить вход снова.</p>
   {% if count is not none %}
+  {% for device in devices %}
+  <div class="oc-metric"><span>{{ device.label }} · {{ device.id[:12] }}<br>Последний вход: {{ device.last_seen.strftime('%d.%m.%Y %H:%M') }} UTC</span><strong>Доверенное</strong></div>
+  <form method="post" action="/account/control-device/security/revoke-device">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="device_id" value="{{ device.id }}">
+    <label class="oc-check"><input required type="checkbox" name="confirm" value="revoke"> Отозвать это устройство</label>
+    <button class="operator-primary" type="submit">Отвязать устройство</button>
+  </form>
+  {% endfor %}
   <form method="post" action="/account/control-device/security">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label class="oc-check"><input required type="checkbox" name="confirm" value="revoke"> Отозвать все мобильные доступы и ожидающие подтверждённые запросы</label>
@@ -29,7 +38,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="challenge" value="{{ challenge }}">
     <label class="oc-label">Код на телефоне<input class="oc-code" name="code" required maxlength="6" minlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="off"></label>
-    <label class="oc-check"><input required type="checkbox" name="confirm" value="approve"> Разрешаю этому устройству читать показатели платформы на срок до одного часа</label>
+    <label class="oc-check"><input required type="checkbox" name="confirm" value="approve"> {% if persistent %}Разрешаю доверенному устройству «{{ device_label }}» читать показатели платформы до отзыва доступа{% else %}Разрешаю этому устройству читать показатели платформы на срок до одного часа{% endif %}</label>
     <button class="operator-primary" type="submit">Подтвердить устройство</button>
   </form>
   {% elif state == "approved" %}
@@ -38,7 +47,7 @@
   <p class="oc-result">Мобильная сессия уже выдана. Вернитесь в приложение.</p>
   {% else %}<p>Создайте новый запрос на телефоне. Старый код не даст доступа.</p>{% endif %}
   <div class="oc-metric"><span>Область доступа</span><strong>Только чтение</strong></div>
-  <p class="oc-small">Без клиентских персональных данных, финансов, управленческих изменений или передачи паролей. Сессия привязана к этому веб-входу.</p>
+  <p class="oc-small">Без клиентских персональных данных, финансов, управленческих изменений или передачи паролей. {% if persistent %}Телефон подтверждает владение защищённым ключом при каждом автоматическом продлении. Отозвать устройство можно в кабинете.{% else %}Сессия привязана к этому веб-входу.{% endif %}</p>
   {% endif %}
   <a href="/account/control-device/security">Управление мобильными доступами →</a>
 </section>

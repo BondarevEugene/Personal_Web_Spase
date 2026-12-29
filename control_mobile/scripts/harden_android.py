@@ -29,12 +29,14 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ControlReleasePlugin.class);
+        registerPlugin(ControlDevicePlugin.class);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         super.onCreate(savedInstanceState);
     }
 }
 """)
 copyfile(ROOT / "native/ControlReleasePlugin.java", activity.parent / "ControlReleasePlugin.java")
+copyfile(ROOT / "native/ControlDevicePlugin.java", activity.parent / "ControlDevicePlugin.java")
 gradle = ANDROID / "app/build.gradle"
 text = gradle.read_text()
 release = json.loads((ROOT / "release-version.json").read_text())

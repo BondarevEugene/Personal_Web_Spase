@@ -133,6 +133,49 @@ async def device_redeem(request: Request):
     return await run_in_threadpool(_api_operation, control.redeem, data["challenge"], data["proof"])
 
 
+@router.post(API + "/device-start-v2")
+async def device_start_v2(request: Request):
+    try:
+        _native(request, "start", 8)
+        data = await _body(request, {"proof_sha256", "device_key", "device_label"})
+    except control.ControlError as exc:
+        return _json({"error": exc.code}, exc.status)
+    return await run_in_threadpool(_api_operation, control.start, data["proof_sha256"],
+                                   data["device_key"], data["device_label"])
+
+
+@router.post(API + "/device-redeem-v2")
+async def device_redeem_v2(request: Request):
+    try:
+        _native(request, "redeem", 35)
+        data = await _body(request, {"challenge", "proof", "signature"})
+    except control.ControlError as exc:
+        return _json({"error": exc.code}, exc.status)
+    return await run_in_threadpool(_api_operation, control.redeem, data["challenge"],
+                                   data["proof"], data["signature"])
+
+
+@router.post(API + "/renewal-start")
+async def renewal_start(request: Request):
+    try:
+        _native(request, "renewal-start", 20)
+        data = await _body(request, {"device_id"})
+    except control.ControlError as exc:
+        return _json({"error": exc.code}, exc.status)
+    return await run_in_threadpool(_api_operation, control.renewal_start, data["device_id"])
+
+
+@router.post(API + "/renewal-finish")
+async def renewal_finish(request: Request):
+    try:
+        _native(request, "renewal-finish", 30)
+        data = await _body(request, {"device_id", "challenge", "signature"})
+    except control.ControlError as exc:
+        return _json({"error": exc.code}, exc.status)
+    return await run_in_threadpool(_api_operation, control.renewal_finish, data["device_id"],
+                                   data["challenge"], data["signature"])
+
+
 @router.get(API + "/snapshot")
 def snapshot(request: Request):
     try:
@@ -205,12 +248,16 @@ def _device_read(request, user, db, challenge, result=""):
     error = MESSAGES.get(result, "")
     state = "expired"
     available = False
+    persistent = False
+    device_label = ""
     if not _durable():
         error = MESSAGES["unavailable"]
     else:
         try:
             row = control.get_challenge(db, challenge)
             state = row.state
+            persistent = bool(row.device_key)
+            device_label = row.device_label or ""
             available = row.state == "pending" and row.attempts < control.MAX_ATTEMPTS
             if row.state == "pending" and row.attempts >= control.MAX_ATTEMPTS:
                 error = MESSAGES["locked"]
@@ -218,7 +265,8 @@ def _device_read(request, user, db, challenge, result=""):
             error = MESSAGES.get(exc.code, MESSAGES["expired"])
         except SQLAlchemyError:
             error = MESSAGES["unavailable"]
-    return _page(request, user, security=False, available=available, challenge=challenge, state=state, error=error)
+    return _page(request, user, security=False, available=available, challenge=challenge, state=state,
+                 error=error, persistent=persistent, device_label=device_label)
 
 
 @router.get(DEVICE, response_class=HTMLResponse)
@@ -268,15 +316,20 @@ def security(request: Request, revoked: bool = False):
         if isinstance(owner, RedirectResponse):
             return owner
         count = None
+        devices = []
         try:
             if _durable():
                 count = db.scalar(select(func.count()).select_from(control.MobileControlSession).where(
                     control.MobileControlSession.owner_id == owner.id,
                     control.MobileControlSession.expires_at > utcnow(),
                 ))
+                devices = list(db.scalars(select(control.MobileControlDevice).where(
+                    control.MobileControlDevice.owner_id == owner.id,
+                ).order_by(control.MobileControlDevice.last_seen.desc())))
+
         except SQLAlchemyError:
             pass
-        return _page(request, owner, security=True, count=count, revoked=revoked)
+        return _page(request, owner, security=True, count=count, devices=devices, revoked=revoked)
 
 
 @router.post(SECURITY)
@@ -292,3 +345,24 @@ def revoke_all(request: Request, csrf_token: str = Form(..., max_length=200), co
             raise HTTPException(503, MESSAGES["unavailable"])
         control.revoke_all(db, owner.id)
     return RedirectResponse(SECURITY + "?revoked=true", status_code=303, headers=PRIVATE)
+
+
+@router.post(SECURITY + "/revoke-device")
+def revoke_device(request: Request, csrf_token: str = Form(..., max_length=200),
+                  device_id: str = Form(..., min_length=64, max_length=64),
+                  confirm: str = Form(..., max_length=16)):
+    if confirm != "revoke":
+        raise HTTPException(422, "Подтвердите отзыв устройства")
+    with session_factory()() as db:
+        owner = _owner(request, db, SECURITY)
+        if isinstance(owner, RedirectResponse):
+            return owner
+        verify_csrf(request, csrf_token)
+        if not _durable():
+            raise HTTPException(503, MESSAGES["unavailable"])
+        try:
+            control.revoke_device(db, owner.id, device_id)
+            db.commit()
+        except control.ControlError as exc:
+            raise HTTPException(exc.status, exc.code) from None
+    return RedirectResponse(SECURITY, status_code=303, headers=PRIVATE)

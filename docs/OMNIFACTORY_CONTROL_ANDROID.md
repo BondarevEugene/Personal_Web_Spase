@@ -102,3 +102,17 @@ and financial/privileged step-up must remain separate, revocable and scoped;
 do not transmit raw keys in URLs or store them in the app. Never use the
 GEN-OS pilot key as an OmniFactory credential. Provider configuration and a
 separate tested release are required before these methods appear as active.
+
+### Control 0.3.0 — доверенные устройства
+Первое сопряжение подтверждается владельцем в браузере одноразовым кодом.
+AndroidKeyStore создаёт отдельный неэкспортируемый EC P-256 ключ приложения.
+Сервер связывает отпечаток публичного ключа SHA-256 с аккаунтом и названием
+устройства; IMEI, SIM и аппаратные идентификаторы не запрашиваются.
+Краткая access-сессия по-прежнему действует час. При перезапуске/истечении
+приложение подписывает новый одноразовый серверный nonce (2 минуты) и получает
+новую сессию без пароля и нового кода. Bearer не хранится на диске.
+Права владельца и оператора проверяются при каждом запросе.
+Одно устройство можно отозвать в /account/control-device/security,
+все — там же или через смену пароля/завершение сеансов/восстановление.
+После удаления приложения, отзыва или потери ключа требуется новый вход.
+Control 0.2 остаётся совместимым и использует прежний короткий протокол.
