@@ -207,3 +207,20 @@ GraphQL-запросы; сырые журналы, IP, маршруты и paylo
 [тарифы](https://docs.railway.com/pricing/plans). Живые фиксированные выражения
 RailQL проверены посредством Railway API на OmniFactory; авторизованная
 производственная OAuth-связь приложения не проверялась при разработке.
+
+### Order quality
+Private finance/operator view `/admin/reports/order-quality` uses the
+same signed Food_Porn source, date/size limits, and payment verification as
+unit economics. It shows an actual nested registration cohort
+(new client records -> order created in same period -> verified payment ->
+confirmed send) independently of anonymous daily Telegram action counts.
+Paid order products have a nested readiness/delivery funnel. Acknowledged
+send is not mail read or proof the customer saw the file. Unknown historical
+delivery, incomplete event collection and manual retries are marked explicitly.
+The review queue uses internal thresholds of 30 min/menu, 2 hours/gift,
+48 hours/book after verified payment, not contractual SLA; no deadline
+inferred for older collage records. Latency p50 and p90 use measured
+payment-to-send records only (shown sample count), not AI generation time.
+Gift mutable timestamp isn't used for latency. Exports contain pseudonyms
+and counters, never customer/order/provider identifiers. No retry, resend,
+payment or ledger write from this report.

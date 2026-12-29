@@ -1,0 +1,3 @@
+.rc-quality-funnel progress,.rc-economics-card progress{display:block;width:100%;height:10px;accent-color:#abdcd3;margin:4px 0 12px}
+.rc-quality-stage{display:flex;align-items:center;justify-content:space-between;gap:12px;line-height:1.36;color:var(--rc-muted);font-size:.86rem}
+.rc-quality-stage strong{font-size:1.05rem;color:var(--rc-text);font-variant-numeric:tabular-nums}
