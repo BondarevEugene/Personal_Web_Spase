@@ -124,6 +124,7 @@ def test_quality_browser(db_ready, monkeypatch):  # noqa: F811
                 page.locator('input[name="first"]').fill("2026-01-01")
                 page.locator('input[name="last"]').fill("2026-01-31")
                 page.get_by_role("button", name="Проверить качество").click()
+                page.get_by_text("Очередь внимания", exact=True).wait_for(state="visible", timeout=10000)
                 assert page.get_by_text("Очередь внимания", exact=True).is_visible()
                 assert page.locator(".rc-quality-funnel progress").count() == 4
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
