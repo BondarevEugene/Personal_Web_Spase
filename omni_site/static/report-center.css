@@ -48,3 +48,8 @@
 .rc-bank-axis{display:flex;justify-content:space-between;gap:8px;color:var(--rc-muted);font-size:.78rem}
 @media(max-width:760px){.rc-bank-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:540px){.rc-bank-form,.rc-bank-actions{grid-template-columns:minmax(0,1fr)}}
+
+.rc-sre-bars{display:flex;align-items:stretch;gap:2px;height:142px;padding:8px 4px;background:#192b38;border-radius:8px;overflow:hidden}
+.rc-sre-bars>div{display:flex;align-items:end;flex:1;min-width:1px;background:#192b38}
+.rc-sre-bars span{display:block;background:#abdcd3;width:100%;border-radius:2px 2px 0 0}
+.rc-sre-bars .rc-sre-gap{background:repeating-linear-gradient(45deg,#3c4550,#3c4550 2px,#192b38 2px,#192b38 4px)}

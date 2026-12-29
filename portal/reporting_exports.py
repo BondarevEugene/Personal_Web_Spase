@@ -96,7 +96,7 @@ def xlsx_bytes(period: Period, tables: list[Table]):
                     cell.value = str(value)
                     cell.data_type = "s"
                 elif isinstance(value, Decimal):
-                    cell.number_format = "#,##0.00"
+                    cell.number_format = "#,##0.0000" if value.as_tuple().exponent == -4 else "#,##0.00"
                 elif isinstance(value, int):
                     cell.number_format = "#,##0"
                 cell.alignment = Alignment(wrap_text=True, vertical="top")

@@ -1,7 +1,7 @@
 {% extends "operator_console.html" %}
 {% block section_key %}analytics{% endblock %}
 {% block title %}{{ title }} · OmniFactory{% endblock %}
-{% block assets %}<link rel="stylesheet" href="/studio-assets/report-center.css?v=3">{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/report-center.css?v=4">{% endblock %}
 {% block content %}
 <div class="report-center">
   <header class="rc-head">
@@ -79,7 +79,7 @@
     </div>
   </section>
   <nav class="rc-links" aria-label="Первоисточники">
-    <a href="/admin/management">Операционная панель ↗</a><a href="/admin/fleet">Сервисы и боты ↗</a>
+    {% if owner_observability %}<a href="/admin/reports/railway">Эксплуатация и затраты Railway ↗</a>{% endif %}<a href="/admin/management">Операционная панель ↗</a><a href="/admin/fleet">Сервисы и боты ↗</a>
     <a href="/support/growth">CRM ↗</a>
     {% if finance_enabled %}<a href="/admin/finance">Финансы ботов ↗</a><a href="/admin/analytics">Бухгалтерский реестр ↗</a><a href="/admin/reports/bank-reconciliation">Сверка выписки ↗</a><a href="/support/growth/campaigns">Маркетинг ↗</a>{% endif %}
   </nav>
