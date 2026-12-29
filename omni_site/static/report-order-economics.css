@@ -1,0 +1,9 @@
+.rc-economics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0}
+.rc-economics-card{border:1px solid var(--rc-border);border-radius:10px;background:var(--rc-panel);padding:14px;min-width:0}
+.rc-economics-card h3{font-size:1rem;margin:0 0 10px;color:var(--rc-accent)}
+.rc-economics-card dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 12px;margin:0}
+.rc-economics-card dt{font-size:.82rem;color:var(--rc-muted);margin:0}
+.rc-economics-card dd{font-size:1.09rem;font-weight:650;margin:0 0 7px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.rc-economics-card progress{width:100%;height:12px;accent-color:#abdcd3;border-radius:7px}
+.rc-economics-card .rc-risk{color:#f4bfaa}
+@media(max-width:650px){.rc-economics-grid{grid-template-columns:minmax(0,1fr)}}

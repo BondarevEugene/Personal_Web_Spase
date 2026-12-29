@@ -81,7 +81,7 @@
   <nav class="rc-links" aria-label="Первоисточники">
     {% if owner_observability %}<a href="/admin/reports/railway">Эксплуатация и затраты Railway ↗</a>{% endif %}<a href="/admin/management">Операционная панель ↗</a><a href="/admin/fleet">Сервисы и боты ↗</a>
     <a href="/support/growth">CRM ↗</a>
-    {% if finance_enabled %}<a href="/admin/finance">Финансы ботов ↗</a><a href="/admin/analytics">Бухгалтерский реестр ↗</a><a href="/admin/reports/bank-reconciliation">Сверка выписки ↗</a><a href="/support/growth/campaigns">Маркетинг ↗</a>{% endif %}
+    {% if finance_enabled %}<a href="/admin/finance">Финансы ботов ↗</a><a href="/admin/analytics">Бухгалтерский реестр ↗</a><a href="/admin/reports/bank-reconciliation">Сверка выписки ↗</a><a href="/admin/reports/order-economics">Экономика заказов ↗</a><a href="/support/growth/campaigns">Маркетинг ↗</a>{% endif %}
   </nav>
   {% if not finance_enabled %}<aside class="rc-notice">Финансовые суммы и бухгалтерские данные доступны только пользователям с финансовой ролью. Они не попадут в этот отчёт и выгрузки.</aside>{% endif %}
   <div class="rc-drill"><p class="rc-kicker">03 / EVIDENCE</p><h2>Доказательства и детализация</h2><p>Откройте таблицу, чтобы проверить исходные значения, методику и период.</p></div>

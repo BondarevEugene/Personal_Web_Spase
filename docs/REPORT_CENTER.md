@@ -147,6 +147,30 @@ navigation. Production source credentials and real finance amounts are not used.
 (начальный/конечный остатки и построчное сопоставление). OmniFactory не является
 бухгалтерским пакетом и не считает совпадение завершённой сверкой без оператора.
 
+### Order economics (Food_Porn / Little Legend)
+
+The private finance role opens `/admin/reports/order-economics`. It reads
+`/internal/omni/v1/order-economics` from the existing configured Food_Porn
+finance source with the same timestamped HMAC. Select 1–90 Kyiv calendar days,
+maximum 500 orders; the cohort is by creation, with evidence as of the new
+query, not payment-period cash flow. All orders in the bounded cohort are
+included in the export; opaque references are scoped to the finance key.
+
+Menu and gift cost records are local usage/fallback estimates, with stored
+USD/UAH rate (potential fallback). Little Legend shows independently
+confirmed writer-job USD receipts and missing reconciliations. Unknown
+amounts remain blank; no currency conversion or combined total. Stars are
+not UAH. Verified gross receipt is not net settlement. Fees are not part of
+the authenticated WayForPay signature fields in our adapter and are not
+treated as verified fees; refunds and other overheads are not fully linked.
+No accounting register writes, no model calls, no live payment actions.
+
+The optional price scenario uses the maximum recorded AI estimate among at
+least five completed, verified UAH orders with nonambiguous logs, plus
+operator-entered other unit costs, fee percentage and target contribution
+margin. This is a conditional lower price under entered costs, not a tariff
+recommendation or complete profit measure. The system does not change prices.
+
 ## Эксплуатация и затраты Railway
 
 Экран `/admin/reports/railway` доступен только точному владельцу Nexus и оператору.
