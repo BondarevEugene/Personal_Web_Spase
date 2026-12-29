@@ -303,7 +303,152 @@ def test_actual_packaged_screen_and_browser_handoff(db_ready, monkeypatch):  # n
                 page.get_by_role("button", name="Войти", exact=True).wait_for()
                 native.close()
                 web.close()
+                # Native trusted-device bridge double performs real ECDSA signing
+                # against the HTTP API; reloading the WebView must not require a code.
+                import base64
+
+                from cryptography.hazmat.primitives import hashes, serialization
+                from cryptography.hazmat.primitives.asymmetric import ec
+
+                key = ec.generate_private_key(ec.SECP256R1())
+                def encode(raw):
+                    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+                public = encode(key.public_key().public_bytes(
+                    serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo))
+                _, fingerprint = auth.public_key(public)
+                kept = {"exists": False}
+
+                def device_bridge(method, opts):
+                    if method == "identity":
+                        if opts.get("create"):
+                            kept["exists"] = True
+                        if not kept["exists"]:
+                            return {"available": False}
+                        return {"available": True, "device_key": public, "device_id": fingerprint,
+                                "device_label": "Fixture phone"}
+                    if method == "sign":
+                        value = f'omni-control:{opts["purpose"]}:{opts["challenge"]}'.encode()
+                        return {"signature": encode(key.sign(value, ec.ECDSA(hashes.SHA256())))}
+                    if method == "clear":
+                        kept["exists"] = False
+                        return {}
+                    raise AssertionError(method)
+
+                ctx = browser.new_context(viewport={"width": 390, "height": 850}, locale="ru")
+                ctx.expose_function("fixtureTransport", transport)
+                ctx.expose_function("fixtureDevice", device_bridge)
+                ctx.add_init_script(BRIDGE + """
+window.Capacitor.PluginHeaders.push({name:'ControlDevice',methods:[
+{name:'identity',rtype:'promise'},{name:'sign',rtype:'promise'},{name:'clear',rtype:'promise'}]});
+const prior=window.Capacitor.nativePromise;
+window.Capacitor.nativePromise=(plugin,method,opts)=>plugin==='ControlDevice'?
+window.fixtureDevice(method,opts):prior(plugin,method,opts);
+""")
+                page = ctx.new_page()
+                page.goto(local)
+                page.get_by_role("button", name="Войти", exact=True).click()
+                page.locator(".code").wait_for()
+                code = page.locator(".code").inner_text()
+                page.get_by_role("button", name="Открыть браузер").click()
+                page.wait_for_function("Boolean(window.fixtureOpened)")
+                opened = urlsplit(page.evaluate("window.fixtureOpened"))
+                web = browser.new_context(viewport={"width": 390, "height": 850})
+                web.add_cookies([{"name": k, "value": v, "url": origin} for k, v in owner.cookies.items()])
+                owner_page = web.new_page()
+                owner_page.goto(origin + opened.path + "?" + opened.query)
+                owner_page.get_by_label("Код на телефоне").fill(code)
+                owner_page.get_by_text("до отзыва доступа", exact=False).wait_for()
+                owner_page.get_by_role("checkbox").check()
+                owner_page.get_by_role("button", name="Подтвердить устройство").click()
+                owner_page.get_by_text("Доступ подтверждён.", exact=False).wait_for()
+                page.get_by_role("button", name="Завершить вход").click()
+                page.locator(".hero").wait_for()
+                page.reload()
+                page.locator(".hero").wait_for()
+                assert page.evaluate("localStorage.length===0 && sessionStorage.length===0")
+                owner_page.goto(origin + SECURITY)
+                owner_page.get_by_text("Fixture phone", exact=False).wait_for()
+                owner_page.locator('form[action$="/revoke-device"] input[type="checkbox"]').check()
+                owner_page.get_by_role("button", name="Отвязать устройство").click()
+                page.reload()
+                page.get_by_role("button", name="Войти", exact=True).wait_for()
+                ctx.close()
+                web.close()
         finally:
             server.should_exit = True
             thread.join(5)
             static.shutdown()
+
+
+def test_persistent_device_pair_renew_revoke(db_ready, monkeypatch):  # noqa: F811
+    import base64
+    from datetime import timedelta
+
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    from portal.models import PortalSession, utcnow
+
+    def enc(raw):
+        return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    wrong_key = ec.generate_private_key(ec.SECP256R1())
+    public = enc(key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo))
+    _, device_id = auth.public_key(public)
+
+    def signed(purpose, challenge, signer=key):
+        return enc(signer.sign(f"omni-control:{purpose}:{challenge}".encode(), ec.ECDSA(hashes.SHA256())))
+
+    owner = _owner(monkeypatch)
+    guest = TestClient(app)
+    pair = guest.post(API + "/device-start-v2", headers=MARKER, json={
+        "proof_sha256": auth.digest(PROOF), "device_key": public, "device_label": "Test Android",
+    }).json()
+    assert "до отзыва доступа" in owner.get(DEVICE + "?request=" + pair["challenge"]).text
+    _approve(owner, pair)
+    data = {"challenge": pair["challenge"], "proof": PROOF}
+    assert _redeem(guest, pair).status_code == 422
+    assert guest.post(API + "/device-redeem-v2", headers=MARKER, json={
+        **data, "signature": signed("pair", pair["challenge"], wrong_key),
+    }).status_code == 403
+    grant = guest.post(API + "/device-redeem-v2", headers=MARKER, json={
+        **data, "signature": signed("pair", pair["challenge"]),
+    })
+    assert grant.status_code == 200, grant.text
+    token = grant.json()["token"]
+    with session_factory()() as db:
+        device = db.get(auth.MobileControlDevice, device_id)
+        assert device is not None and device.public_key == public
+        web = db.get(PortalSession, device.browser_session_hash)
+        web.expires_at = utcnow() - timedelta(seconds=1)
+        db.commit()
+    assert guest.get(API + "/snapshot", headers=_headers(token)).status_code == 200
+    with session_factory()() as db:
+        session = db.get(auth.MobileControlSession, auth.digest(token))
+        session.expires_at = utcnow() - timedelta(seconds=1)
+        db.commit()
+    assert guest.get(API + "/snapshot", headers=_headers(token)).status_code == 401
+    renew = guest.post(API + "/renewal-start", headers=MARKER, json={"device_id": device_id})
+    assert renew.status_code == 200
+    challenge = renew.json()["challenge"]
+    assert guest.post(API + "/renewal-start", headers=MARKER, json={"device_id": device_id}).json()["challenge"] == challenge
+    payload = {"device_id": device_id, "challenge": challenge, "signature": signed("renew", challenge)}
+    assert guest.post(API + "/renewal-finish", headers=MARKER, json={
+        **payload, "signature": signed("renew", challenge, wrong_key),
+    }).status_code == 403
+    resumed = guest.post(API + "/renewal-finish", headers=MARKER, json=payload)
+    assert resumed.status_code == 200
+    assert guest.post(API + "/renewal-finish", headers=MARKER, json=payload).status_code in (409, 410)
+    token2 = resumed.json()["token"]
+    assert guest.get(API + "/snapshot", headers=_headers(token2)).status_code == 200
+    assert guest.get(API + "/snapshot", headers=_headers(token)).status_code == 401
+    # Sign in again in the browser; individual revoke is owner/CSRF gated.
+    with session_factory()() as db:
+        row = db.get(auth.MobileControlDevice, device_id)
+        assert row is not None
+        # server-side security invalidation revokes the key and all its tokens.
+        auth.revoke_device(db, row.owner_id, device_id)
+        db.commit()
+    assert guest.get(API + "/snapshot", headers=_headers(token2)).status_code == 401
+    assert guest.post(API + "/renewal-start", headers=MARKER, json={"device_id": device_id}).status_code == 401

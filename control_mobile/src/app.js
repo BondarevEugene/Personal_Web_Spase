@@ -5,9 +5,12 @@ import {ORIGIN,API,TABS,safeUrl,deviceUrl,pairing,session,sanitizeSnapshot,demoS
 import {words} from './copy.js';
 import releaseVersion from '../release-version.json';
 const ControlRelease=registerPlugin('ControlRelease');
+const ControlDevice=registerPlugin('ControlDevice');
 const root=document.getElementById('root'),shield=document.getElementById('shield');
 const native=Capacitor.isNativePlatform();
+const deviceKeyAvailable=()=>native&&Capacitor.isPluginAvailable('ControlDevice');
 let lang=['ru','uk','en'].includes(navigator.language.slice(0,2))?navigator.language.slice(0,2):'ru';
+let trusted=null;
 let token='',expiry=0,device=null,data=null,demo=false,busy=false,error='',tab='overview',background=0,generation=0,timer,updateState={kind:'unknown'};
 const t=k=>words(lang,k);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -76,9 +79,9 @@ function clear(message=''){
 }
 async function api(path,method='GET',body){
  if(!native)throw Error('native_only');
- if(!['device-start','device-redeem','snapshot','logout','release'].includes(path))throw Error('invalid');
+ if(!['device-start','device-redeem','device-start-v2','device-redeem-v2','renewal-start','renewal-finish','snapshot','logout','release'].includes(path))throw Error('invalid');
  const headers={'X-Omni-Control':'1','Accept':'application/json','Content-Type':'application/json'};
- if(token)headers.Authorization='Bearer '+token;
+ if(token&&!path.startsWith('renewal-'))headers.Authorization='Bearer '+token;
  let r;
  try{r=await CapacitorHttp.request({url:ORIGIN+API+'/'+path,method,headers,data:body,responseType:'json',disableRedirects:true,connectTimeout:8000,readTimeout:15000})}catch{throw Error('offline')}
  if(path==='release'&&r.status===404&&r.data?.error==='no_release')return null;
@@ -92,14 +95,22 @@ async function api(path,method='GET',body){
 }
 async function run(task){
  if(busy)return;const g=generation;busy=true;error='';render();
- try{await task(g)}catch(e){if(g!==generation)return;const code=['offline','invalid','native_only','pending','forbidden','expired','used','locked','too_many_sessions','retry','unavailable'].includes(e.message)?e.message:'invalid';if(token&&['forbidden','expired'].includes(code))clear('expired');else error=code}
+ try{await task(g)}catch(e){if(g!==generation)return;const code=['offline','invalid','native_only','pending','forbidden','expired','used','locked','too_many_sessions','retry','unavailable'].includes(e.message)?e.message:'invalid';if(token&&['forbidden','expired'].includes(code)){trusted=null;clear('expired');}else error=code}
  finally{if(g===generation){busy=false;render()}}
 }
 async function refresh(g){
  if(demo){data=demoSnapshot();return}
- if(Date.now()>=expiry){clear('expired');return}
+ if(Date.now()>=expiry){
+  if(!trusted){clear('expired');return}
+  await renew(g);
+ }
+ if(g!==generation)return;
  data=null;
- const next=sanitizeSnapshot(await api('snapshot'));
+ let raw;
+ try{raw=await api('snapshot')}catch(e){
+  if(trusted&&['expired','forbidden'].includes(e.message)){await renew(g);if(g!==generation)return;raw=await api('snapshot')}else throw e;
+ }
+ const next=sanitizeSnapshot(raw);
  if(g===generation){data=next;await checkUpdates(g);}
 }
 async function checkUpdates(g){
@@ -107,19 +118,58 @@ async function checkUpdates(g){
  if(!native||!Capacitor.isPluginAvailable('ControlRelease'))return;
  try{const installed=installedInfo(await ControlRelease.installedInfo());const offer=await api('release');if(g===generation)updateState=checkOffer(offer,installed)}catch(e){if(g===generation&&['forbidden','expired'].includes(e.message))clear('expired')}
 }
+function keyIdentity(value){
+ if(!value||value.available!==true||typeof value.device_id!=='string'||!(/^[a-f0-9]{64}$/.test(value.device_id))||
+ typeof value.device_key!=='string'||!(/^[A-Za-z0-9_-]{100,180}$/.test(value.device_key))||
+ typeof value.device_label!=='string'||value.device_label.length<1||value.device_label.length>80)throw Error('invalid');
+ return value;
+}
+async function sign(purpose,challenge){
+ if(!/^[A-Za-z0-9_-]{32}$/.test(challenge))throw Error('invalid');
+ const reply=await ControlDevice.sign({purpose,challenge});
+ if(typeof reply.signature!=='string'||!(/^[A-Za-z0-9_-]{80,120}$/.test(reply.signature)))throw Error('invalid');
+ return reply.signature;
+}
+function installGrant(grant){
+ token=grant.token;expiry=Date.now()+grant.expires_in*1000;
+ clearTimeout(timer);
+ timer=setTimeout(()=>{if(!busy&&trusted)run(refresh);else if(!trusted)clear('expired')},Math.max(1000,grant.expires_in*1000+100));
+}
+async function renew(g){
+ if(!trusted)throw Error('expired');
+ const {challenge}=await api('renewal-start','POST',{device_id:trusted.device_id});
+ const signature=await sign('renew',challenge);
+ const grant=session(await api('renewal-finish','POST',{device_id:trusted.device_id,challenge,signature}));
+ if(g===generation)installGrant(grant);
+}
+async function restore(g){
+ if(!deviceKeyAvailable())return;
+ const value=await ControlDevice.identity({create:false});
+ if(value?.available!==true)return;
+ trusted=keyIdentity(value);
+ try{await renew(g);if(g===generation)await refresh(g)}catch(e){
+  if(['forbidden','expired'].includes(e.message)){trusted=null;clear('expired');return}
+  throw e;
+ }
+}
 const randomProof=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 async function start(g){
  const proof=randomProof();
  const h=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(proof))),b=>b.toString(16).padStart(2,'0')).join('');
- const pair=pairing(await api('device-start','POST',{proof_sha256:h}));
- if(g===generation)device={...pair,proof,deadline:Date.now()+pair.expires_in*1000};
+ let identity=null;
+ if(deviceKeyAvailable())identity=keyIdentity(await ControlDevice.identity({create:true}));
+ const pair=pairing(await api(identity?'device-start-v2':'device-start','POST',identity?
+  {proof_sha256:h,device_key:identity.device_key,device_label:identity.device_label}:{proof_sha256:h}));
+ if(g===generation)device={...pair,proof,identity,deadline:Date.now()+pair.expires_in*1000};
 }
 async function finish(g){
  if(!device||Date.now()>=device.deadline){clear('expired');return}
- const grant=session(await api('device-redeem','POST',{challenge:device.challenge,proof:device.proof}));
+ const paired=device.identity;
+ const body={challenge:device.challenge,proof:device.proof};
+ if(paired)body.signature=await sign('pair',device.challenge);
+ const grant=session(await api(paired?'device-redeem-v2':'device-redeem','POST',body));
  if(g!==generation)return;
- token=grant.token;expiry=Date.now()+grant.expires_in*1000;device=null;
- timer=setTimeout(()=>clear('expired'),grant.expires_in*1000);
+ trusted=paired;installGrant(grant);device=null;
  await refresh(g);
 }
 function open(url){
@@ -138,16 +188,17 @@ root.addEventListener('click',e=>{
  if('refresh'in d){run(refresh);return}
  if('update'in d){if(!demo&&token&&Date.now()<expiry&&updateState.kind==='available')open(updateState.url);return}
  if(d.web){if(demo){error='demo_link';render();return}open(safeUrl(d.web));return}
- if('logout'in d){if(demo){clear();return}run(async()=>{try{if(token)await api('logout','POST');clear()}catch{clear('logout_local')}})}
+ if('logout'in d){if(demo){clear();return}run(async g=>{let message='';try{if(trusted&&Date.now()>=expiry)await renew(g);if(token)await api('logout','POST')}catch{message='logout_local'}finally{if(trusted){try{await ControlDevice.clear()}catch{message='unavailable'}trusted=null}clear(message)}})}
 });
 if(native){
  App.addListener('appStateChange',({isActive})=>{
   if(!isActive){background=Date.now();shield.hidden=false;return}
   shield.hidden=true;
-  if(token&&(Date.now()>=expiry||(background&&Date.now()-background>300000))){clear('expired');return}
+  if(token&&!trusted&&(Date.now()>=expiry||(background&&Date.now()-background>300000))){clear('expired');return}
   if(device&&Date.now()>=device.deadline){clear('expired');return}
-  if(token&&!busy)run(refresh);
+  if((token||trusted)&&!busy)run(refresh);
  }).catch(()=>{});
  App.addListener('backButton',()=>{if(busy)return;if(tab!=='overview'&&(demo||token)){tab='overview';render()}else App.minimizeApp().catch(()=>{})}).catch(()=>{});
 }
 render();
+if(deviceKeyAvailable())run(restore);
