@@ -206,6 +206,25 @@ def test_center_browser_mobile_desktop(db_ready, monkeypatch):  # noqa: F811
                 assert page.get_by_role("heading", name="Расчётный остаток по дням").is_visible()
                 assert page.get_by_role("heading", name="Возможное совпадение", exact=True).is_visible()
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                from portal import reporting_railway as rail
+                from portal import reporting_railway_routes as rail_routes
+
+                with session_factory()() as db:
+                    owner_id = db.scalar(select(Customer.id).where(Customer.username == "creativeowner"))
+                monkeypatch.setenv("OMNI_NEXUS_OWNER_ID", owner_id)
+                monkeypatch.setattr(rail_routes, "authorized_connection", lambda *_: "test-token")
+                def observations(*_):
+                    metrics = {name: rail.Metric() for name in rail.specs(rail.TARGETS["omni"][-1])}
+                    metrics["requests"] = rail.Metric((Decimal(100),), (1767225600,), False, "Измерено")
+                    metrics["errors"] = rail.Metric((Decimal(5),), (1767225600,), False, "Измерено")
+                    return metrics, [], "История недоступна"
+                monkeypatch.setattr(rail_routes, "fetch", observations)
+                page.goto(origin + "/admin/reports?kind=technical")
+                page.get_by_role("link",name="Эксплуатация и затраты Railway ↗").click()
+                page.get_by_role("button",name="Получить показатели").click()
+                assert page.get_by_role("heading",name="Высокая доля ошибок 5xx").is_visible()
+                assert page.get_by_role("heading",name="Ориентир затрат на CPU, RAM и трафик").is_visible()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 page.set_viewport_size({"width":1440,"height":900})
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         finally:

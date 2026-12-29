@@ -170,3 +170,40 @@ least five completed, verified UAH orders with nonambiguous logs, plus
 operator-entered other unit costs, fee percentage and target contribution
 margin. This is a conditional lower price under entered costs, not a tariff
 recommendation or complete profit measure. The system does not change prices.
+
+## Эксплуатация и затраты Railway
+
+Экран `/admin/reports/railway` доступен только точному владельцу Nexus и оператору.
+Шесть явных first-party сервисов: OmniFactory, Numerology Portal/ Bot, GEN-OS,
+Food_Porn, Little Legend. Клиентские BYOC не запрашиваются. Данные запрашиваются
+по кнопке, без сохранения, через прежнюю OAuth-связь владельца; при истёкшем
+токене или недостаточных правах необходимо обновить подключение (без
+автоматического refresh). Перед запросом проверяется принадлежность ресурса
+и после запроса повторно проверяется право и связь. Только фиксированные
+GraphQL-запросы; сырые журналы, IP, маршруты и payload не извлекаются.
+
+- Измерения по выбранному сервису за календарные 1/3/7 дней Киев: количество
+  edge HTTP, 5xx, доля 5xx, p95 по объединённому распределению, error строки,
+  почасовой трафик и максимальное наблюдаемое 5-минутное использование
+  лимита RAM отдельной реплики. Не называются uptime или число инцидентов.
+  Отсутствие HTTP у polling-бота ожидаемо; оценивайте heartbeat и выполнение заказов.
+  Ограничение retention, пустая серия, предупреждение и null не считаются нулём.
+- История до 100 последних deployment-записей явно ограничена; в отчёт попадают
+  только создания за период, статус — актуальный. REMOVED не трактуется как
+  ошибка или подтверждение когда-то успешного релиза. Это не DORA.
+- **Ориентир** стоимости контейнеров в USD до скидок, не счёт провайдера:
+  CPU-секунды × 20 / 2592000; RAM byte-seconds / 2^30 × 10 / 2592000;
+  public egress bytes / 2^30 × 0.05. Тарифы списка Railway, 30-дневный месяц,
+  дата 28.12.2026. Диск, backup, подписка, кредиты, другие поставщики и
+  налоги не включены. При пропуске хотя бы одного из трёх агрегатов итог
+  отсутствует. Не считаем стоимость успешного заказа без той же когорты заказов.
+- Рабочие ориентиры 1% 5xx, 1 с p95, 80% наблюдаемого лимита RAM — повод
+  для диагностики, не договорные SLA; автоматического масштабирования нет.
+  Excel/CSV содержат тот же набор измерений, экспорт создаёт новый снимок.
+
+Источники: [GraphQL RailQL](https://docs.railway.com/integrations/api/query-observability-data),
+[метрики и ретенция](https://docs.railway.com/observability/railql/data-sources),
+[deployment history](https://docs.railway.com/integrations/api/manage-deployments),
+[тарифы](https://docs.railway.com/pricing/plans). Живые фиксированные выражения
+RailQL проверены посредством Railway API на OmniFactory; авторизованная
+производственная OAuth-связь приложения не проверялась при разработке.
