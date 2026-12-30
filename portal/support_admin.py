@@ -57,6 +57,7 @@ def require_operator(request: Request, db) -> Customer:
         raise HTTPException(status_code=401, detail="Sign in to OmniFactory")
     if user.id.lower() not in operator_ids():
         raise HTTPException(status_code=403, detail="Operator access required")
+    request.state.omni_navigation_operator = user
     return user
 
 

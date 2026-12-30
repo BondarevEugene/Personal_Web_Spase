@@ -39,6 +39,7 @@ from portal.models import (
 from portal.nexus import NODES as NEXUS_NODES
 from portal.nexus import NOTICE as NEXUS_NOTICE
 from portal.nexus import is_nexus_owner, run_protocol
+from portal.operator_navigation import operator_nav_permissions
 from portal.platform_roles import RegistrationInvite
 from portal.security import (
     SESSION_COOKIE,
@@ -58,6 +59,7 @@ templates = Jinja2Templates(directory=[
     str(Path(__file__).parent / "templates"),
     str(Path(__file__).resolve().parents[1] / "templates"),
 ])
+templates.env.globals["operator_nav_permissions"] = operator_nav_permissions
 _LOGIN_ATTEMPTS: dict[str, deque[float]] = defaultdict(deque)
 _USERNAME = re.compile(r"^[a-z][a-z0-9._-]{3,29}$")
 _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,189}\.[^@\s]{2,}$")

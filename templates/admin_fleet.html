@@ -1,10 +1,12 @@
 {% extends "operator_console.html" %}{% block section_key %}fleet{% endblock %}{% block title %}Bot Fleet — OmniFactory{% endblock %}{% block content %}
 <div class="ops-service">
+<nav class="ops-local-actions" aria-label="Действия с ботами">
       <a href="/admin/fleet/control">Центр управления ботами ↗</a>
       <a href="/admin/fleet/registry">Реестр ботов ↗</a>
       <a href="/admin/integrations/clients">Обслуживание клиентских ботов ↗</a>
       <a href="/admin/integrations">Облачные интеграции ↗</a>
-      <a href="/admin/bots/api">API · Swagger ↗</a>
+      <a href="/admin/bots/api">Документация API ↗</a>
+</nav>
 <header class="operator-head"><h1>Боты</h1><a href="/admin/swarms">Группы проектов ↗</a></header>
 <section class="ops-module" aria-label="Обзор ботов">
 <div class="grid">{% for label,value in metrics.items() %}<article class="tile"><small>{{ label }}</small><strong>{{ value }}</strong></article>{% endfor %}</div>
@@ -74,11 +76,11 @@
   </div>
   <p>Последний сигнал показывает доступ бота к Telegram API, а не факт обработки заказа.</p>
 </section><section class="ops-module"><h2>Проекты конструктора</h2><p>Это сохранённые проекты, не список запущенных ботов.</p>
-<form method="get" action="/admin/fleet"><label>Project name <input name="q" value="{{ q }}" maxlength="100"></label> <button>Search</button></form>
-<div class="grid">{% for p in projects %}<article class="tile"><b>{{ p.name }}</b><p><small>Account: {{ p.customer_id }}</small></p><small>Project: {{ p.id }}</small><p>Group: {{ p.swarm_name or "Unassigned" }}</p></article>{% else %}<p>No projects registered.</p>{% endfor %}</div>
-<p>Page {{ page_number }} {% if page_number > 1 %}<a href="?page={{ page_number - 1 }}&amp;q={{ q|urlencode }}">Previous</a>{% endif %} {% if has_next %}<a href="?page={{ page_number + 1 }}&amp;q={{ q|urlencode }}">Next</a>{% endif %}</p>
-</section><section class="ops-module"><h2>Сервисы Railway</h2><p>Cached provider observations, not live bot heartbeat. Latest 200 matched bindings.</p>
-<div class="grid">{% for s in services %}<article class="tile"><b>{{ s.name }}</b><p>Provider: {{ s.last_provider_status or "Not checked" }}</p><small>Checked: {{ s.last_checked_at or "Never" }} (UTC)</small><p><small>Account: {{ s.customer_id }}<br>Service: {{ s.service_id }}</small></p></article>{% else %}<p>No matched services.</p>{% endfor %}</div>
-</section><section class="ops-module"><h2>Управление ботами</h2><p>Mini CRM проверяет права в Telegram. Цены, заказы и настройки остаются там.</p><a href="/bots/lab">Open account-scoped Bot Lab</a>
+<form method="get" action="/admin/fleet"><label>Название проекта <input name="q" value="{{ q }}" maxlength="100"></label> <button>Найти</button></form>
+<div class="grid">{% for p in projects %}<article class="tile"><b>{{ p.name }}</b><p><small>Аккаунт: {{ p.customer_id }}</small></p><small>Проект: {{ p.id }}</small><p>Группа: {{ p.swarm_name or "Без группы" }}</p></article>{% else %}<p>Нет сохранённых проектов.</p>{% endfor %}</div>
+<p>Страница {{ page_number }} {% if page_number > 1 %}<a href="?page={{ page_number - 1 }}&amp;q={{ q|urlencode }}">Назад</a>{% endif %} {% if has_next %}<a href="?page={{ page_number + 1 }}&amp;q={{ q|urlencode }}">Далее</a>{% endif %}</p>
+</section><section class="ops-module"><h2>Сервисы Railway</h2><p>Последние сохранённые статусы Railway, а не текущая активность ботов. Показано до 200 подключений.</p>
+<div class="grid">{% for s in services %}<article class="tile"><b>{{ s.name }}</b><p>Статус: {{ s.last_provider_status or "Не проверялся" }}</p><small>Проверено: {{ s.last_checked_at or "Нет проверки" }} (UTC)</small><p><small>Аккаунт: {{ s.customer_id }}<br>Сервис: {{ s.service_id }}</small></p></article>{% else %}<p>Нет связанных сервисов.</p>{% endfor %}</div>
+</section><section class="ops-module"><h2>Управление ботами</h2><p>Mini CRM проверяет права в Telegram. Цены, заказы и настройки остаются там.</p><a href="/bots/lab">Открыть конструктор ботов</a>
 </section></div>
 {% endblock %}
