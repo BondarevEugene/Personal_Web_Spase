@@ -1,0 +1,110 @@
+/* Operational typography at normal browser zoom. No page zoom, transform or
+   root font-size override. Desktop density is independent of touch targets. */
+body.ops {
+  --work-title: clamp(1.5rem, 1.7vw, 1.875rem);
+  --work-section: 1.125rem;
+  --work-body: .875rem;
+  --work-note: .8125rem;
+  --work-kpi: 1.375rem;
+  --work-panel: 12px;
+  --work-gap: 10px;
+  --work-control: 36px;
+  font-size: var(--work-body);
+  line-height: 1.45;
+}
+.ops[data-density="comfortable"] {
+  --work-title: clamp(1.75rem, 2vw, 2.125rem);
+  --work-section: 1.25rem;
+  --work-body: .9375rem;
+  --work-note: .875rem;
+  --work-kpi: 1.625rem;
+  --work-panel: 18px;
+  --work-gap: 15px;
+  --work-control: 44px;
+}
+.ops .ops-density-toggle {
+  min-height: var(--work-control); padding: 5px 9px; border: 1px solid var(--stroke);
+  background: var(--raised); color: var(--ink); border-radius: 7px; font: inherit;
+  font-size: var(--work-note); cursor: pointer; text-align: left;
+}
+.ops .ops-top .ops-density-toggle { margin-inline-start: auto }
+.ops .operator-head h1,
+.ops :is(.rc-head,.bp-hero,.bc,.bd-head,.ch-intro,.mr-head,.mrs) h1 {
+  font-size: var(--work-title); line-height: 1.18; letter-spacing: -.025em;
+  margin: 0 0 5px; font-weight: 680; overflow-wrap: anywhere;
+}
+.ops :is(.rc-flow,.rc-filter,.rc-delivery,.rc-decision-head,.rc-drill,.bp,.bc,.bd-panel,.mr-panel,.ch-panel,.mrs-hero) h2 {
+  font-size: var(--work-section); line-height: 1.3; margin: 0 0 5px;
+}
+.ops :is(.report-center,.bp,.bc,.bd,.mr,.ch,.acc) { gap: var(--work-gap) }
+.ops :is(.rc-head,.rc-filter,.rc-delivery,.rc-table,.rc-flow,.rc-decisions,.bp-hero,.bp-section,.bc-card,.bc-hero,.bd-head,.bd-panel,.ch-intro,.ch-panel,.ch-resource,.mr-head,.mr-panel,.ops-module) {
+  padding: var(--work-panel); border-radius: 10px;
+}
+.ops :is(.rc-flow,.rc-decisions) { gap: var(--work-gap) }
+.ops :is(.rc-head,.rc-flow,.rc-filter,.rc-delivery,.rc-decision-head) p {
+  margin-block: 3px; line-height: 1.45; font-size: var(--work-body);
+}
+.ops :is(.rc-kicker,.rc-note,.rc-badge,.rc-count,.rc-basis,.rc-delivery small,.rc-kpis span,.rc-kpis small,.finance-note,.finance-statement-notes,.finance-kicker,.bp-eyebrow) {
+  font-size: var(--work-note); line-height: 1.4;
+}
+.ops :is(.rc-kpis strong,.rc-status-strip strong,.bp-stats dd) { font-size: var(--work-kpi); line-height: 1.25 }
+.ops :is(.rc-kpis article,.rc-status-strip>div,.rc-decision,.rc-flow-grid article,.bp-grid div,.fleet-map-node,.fleet-map-hub,.finance-table-card) { padding: var(--work-panel); border-radius: 8px }
+.ops .rc-kpis { gap: 8px }
+.ops .rc-form { margin-block: 8px; gap: 8px }
+.ops .rc-form label { font-size: var(--work-note) }
+.ops :is(.rc-scroll table,.finance-table-scroll table,.finance-statement-table) { font-size: var(--work-body); line-height: 1.35 }
+.ops :is(.rc-scroll,.finance-table-scroll,.finance-statement-table) :is(th,td) { padding-block: 7px; }
+.ops :is(.rc-links,.rc-buttons,.rc-presets,.rc-tabs,.bp-actions,.bp-jumps) a {
+  font-size: var(--work-note); min-height: var(--work-control); padding: 6px 10px;
+}
+.ops :is(.rc-form,.finance-filters,.acc-filter,.acc-entry-form) :is(input:not([type="checkbox"]),select,button) {
+  min-height: var(--work-control); font-size: var(--work-body); padding-block: 6px;
+}
+.ops .rc-custom summary,.ops .finance-fold summary { min-height: var(--work-control); padding-block: 6px }
+.ops .rc-decision h4 { font-size: 1rem }
+.ops .rc-decision footer { padding-top: 8px }
+.ops .rc-decision footer a { min-height: var(--work-control); padding: 6px 9px }
+.ops .rc-decision .rc-next { padding: 7px }
+.ops .bp { width: 100%; max-width: none }
+.ops .bp-back { min-height: var(--work-control) }
+.ops .bp p { margin-block: 5px; line-height: 1.45 }
+.ops .bp-grid { gap: 8px }
+.ops .bp-grid dt,.ops .bp small { font-size: var(--work-note) }
+.ops .finance-statement { margin-block: 8px }
+.ops .finance-statement-header { padding: 9px 12px }
+.ops .finance-statement-notes { padding: 6px 12px }
+.ops .fleet-map-branches { gap: 12px }
+.ops .fleet-map-node { margin-bottom: 8px }
+.ops .fleet-map-hub p,.ops .fleet-map-node p { margin-top: 4px }
+.ops .stars-center .rc-form:not(.rc-bank-form) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); max-width: 58rem;
+}
+.ops .stars-center .rc-flow > .rc-filter { padding: 10px }
+.ops .stars-center .rc-kpis { grid-template-columns: repeat(auto-fit, minmax(min(100%,160px),1fr)) }
+
+@media (min-width:960px) {
+  .ops .ops-frame { grid-template-columns: 168px minmax(0,1fr) }
+  .ops .ops-main { padding: 12px 14px 14px }
+  .ops .ops-top { min-height: 78px; padding-block: 9px; gap: 6px }
+  .ops .ops-top .ops-density-toggle { margin-inline-start: 0 }
+  .ops .ops-nav { padding: 6px; gap: 2px }
+  .ops .ops-nav a { min-height: var(--work-control); font-size: var(--work-note) }
+  .ops .ops-footer { min-height: 34px }
+}
+@media (max-width:959px) {
+  body.ops { --work-control:44px; --work-panel:12px; --work-title:1.5rem; --work-section:1.125rem }
+  .ops[data-density="comfortable"] { --work-panel:15px; --work-title:1.75rem; --work-section:1.25rem }
+  .ops .ops-density-toggle { min-height:44px; padding-inline:8px; flex:none }
+  .ops .ops-top { flex-wrap:wrap; gap:5px 10px; padding-block:5px }
+  .ops .ops-top .ops-crumb { order:3; width:100%; padding-bottom:2px }
+  .ops :is(.rc-form,.finance-filters,.acc-filter,.acc-entry-form) :is(input:not([type="checkbox"]),select) { font-size:1rem }
+}
+@media(max-width:540px) {
+  .ops .stars-center .rc-form { grid-template-columns:minmax(0,1fr) }
+  .ops .rc-kpis strong { font-size:1.25rem }
+  .ops :is(.rc-scroll,.finance-table-scroll) { overflow-x:auto; max-width:100% }
+}
+.ops .stars-center .rc-filter h3 { margin: 0 0 7px; font-size: 1rem; line-height:1.3 }
+.ops .stars-center .rc-kpis article { padding: 9px 10px }
+.ops .stars-center .rc-custom summary { min-height: var(--work-control) }
+.ops .stars-center .rc-flow { gap: 8px }

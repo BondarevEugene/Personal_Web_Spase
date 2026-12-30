@@ -76,3 +76,30 @@
 .account-project-row strong{color:#eef5ff;overflow-wrap:anywhere}
 .account-project-row small{color:#a8c1d9;font-size:11px}
 @media(max-width:830px){.account-project-grid{grid-template-columns:1fr}}
+
+/* Client cabinet and authentication: use working-scale type instead of landing-page hero sizes.
+   Public marketing pages do not have the account-app class. */
+body.account-app .account-auth-main {
+  gap:clamp(20px,4vw,64px);padding-top:clamp(24px,4vw,56px);padding-bottom:48px
+}
+body.account-app .account-auth-copy h1,
+body.account-app .account-dashboard h1 {font-size:clamp(26px,3vw,38px);line-height:1.15;letter-spacing:-.035em;margin:10px 0 14px}
+body.account-app .account-auth-copy p,body.account-app .account-dashboard-lede {font-size:14px;line-height:1.5}
+body.account-app .account-auth-points {margin-top:18px;gap:9px}
+body.account-app .account-auth-card,body.account-app .account-panel {padding:clamp(14px,1.65vw,22px);border-radius:12px}
+body.account-app .account-auth-card h2,body.account-app .account-panel h2 {font-size:clamp(18px,1.65vw,23px);line-height:1.27;margin:7px 0 12px}
+body.account-app .account-auth-card form,body.account-app .account-panel form {gap:12px}
+body.account-app .account-dashboard {padding-top:20px;padding-bottom:48px}
+body.account-app .account-kpis {margin:16px 0;gap:10px}
+body.account-app .account-kpis article {padding:12px;gap:6px}
+body.account-app .account-kpis strong {font-size:21px}
+body.account-app .account-panel h3 {font-size:16px;margin:15px 0 9px}
+body.account-app .account-dashboard-grid {gap:12px}
+body.account-app .account-project-grid {gap:12px;margin-top:14px}
+body.account-app .account-project-grid>div {padding:12px;gap:9px}
+body.account-app .account-ticket {padding:11px 13px}
+body.account-app .account-empty {padding:12px}
+@media(max-width:650px){
+ body.account-app .account-auth-main {padding-top:24px;gap:20px}
+ body.account-app .account-auth-card input,body.account-app .account-panel input:not([type=checkbox]),body.account-app .account-panel select {font-size:16px;min-height:44px}
+}
