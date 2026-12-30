@@ -17,6 +17,7 @@ from portal import reporting_stars as s
 from portal.bot_finance import Source
 from portal.db import session_factory
 from portal.models import Customer
+from portal.routes import _workspace_login_target
 from server import app
 
 
@@ -87,7 +88,7 @@ def test_dashboard(db_ready, monkeypatch):  # noqa: F811
         return [], {"state": "not_configured"}
     monkeypatch.setattr(routes, "read", fake_read)
     guest = TestClient(app)
-    assert guest.get(routes.PATH, follow_redirects=False).status_code in (401, 303)
+    assert guest.get(routes.PATH, follow_redirects=False).status_code == 303
     client = finance(monkeypatch)
     assert client.get(routes.PATH).status_code == 403
     with session_factory()() as db:
@@ -102,3 +103,34 @@ def test_dashboard(db_ready, monkeypatch):  # noqa: F811
     assert called == [True]
     assert client.get(routes.PATH + "?usd_uah=NaN").status_code == 422
     assert client.post(routes.PATH).status_code == 405
+
+
+def test_stars_login_restores_exact_protected_page(db_ready, monkeypatch):  # noqa: F811
+    finance(monkeypatch)
+    with session_factory()() as db:
+        uid = db.scalar(select(Customer.id).where(Customer.username == "creativeowner"))
+    monkeypatch.setenv("OMNI_NEXUS_OWNER_ID", uid)
+    paths = (
+        "/admin/reports/stars",
+        "/admin/fleet/food_porn/passport/stars",
+        "/admin/fleet/numerologicsbot/passport/stars",
+    )
+    for path in paths:
+        guest = TestClient(app)
+        challenge = guest.get(path + "?refresh=1&next=https://bad.invalid", follow_redirects=False)
+        assert challenge.status_code == 303
+        assert challenge.headers["location"] == "/account/login?next=" + path
+        form = guest.get(challenge.headers["location"])
+        assert form.status_code == 200
+        assert f'name="next" value="{path}"' in form.text
+        result = guest.post("/account/login", follow_redirects=False, data={
+            "csrf_token": guest.cookies["omni_portal_csrf"], "login": "creativeowner",
+            "password": "Strong-Password-2026", "next": path,
+        })
+        assert result.status_code == 303
+        assert result.headers["location"] == path
+        assert guest.get(path).status_code == 200
+        assert _workspace_login_target(path + "?next=https://bad.invalid") == ""
+    assert _workspace_login_target("/admin/fleet/unknown/passport/stars") == ""
+    assert _workspace_login_target("https://bad.invalid") == ""
+    assert TestClient(app).post(paths[1], follow_redirects=False).status_code == 401

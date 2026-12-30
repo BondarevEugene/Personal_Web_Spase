@@ -31,7 +31,7 @@ def test_quote():
 
 def test_isolated_profiles(db_ready, monkeypatch):  # noqa: F811
     guest = TestClient(app)
-    assert guest.get(FOOD, follow_redirects=False).status_code in (401, 303)
+    assert guest.get(FOOD, follow_redirects=False).status_code == 303
     client = finance(monkeypatch)
     assert client.get(FOOD).status_code == 403
     with session_factory()() as db:
