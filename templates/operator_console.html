@@ -7,6 +7,8 @@
   <title>{% block title %}OmniFactory · Рабочая панель{% endblock %}</title>
   <link rel="stylesheet" href="/studio-assets/operator-console.css?v=2">
   {% block assets %}{% endblock %}
+  <link rel="stylesheet" href="/studio-assets/operator-density.css?v=1">
+  <script defer src="/studio-assets/operator-density.js?v=1"></script>
 </head>
 <body class="ops">
 {% macro icon(name) %}
@@ -38,6 +40,7 @@
         {% elif section == 'support' and ticket %}<a href="/support/desk">Поддержка</a><span aria-hidden="true">/</span><span aria-current="page">Обращение</span>
         {% else %}<span aria-current="page">{{ label }}</span>{% endif %}
       </nav>
+      <button class="ops-density-toggle" type="button" aria-label="Плотность интерфейса" aria-pressed="false">↕ Компактно</button>
     </header>
     <nav class="ops-nav" aria-label="Рабочие разделы">
       {% for id, href, title in [('overview','/admin','Обзор'),('leads','/support/growth','Заявки'),('support','/support/desk','Поддержка'),('fleet','/admin/fleet','Боты'),('sites','/admin/sites','Сайты'),('finance','/admin/finance','Финансы'),('analytics','/admin/reports','Отчёты')] if id != 'finance' or finance_enabled %}
