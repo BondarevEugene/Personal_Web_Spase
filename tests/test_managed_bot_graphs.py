@@ -1,4 +1,6 @@
 """The same graph draft is used for preview and the real support reply adapter."""
+import csv
+import io
 import json
 import os
 import re
@@ -36,7 +38,7 @@ def configure_bot(monkeypatch):
 
 def new_request(client, start):
     chat = 123456789
-    for step, value in enumerate((telegram_service.TITLES["service"], "+380502222222",
+    for step, value in enumerate((telegram_service.BUTTON_TITLES["service"], "+380502222222",
                                   "test@example.org", "Тестовая заявка поддержки")):
         result = telegram_message(client, value, start + step, cid=chat)
         assert result.status_code == 200, result.text
@@ -88,6 +90,40 @@ def test_own_graph_releases_after_explicit_publish_and_rolls_back_without_duplic
     assert "принята." in new_request(bot, 20)
     with session_factory()() as db:
         assert len(list(db.scalars(select(GrowthLead)))) == 3
+
+        leads = list(db.scalars(select(GrowthLead)))
+        assert all(lead.topic == telegram_service.TITLES["service"] for lead in leads)
+        ident = leads[0].id
+    # Follow the actual bot-generated lead into the operator's CRM, then into
+    # the same management report and CSV an owner downloads. No external calls.
+    assert owner.get(f"/support/growth?lead={ident}").status_code == 200
+    assert owner.post(f"/support/growth/{ident}/status", follow_redirects=False, data={
+        "csrf_token": owner.cookies["omni_portal_csrf"], "status": "qualified", "expected_status": "new",
+    }).status_code == 303
+    with session_factory()() as db:
+        assert db.get(GrowthLead, ident).status == "qualified"
+
+    report = owner.get("/admin/reports", params={"kind": "management"})
+    assert report.status_code == 200 and "Заявки с Telegram-кейсом" in report.text
+    export = owner.get("/admin/reports/export/csv", params={"kind": "management"})
+    assert export.status_code == 200 and export.headers["cache-control"] == "private, no-store"
+    rows = list(csv.DictReader(io.StringIO(export.content.decode("utf-8-sig")), delimiter=";"))
+
+    def values(table):
+        grouped = {}
+        for row in rows:
+            if row["Таблица"] == table:
+                grouped.setdefault(row["Строка"], {})[row["Поле"]] = row["Значение"]
+        return list(grouped.values())
+
+    channels = values("Каналы и зарегистрированная история CRM")
+    assert {"Показатель": "Заявки с Telegram-кейсом", "Количество": "3"} in channels
+    assert {"Показатель": "События CRM (все типы)", "Количество": "1"} in channels
+    cohort = values("Когорта заявок CRM: текущие этапы")
+    assert any("Квалифицирована" in row.values() and row["Период"] == "1" for row in cohort)
+    assert any("Новая" in row.values() and row["Период"] == "2" for row in cohort)
+    assert "test@example.org" not in export.text and "+380502222222" not in export.text
+    assert bot.get("/admin/reports/export/csv", params={"kind": "management"}).status_code == 401
 
 
 def test_observed_bots_cannot_become_writable_by_spoofing_a_key_and_validation_is_closed(

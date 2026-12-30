@@ -47,6 +47,11 @@ TITLES = {
     "idea": "Обсудить идею",
     "consult": "Необходима консультация",
 }
+# Keep the stored CRM topic stable. New keyboards use icons, old reply keyboards
+# send their original text and continue to route to the same intake branch.
+BUTTON_ICONS = {"service": "🛠️", "urgent": "🚨", "idea": "💡", "consult": "💬"}
+BUTTON_TITLES = {kind: title if title.startswith(BUTTON_ICONS[kind]) else f"{BUTTON_ICONS[kind]} {title}"
+                 for kind, title in TITLES.items()}
 CATEGORIES = {"service": "incident", "urgent": "incident", "idea": "change", "consult": "question"}
 
 
@@ -115,7 +120,7 @@ def linked_customer(db, chat):
 
 
 def menu(chat, recognized, text="Выберите, чем мы можем помочь."):
-    keys = [[{"text": title}] for kind, title in TITLES.items() if kind != "urgent" or recognized]
+    keys = [[{"text": title}] for kind, title in BUTTON_TITLES.items() if kind != "urgent" or recognized]
     return answer(chat, text, {"keyboard": keys, "resize_keyboard": True})
 
 
@@ -225,7 +230,7 @@ def handle_message(db, message, bot_id):
     reply = message.get("reply_to_message")
     if isinstance(reply, dict) and inbound_reply(db, chat, bot_id, value, reply.get("message_id"), user):
         return answer(chat, "Дополнение добавлено к заявке.")
-    kind = next((key for key, title in TITLES.items() if value == title), None)
+    kind = next((key for key, title in TITLES.items() if value in {title, BUTTON_TITLES[key]}), None)
     if value == "911":
         kind = "urgent"
     if kind:
