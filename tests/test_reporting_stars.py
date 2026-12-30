@@ -134,3 +134,35 @@ def test_stars_login_restores_exact_protected_page(db_ready, monkeypatch):  # no
     assert _workspace_login_target("/admin/fleet/unknown/passport/stars") == ""
     assert _workspace_login_target("https://bad.invalid") == ""
     assert TestClient(app).post(paths[1], follow_redirects=False).status_code == 401
+
+
+@pytest.mark.parametrize(("status", "code", "expected"), [
+    (401, 3, "IP сервера не разрешён"),
+    (412, 2, "Ключ неактивен"),
+    (403, 99, "Доступ запрещён"),
+    (429, 0, "nonce"),
+    (500, 5, "временно недоступен"),
+])
+def test_whitebit_diagnostics_are_bounded(monkeypatch, status, code, expected):
+    monkeypatch.setenv("OMNI_WHITEBIT_READ_KEY", "key")
+    monkeypatch.setenv("OMNI_WHITEBIT_READ_SECRET", "secret")
+    with httpx.Client(transport=httpx.MockTransport(
+        lambda _: httpx.Response(status, json={"code": code, "message": "SENSITIVE SERVER CONTENT"})
+    )) as client:
+        result = s.read_whitebit(client)
+    assert result["state"] == "unavailable"
+    assert expected in result["diagnostic"]
+    assert "SENSITIVE SERVER CONTENT" not in repr(result)
+    assert f"HTTP {status}" in result["diagnostic"]
+
+
+def test_whitebit_timeout_is_not_zero_balance(monkeypatch):
+    monkeypatch.setenv("OMNI_WHITEBIT_READ_KEY", "key")
+    monkeypatch.setenv("OMNI_WHITEBIT_READ_SECRET", "secret")
+    def fail(_):
+        raise httpx.ConnectTimeout("secret exception")
+    with httpx.Client(transport=httpx.MockTransport(fail)) as client:
+        result = s.read_whitebit(client)
+    assert result["state"] == "unavailable" and "balances" not in result
+    assert "Истекло время" in result["diagnostic"]
+    assert "secret" not in repr(result)
