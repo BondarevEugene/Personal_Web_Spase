@@ -65,6 +65,23 @@ def test_operator_density_real_pages(db_ready, monkeypatch):  # noqa: F811
                             assert page.locator("body").get_attribute("data-density") == "compact"
                             if page.locator(".ops-density-toggle").count():
                                 assert page.locator(".ops-density-toggle").is_visible()
+                        if page.locator("#ops-nav").count():
+                            nav = page.locator("#ops-nav")
+                            toggle = page.locator(".ops-nav-toggle")
+                            assert nav.is_visible() == (width >= 960)
+                            assert toggle.is_visible() == (width < 960)
+                            if width >= 960:
+                                assert 210 <= nav.evaluate("e => e.getBoundingClientRect().width") <= 240
+                                assert page.locator(".ops-main").evaluate("e => e.clientWidth") <= 1260
+                            else:
+                                toggle.click()
+                                assert nav.is_visible()
+                                assert toggle.get_attribute("aria-expanded") == "true"
+                                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                                assert nav.locator("a").first.evaluate("e => e.getBoundingClientRect().height") >= 44
+                                page.keyboard.press("Escape")
+                                assert not nav.is_visible()
+                                assert toggle.get_attribute("aria-expanded") == "false"
                         if width == 390 and page.locator(".rc-form input:not([type=hidden])").count():
                             assert page.locator(".rc-form input:not([type=hidden])").first.evaluate(
                                 "e => +parseFloat(getComputedStyle(e).fontSize)") >= 16
@@ -74,7 +91,7 @@ def test_operator_density_real_pages(db_ready, monkeypatch):  # noqa: F811
                 assert 22 <= h <= 30
                 compact_height = page.locator(".report-center").evaluate("e => e.offsetHeight")
                 if os.getenv("OMNI_DENSITY_PREVIEW"):
-                    page.screenshot(path="/tmp/omni_density_compact.png", full_page=True)
+                    page.screenshot(path="/tmp/omni_nav_desktop.png", full_page=True)
                 page.get_by_role("button", name="Плотность интерфейса").click()
                 assert page.locator("body").get_attribute("data-density") == "comfortable"
                 assert page.locator(".report-center").evaluate("e => e.offsetHeight") > compact_height
@@ -87,6 +104,10 @@ def test_operator_density_real_pages(db_ready, monkeypatch):  # noqa: F811
                     page.reload()
                     page.screenshot(path="/tmp/omni_density_before.png", full_page=True)
                     page.unroute("**/operator-density.css?*")
+                    page.set_viewport_size({"width":390,"height":844})
+                    page.reload()
+                    page.locator(".ops-nav-toggle").click()
+                    page.screenshot(path="/tmp/omni_nav_mobile.png")
         finally:
             server.should_exit = True
             thread.join(timeout=5)

@@ -270,6 +270,8 @@ def test_mobile_and_desktop_product_navigation(db_ready, monkeypatch):  # noqa: 
                     page = browser.new_page(viewport={"width": width, "height": 900})
                     page.context.add_cookies([{"name": k, "value": v, "url": origin} for k, v in admin.cookies.items()])
                     page.goto(origin + "/admin")
+                    if width < 960:
+                        page.locator(".ops-nav-toggle").click()
                     page.get_by_role("navigation", name="Рабочие разделы").get_by_role("link", name="Сайты").click()
                     page.get_by_role("link", name="Управление").first.click()
                     page.wait_for_url("**/admin/sites/gen-os")

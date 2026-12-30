@@ -175,6 +175,7 @@ def test_center_browser_mobile_desktop(db_ready, monkeypatch):  # noqa: F811
                 page=browser.new_page(viewport={"width":360,"height":780})
                 page.context.add_cookies([{"name":k,"value":v,"url":origin} for k,v in client.cookies.items()])
                 page.goto(origin+"/admin")
+                page.locator(".ops-nav-toggle").click()
                 page.get_by_role("link",name="Отчёты",exact=True).click()
                 page.wait_for_url("**/admin/reports")
                 assert page.get_by_role("heading",name="Центр отчётности").is_visible()

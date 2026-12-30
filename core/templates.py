@@ -18,6 +18,8 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
 
+from portal.operator_navigation import operator_nav_permissions
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 TEMPLATES_DIR = PROJECT_ROOT / "templates"
@@ -27,6 +29,7 @@ templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 templates.env.globals["PROJECT_NAME"] = "OMNIFACTORY"
 templates.env.globals["VERSION"] = "1.0.0"
 templates.env.globals["COMPANY"] = "OmniFactory"
+templates.env.globals["operator_nav_permissions"] = operator_nav_permissions
 
 
 def yes_no(value):
