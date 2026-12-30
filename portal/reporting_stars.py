@@ -103,6 +103,44 @@ def nonce():
         return _last_nonce
 
 
+class WhitebitReadError(Exception):
+    """Only structured, non-secret diagnostics leave the transport boundary."""
+
+    def __init__(self, status, code=None, json_body=False):
+        self.status = status
+        self.code = code if type(code) is int and 0 <= code <= 99999 else None
+        self.json_body = json_body
+        super().__init__("WhiteBIT read rejected")
+
+
+def whitebit_diagnostic(exc):
+    if isinstance(exc, WhitebitReadError):
+        status, code = exc.status, exc.code
+        if status == 401 and code == 3:
+            reason = "IP сервера не разрешён. Проверьте список IP и состояние ключа в WhiteBIT."
+        elif status == 412 and code == 2:
+            reason = "Ключ неактивен. Проверьте состояние ключа и причину его блокировки в WhiteBIT."
+        elif status == 401:
+            reason = "Авторизация отклонена. Проверьте пару ключей, активность и IP-ограничения."
+        elif status == 403:
+            reason = "Доступ запрещён. Проверьте разрешения двух методов чтения и ограничения сети."
+        elif status == 429:
+            reason = "Отклонён nonce или превышен лимит запросов. Не повторяйте запросы непрерывно."
+        elif status >= 500:
+            reason = "WhiteBIT временно недоступен. Повторите позже."
+        elif not exc.json_body:
+            reason = "Получен нештатный ответ шлюза. Проверьте доступность API из сети сервера."
+        else:
+            reason = "Биржа отклонила параметры запроса. Требуется проверка формата API."
+        suffix = f", код {code}" if code is not None else ""
+        return f"HTTP {status}{suffix}. {reason}"
+    if isinstance(exc, httpx.TimeoutException):
+        return "Истекло время ожидания ответа WhiteBIT."
+    if isinstance(exc, (httpx.RequestError, OSError)):
+        return "Не удалось установить соединение с WhiteBIT."
+    return "Ответ WhiteBIT не соответствует ожидаемому формату. Баланс не подтверждён."
+
+
 def wb_read(client, path, key, secret, **params):
     if path not in (BALANCE, HISTORY):
         raise ValueError("Only read endpoints are supported")
@@ -114,7 +152,26 @@ def wb_read(client, path, key, secret, **params):
         "X-TXC-PAYLOAD": payload.decode(),
         "X-TXC-SIGNATURE": hmac.new(secret.encode(), payload, hashlib.sha512).hexdigest(),
     }
-    return read_json(client, "POST", "https://whitebit.com" + path, headers=headers, content=body)
+    with client.stream("POST", "https://whitebit.com" + path, headers=headers, content=body) as response:
+        content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        raw = bytearray()
+        # Do not retain error bodies or print upstream messages.
+        for chunk in response.iter_bytes():
+            raw.extend(chunk)
+            if len(raw) > MAX_BYTES:
+                raise ValueError("Response too large")
+        if not response.is_success:
+            code = None
+            if content_type == "application/json":
+                try:
+                    error = json.loads(raw)
+                    code = error.get("code") if isinstance(error, dict) else None
+                except ValueError:
+                    pass
+            raise WhitebitReadError(response.status_code, code, content_type == "application/json")
+        if content_type != "application/json":
+            raise ValueError("Unexpected response format")
+        return json.loads(raw)
 
 
 def whitebit_configured():
@@ -153,11 +210,11 @@ def read_whitebit(client):
                 result["history"].extend(clean)
                 if response.get("total", 101) > len(rows):
                     result["history_errors"].append(f"{ticker}: показаны только первые 100 записей")
-            except (httpx.HTTPError, ValueError, TypeError, KeyError, OverflowError, OSError):
-                result["history_errors"].append(f"{ticker}: история недоступна")
+            except (WhitebitReadError, httpx.HTTPError, ValueError, TypeError, KeyError, OverflowError, OSError) as exc:
+                result["history_errors"].append(f"{ticker}: {whitebit_diagnostic(exc)}")
         result["history"].sort(key=lambda x: x["date"], reverse=True)
-    except (httpx.HTTPError, ValueError, TypeError, KeyError, OverflowError, OSError):
-        pass
+    except (WhitebitReadError, httpx.HTTPError, ValueError, TypeError, KeyError, OverflowError, OSError) as exc:
+        result["diagnostic"] = whitebit_diagnostic(exc)
     return result
 
 
