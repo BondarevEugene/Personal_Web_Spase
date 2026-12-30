@@ -14,9 +14,11 @@ def test_operator_access_denied_without_allowlist(monkeypatch):
         support_admin, "current_customer",
         lambda request, db: SimpleNamespace(id="tenant-owner", role="owner"),
     )
+    request = SimpleNamespace(state=SimpleNamespace())
     with pytest.raises(HTTPException) as error:
-        support_admin.require_operator(None, object())
+        support_admin.require_operator(request, object())
     assert error.value.status_code == 403
+    assert not hasattr(request.state, "omni_navigation_operator")
 
 
 def test_operator_access_granted_by_exact_id_not_role(monkeypatch):
@@ -26,8 +28,10 @@ def test_operator_access_granted_by_exact_id_not_role(monkeypatch):
         support_admin, "current_customer",
         lambda request, db: SimpleNamespace(id="staff-123", role="member"),
     )
-    operator = support_admin.require_operator(None, object())
+    request = SimpleNamespace(state=SimpleNamespace())
+    operator = support_admin.require_operator(request, object())
     assert operator.id == "staff-123"
+    assert request.state.omni_navigation_operator is operator
 
 
 def test_status_workflow_uses_whitelisted_transitions():

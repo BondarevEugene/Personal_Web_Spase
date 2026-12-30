@@ -27,7 +27,14 @@ def test_public_cloud_offer_has_five_distinct_flow_diagrams_and_official_docs():
             "docs.railway.com", "docs.cloud.google.com", "docs.aws.amazon.com",
             "learn.microsoft.com", "render.com",
         }
-    assert "/admin/" not in response.text
+    # The global public footer intentionally links to the protected bot API docs.
+    # All other admin links and operator resource data remain absent.
+    assert "/admin/" not in response.text.replace('href="/admin/bots/api"', '')
+    assert 'href="/admin/bots/api"' in response.text
+    protected = CLIENT.get("/admin/bots/api", follow_redirects=False)
+    assert protected.status_code in {401, 303}
+    if protected.status_code == 303:
+        assert protected.headers["location"] == "/account/login?next=/admin/bots/api"
 
 
 def test_public_cloud_offer_is_discoverable_and_assets_resolve(monkeypatch):
