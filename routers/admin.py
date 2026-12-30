@@ -246,7 +246,7 @@ def bot_fleet(request: Request, page: int = 1, q: str = ""):
         bot_statuses=BOT_SIGNALS, direct=direct, studio=studio, studio_ready=all(studio_support_settings()),
         food_monitor=direct, numerologics_monitor=monitoring,
         food_graph=FOOD_MENU, food_graph_ready=food_graph_ready, food_active=active, food_receipt=receipt,
-        finance_enabled=finance_enabled,
+        finance_enabled=finance_enabled, stars_owner=is_nexus_owner(operator) and finance_enabled,
     )
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Robots-Tag"] = "noindex"
@@ -272,6 +272,7 @@ def owned_bot_passport(request: Request, bot_key: str):
         username=identity["binding"].username, support_ready=all(studio_support_settings()) if not food else False,
         telemetry=passports.food_telemetry() if food else None,
         statuses=BOT_SIGNALS, finance_enabled=operator.id.lower() in finance_operator_ids(),
+        stars_owner=is_nexus_owner(operator) and operator.id.lower() in finance_operator_ids(),
     )
 
 

@@ -79,6 +79,7 @@ from portal.reporting_routes import router as reporting_router
 from portal.reporting_bank_routes import router as reporting_bank_router
 from portal.reporting_treasury_routes import router as reporting_treasury_router
 from portal.reporting_stars_routes import router as reporting_stars_router
+from portal.reporting_bot_stars_routes import router as reporting_bot_stars_router
 from portal.reporting_order_economics_routes import router as reporting_order_economics_router
 from portal.reporting_order_quality_routes import router as reporting_order_quality_router
 from portal.reporting_railway_routes import router as reporting_railway_router
@@ -146,6 +147,7 @@ app.include_router(reporting_router)
 app.include_router(reporting_bank_router)
 app.include_router(reporting_treasury_router)
 app.include_router(reporting_stars_router)
+app.include_router(reporting_bot_stars_router)
 app.include_router(reporting_order_economics_router)
 app.include_router(reporting_order_quality_router)
 app.include_router(reporting_railway_router)

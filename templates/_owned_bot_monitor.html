@@ -17,10 +17,10 @@
         {{ food_monitor.status if food_monitor else 'Прямой сигнал не настроен' }}
       </p>
       <p>Последний сигнал: <span data-monitor-field="food-last">{{ food_monitor.heartbeat_utc if food_monitor and food_monitor.heartbeat_utc else '—' }}</span></p>
-      <a href="/admin/fleet/food_porn/passport">Паспорт и сводка Food_Porn ↗</a>
+      <a href="/admin/fleet/food_porn/passport">Паспорт и сводка Food_Porn ↗</a>{% if stars_owner %}<p><a href="/admin/fleet/food_porn/passport/stars">⭐ Stars и конвертация ↗</a></p>{% endif %}
     </article>
     <article class="own-bot-monitor-card">
-      <h3>NumerologicsBot</h3>
+      <h3>NumerologicsBot</h3>{% if stars_owner %}<p><a href="/admin/fleet/numerologicsbot/passport/stars">⭐ Stars и конвертация ↗</a></p>{% endif %}
       <p class="monitor-state" data-monitor-field="numerologics-status" data-state="{{ numerologics_monitor.state }}">{{ numerologics_monitor.status }}</p>
       <p>Последний сигнал: <span data-monitor-field="numerologics-last">{{ numerologics_monitor.last_seen or '—' }}</span></p>
       <div data-monitor-counts{% if numerologics_monitor.pdf_delivered is none %} hidden{% endif %}>

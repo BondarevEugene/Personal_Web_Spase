@@ -5,7 +5,13 @@ from fastapi.responses import HTMLResponse
 from portal.db import session_factory
 from portal.nexus import is_nexus_owner
 from portal.reporting_bank_routes import HEADERS, access
-from portal.reporting_stars import RATE_USD, decimal, estimate, read
+from portal.reporting_stars import (
+    RATE_USD,
+    decimal,
+    estimate,
+    read,
+    whitebit_configured,
+)
 from portal.routes import form_page
 
 PATH = "/admin/reports/stars"
@@ -44,6 +50,6 @@ def page(request: Request, refresh: str = "", usd_uah: str = ""):
             bot["estimated_uah"] = estimate(bot["balance"], rate) if rate is not None else None
     response = form_page(request, "report_stars.html", user=user, finance_enabled=True,
                          path=PATH, bots=bots, exchange=exchange, rate=rate,
-                         rate_usd=RATE_USD, error=error, refreshed=bool(refresh))
+                         rate_usd=RATE_USD, error=error, refreshed=bool(refresh), whitebit_configured=whitebit_configured())
     response.headers.update(HEADERS)
     return response

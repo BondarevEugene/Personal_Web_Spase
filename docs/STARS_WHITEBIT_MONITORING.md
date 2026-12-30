@@ -30,3 +30,13 @@ WhiteBIT: настройте отдельный API-ключ на whitebit.com/s
 Документация: https://core.telegram.org/bots/api#getmystarbalance ;
 https://docs.whitebit.com/api-reference/account-wallet/get-deposit-withdraw-history ;
 https://docs.whitebit.com/api-reference/authentication .
+
+## Кабинет конкретного бота
+
+Bot Fleet → карточка Food_Porn или NumerologicsBot → Stars и конвертация.
+Каждый бот имеет отдельный сохранённый сценарий (USD/XTR, USD/UAH, процентная
+и фиксированная комиссия, целевой остаток). Выбранная карточка читает только
+свой подписанный источник; общий баланс WhiteBIT не отображается в карточке.
+Отсутствующая комиссия не принимается за нулевую. Не смешиваем баланс,
+расчётную оценку, подтверждённые выводы и банковскую выручку. Нажатие
+«Сохранить параметры» сохраняет только допущения, не инициирует операций.
