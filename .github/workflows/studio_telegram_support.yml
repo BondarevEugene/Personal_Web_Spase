@@ -9,6 +9,8 @@ on:
       - "portal/migrations/**"
       - "server.py"
       - "tests/test_studio_telegram_support.py"
+      - "tests/test_portal_support_operator.py"
+      - "tests/test_portal_support_surface.py"
       - ".github/workflows/studio_telegram_support.yml"
 permissions:
   contents: read
