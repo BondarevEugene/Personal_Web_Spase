@@ -117,6 +117,11 @@ def wb_read(client, path, key, secret, **params):
     return read_json(client, "POST", "https://whitebit.com" + path, headers=headers, content=body)
 
 
+def whitebit_configured():
+    return bool(os.getenv("OMNI_WHITEBIT_READ_KEY", "").strip() and
+                os.getenv("OMNI_WHITEBIT_READ_SECRET", "").strip())
+
+
 def read_whitebit(client):
     key = os.getenv("OMNI_WHITEBIT_READ_KEY", "").strip()
     secret = os.getenv("OMNI_WHITEBIT_READ_SECRET", "").strip()

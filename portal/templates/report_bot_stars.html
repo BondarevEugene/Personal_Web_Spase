@@ -1,0 +1,30 @@
+{% extends "operator_console.html" %}
+{% block section_key %}fleet{% endblock %}
+{% block title %}Stars · {{ bot.title }} · OmniFactory{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/report-center.css?v=4">{% endblock %}
+{% block content %}
+<div class="report-center">
+<header class="rc-head"><div><p class="rc-kicker">OMNIFACTORY / BOT TREASURY · {{ bot.title }}</p><h1>⭐ {{ bot.title }} · Stars</h1><p>Поступления выбранного бота, сценарии конвертации и финансовый контроль.</p></div><span class="rc-badge">Только чтение и расчёты</span></header>
+<nav class="rc-links"><a href="/admin/fleet">← Все боты</a>{% if bot.id == 'food_porn' %}<a href="/admin/fleet/food_porn/passport">Паспорт бота ↗</a>{% endif %}<a href="/admin/finance?bot={{ bot.id }}">Финансы бота ↗</a><a href="/admin/reports/stars">Общая интеграция WhiteBIT ↗</a><a href="/admin/analytics">Учётный реестр ↗</a></nav>
+<section class="rc-filter"><h2>01 / Параметры конвертации</h2><p>Хранятся в OmniFactory для этого бота. Это сценарные параметры: не настройки фактического вывода или банковские реквизиты.</p>
+<form method="post" action="{{ path }}" class="rc-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<label>Награда USD / Star<input name="reward_usd" inputmode="decimal" value="{{ settings.reward_usd }}" required maxlength="24"></label>
+<label>Курс USD / UAH<input name="usd_uah" inputmode="decimal" value="{{ settings.usd_uah if settings.usd_uah is not none else '' }}" maxlength="24"></label>
+<label>Суммарная оценка комиссии, %<input name="fee_pct" inputmode="decimal" value="{{ settings.fee_pct if settings.fee_pct is not none else '' }}" maxlength="24"></label>
+<label>Фиксированные расходы, грн<input name="fixed_uah" inputmode="decimal" value="{{ settings.fixed_uah if settings.fixed_uah is not none else '' }}" maxlength="24"></label>
+<label>Целевой остаток, Stars<input name="target_stars" inputmode="numeric" value="{{ settings.target_stars if settings.target_stars is not none else '' }}" maxlength="24"></label>
+<button>💾 Сохранить параметры</button></form>
+<p class="rc-note">Пустая комиссия означает «неизвестна», ноль — подтверждённое допущение об отсутствии. Цель накопления не означает минимальный лимит Telegram. Никакой автоматический обмен не запускается.</p>
+{% if settings.updated_at %}<small>Сохранено: {{ settings.updated_at }} UTC</small>{% endif %}</section>
+<section class="rc-flow"><h2>02 / Расчёт конвертации</h2><form method="get" action="{{ path }}" class="rc-form"><label>Stars для оценки<input name="amount" inputmode="decimal" maxlength="24" value="{{ stars if stars is not none else '' }}" placeholder="Или получить остаток"></label><button type="submit">🧮 Рассчитать</button><button type="submit" name="refresh" value="1">🔄 Получить баланс</button></form>
+{% if scenario %}<div class="rc-kpis"><article><span>Оценка до комиссий, UAH</span><strong>{{ scenario.gross }}</strong></article><article><span>Оценка расходов, UAH</span><strong>{{ scenario.fee if scenario.fee is not none else '—' }}</strong></article><article><span>Остаток до налогов, UAH</span><strong>{{ scenario.net if scenario.net is not none else '—' }}</strong></article></div>{% else %}<p>Для расчёта укажите Stars и курс.</p>{% endif %}
+</section>
+<section class="rc-flow"><h2>03 / Факты Telegram</h2>{% if observed.state == 'ok' %}
+<div class="rc-kpis"><article><span>Остаток бота</span><strong>{{ observed.balance }} ⭐</strong><small>{{ observed.generated }}</small></article><article><span>Цель накопления</span><strong>{{ settings.target_stars if settings.target_stars is not none else '—' }}</strong><small>{% if settings.target_stars is not none %}{{ 'Достигнута' if observed.balance >= settings.target_stars else 'Не достигнута' }}{% endif %}</small></article></div>
+<div class="rc-scroll"><table><thead><tr><th>Дата UTC</th><th>Направление</th><th>Stars</th><th>Тип</th><th>Статус</th><th>Проверить после</th><th>Идентификатор</th></tr></thead><tbody>{% for r in observed.transactions %}<tr><td>{{ r.date }}</td><td>{{ '+' if r.direction == 'in' else '−' }}</td><td>{{ r.amount }}</td><td>{{ r.kind }}</td><td>{{ r.state or '—' }}</td><td>{{ r.earliest_review.date() if r.earliest_review else '—' }}</td><td>{{ r.id }}</td></tr>{% endfor %}</tbody></table></div>
+{% if observed.truncated %}<p>История ограничена 100 операциями.</p>{% endif %}
+{% elif observed.state == 'not_configured' %}<p class="rc-empty">Адаптер Stars этого бота ещё не подключён.</p>{% elif observed.state == 'unavailable' %}<p class="rc-empty">Подтверждённые данные сейчас недоступны.</p>{% else %}<p class="rc-empty">Нажмите «Получить баланс» для просмотра.</p>{% endif %}</section>
+<section class="rc-delivery"><div><h2>04 / Интеграция и учёт</h2><p>WhiteBIT подключается один раз в OmniFactory. Биржевой баланс не приписывается выбранному боту. Фактические гривневые поступления сверяются с выпиской, налоги фиксируются в общем реестре. Оценки Stars не проводятся как банковские деньги.</p></div><div class="rc-buttons"><a href="/admin/reports/stars">WhiteBIT ↗</a><a href="/admin/reports/bank-reconciliation">Сверка ↗</a></div></section>
+</div>
+{% endblock %}
