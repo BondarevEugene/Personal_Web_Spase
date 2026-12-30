@@ -202,3 +202,42 @@ def test_performance_mobile_desktop(db_ready, monkeypatch):  # noqa: F811
         finally:
             server.should_exit=True
             thread.join(5)
+
+
+def test_existing_food_campaign_gets_one_tracked_link_without_new_finance_direction(db_ready, monkeypatch):  # noqa: F811
+    from portal.marketing_campaigns import FOOD_DESTINATION, MarketingDailyClick
+
+    monkeypatch.setattr(pm,"read_reports",reports)
+    client=finance(monkeypatch)
+    path=PATH+"/food-link"
+    data={"code":CAMPAIGN,"csrf_token":csrf(client,PATH)}
+    assert client.post(path,data={"code":CAMPAIGN}).status_code==403
+    assert client.post(path,data={**data,"code":"AAAAAAAAAAAAAAAA"}).status_code==409
+    assert client.post(path,data=data,follow_redirects=False).status_code==303
+    assert client.post(path,data=data,follow_redirects=False).status_code==303
+    with session_factory()() as db:
+        rows=db.scalars(select(MarketingCampaign).where(MarketingCampaign.destination==FOOD_DESTINATION)).all()
+        assert len(rows)==1
+        campaign=rows[0]
+        assert campaign.direction=="ads:food:"+CAMPAIGN
+        link=campaign.tracking_url
+        cid=campaign.id
+    guest=TestClient(app)
+    url="/go/"+cid
+    assert guest.head(url,follow_redirects=False).status_code==303
+    for _ in range(2):
+        response=guest.get(url,follow_redirects=False)
+        assert response.status_code==303
+        assert response.headers["location"]=="https://t.me/MenuDishesForLove_bot?start=adv_"+CAMPAIGN
+        assert response.headers["cache-control"]=="no-store"
+    with session_factory()() as db:
+        clicks=db.scalars(select(MarketingDailyClick).where(MarketingDailyClick.campaign_id==cid)).all()
+        assert len(clicks)==1 and clicks[0].count==2
+    result=client.get(PATH)
+    assert result.status_code==200 and link in result.text
+    assert "Запросы короткой ссылки: <b>2</b>" in result.text
+    assert link not in client.get("/support/growth/campaigns").text
+    monkeypatch.setattr(pm,"read_reports",lambda *_:[pm.SourceResult("food_porn","unavailable"),
+                                                   pm.SourceResult("numerology","unsupported")])
+    assert link in client.get(PATH).text
+    assert client.post(path,data={**data,"csrf_token":csrf(client,PATH)}).status_code==409

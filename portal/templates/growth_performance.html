@@ -10,6 +10,7 @@
     <nav class="tabs" aria-label="Маркетинг"><a href="/support/growth">Заявки</a><a href="/support/growth/campaigns">Кампании студии</a><a href="/support/growth/performance" aria-current="page">Продукты</a><a href="/admin/analytics">Финансовый реестр</a></nav>
     <p>Единая панель: реальные события продуктов, проверенные оплаты и фактические рекламные расходы. Без клиентских данных и автоматического управления рекламным бюджетом.</p>
   </header>
+  {% if food_link %}<p class="notice" role="status">Короткая ссылка Food_Porn готова. Публикация вручную.</p>{% endif %}
   {% if created %}<p class="notice" role="status">Кампания Numerology создана. Ссылка готова к копированию; публикация вручную.</p>{% endif %}
   <section class="ops-module">
     <div class="marketing-period"><strong>{{ first }} – {{ today }} · Киев · включая сегодня</strong><nav class="tabs" aria-label="Период">{% for value in ('7','30','90') %}<a href="?days={{ value }}"{% if days == value %} aria-current="page"{% endif %}>{{ value }} дней</a>{% endfor %}</nav></div>
@@ -54,19 +55,36 @@
       <label>Формат<select name="medium">{% for value in mediums %}<option value="{{ value }}">{{ value }}</option>{% endfor %}</select></label>
       <label>Код для команды<input name="slug" required minlength="3" maxlength="50" pattern="[a-z0-9][a-z0-9_-]{2,49}" placeholder="portrait-january"></label><button type="submit">Создать ссылку Numerology</button>
     </form>{% elif at_limit %}<p>Достигнут лимит зарегистрированных кампаний.</p>{% else %}<p class="perf-state warn">Источник регистрации ещё не подтвердил поддержку кампаний. Создание в интерфейсе недоступно.</p>{% endif %}
-    <p>Food_Porn: создавайте кампанию в существующей Mini CRM. Синхронизированные метки и ссылки автоматически появятся ниже при доступности источника.</p>
+    <p>Food_Porn: создавайте кампанию в существующей Mini CRM. Синхронизированные метки автоматически появятся ниже. Для действующей кампании создайте короткую ссылку с агрегированным счётчиком; она сохранит исходный код запуска бота.</p>
   </section>
   <section class="ops-module">
     <h2>Кампании продуктов</h2>
     {% for card in cards %}{% set m=card.metrics %}{% set c=card.campaign %}
     <article class="marketing-card perf-card">
-      <header><div><small>{{ products[card.product] }} · {{ channels[m.channel] if m else channels[c.source] }}</small><h3>{{ c.label if c else offerings[m.offering] }}</h3><small>{{ c.slug if c else m.code }}{% if card.product == "numerology" and not c %} · Не зарегистрировано в OmniFactory{% endif %}{% if m and m.archived %} · Архив{% endif %}</small></div><b>{{ m.paid_orders if m else '—' }} оплат</b></header>
+      <header><div><small>{{ products[card.product] }} · {{ channels[m.channel] if m else channels.get(c.source, "Food_Porn") }}</small><h3>{{ c.label if c else offerings[m.offering] }}</h3><small>{{ c.slug if c else m.code }}{% if card.product == "numerology" and not c %} · Не зарегистрировано в OmniFactory{% endif %}{% if m and m.archived %} · Архив{% endif %}</small></div><b>{{ m.paid_orders if m else '—' }} оплат</b></header>
       {% if m %}<div class="marketing-stages"><div><span>Запуски / регистрации</span><strong>{{ m.starts }}</strong></div><div><span>«Создать»</span><strong>{{ m.actions if m.actions is not none else '—' }}</strong></div><div><span>Заказы</span><strong>{{ m.orders }}</strong></div><div><span>Оплаты</span><strong>{{ m.paid_orders }}</strong></div></div>
       <p>Подтверждённые поступления: {% for amount in card.gross %}<b>{{ amount.amount }} {{ amount.currency }}</b>{% else %}—{% endfor %}</p>
       {% else %}<p class="marketing-note">Для этой метки пока нет полученной записи источника; это не нулевая конверсия.</p>{% endif %}
-      {% if card.clicks is not none %}<p>Запросы короткой ссылки: <b>{{ card.clicks }}</b> (не уникальные). Прямые UTM-переходы сюда не входят.</p>{% endif %}
+      {% if m and card.clicks is not none %}
+      {% set maximum = ([card.clicks, m.starts, m.actions or 0, m.orders, m.paid_orders]|max) or 1 %}
+      <div class="perf-chart" aria-label="Наблюдаемые потоки за период">
+        {% for label,value in [('Запросы ссылки',card.clicks),('Запуски / регистрации',m.starts),('Создать',m.actions),('Заказы',m.orders),('Оплаты',m.paid_orders)] %}
+        {% if value is not none %}<div><span>{{ label }}</span><meter min="0" max="{{ maximum }}" value="{{ value }}"></meter><b>{{ value }}</b></div>{% endif %}
+        {% endfor %}
+      </div>
+      <p class="marketing-note">Показатели за один период, но не единая когорта посетителей; возможны повторения и прямые входы. Проценты конверсии не вычисляются из этих несопоставимых потоков.</p>
+      {% endif %}
+      <p><strong>Следующая проверка:</strong> {{ card.next_check }}</p>
+      {% if card.clicks is not none %}<p>Запросы короткой ссылки: <b>{{ card.clicks }}</b> (не уникальные). Прямые переходы к боту или по UTM сюда не входят.</p>{% endif %}
+      {% if card.product == 'food_porn' and m and not m.archived and not c %}
+      <form method="post" action="/support/growth/performance/food-link">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="code" value="{{ m.code }}">
+        <button type="submit">Создать отслеживаемую ссылку Food_Porn</button>
+      </form>
+      {% endif %}
       {% if card.link %}<label>Ссылка кампании<input aria-label="Ссылка кампании" readonly value="{{ card.link }}"></label>{% endif %}
-      {% if c %}<details><summary>Прямая ссылка Numerology</summary><input readonly value="{{ c.url }}" aria-label="Прямая ссылка Numerology"></details>{% endif %}
+      {% if c %}<details><summary>Прямая ссылка без счётчика</summary><input readonly value="{{ c.url }}" aria-label="Прямая ссылка без счётчика"></details>{% endif %}
       <div class="marketing-finance"><h4>Рекламная эффективность</h4>
         <label>Код направления в финансовом реестре<input readonly value="{{ card.code }}" aria-label="Код направления"></label>
         {% for f in card.costs %}<dl><div><dt>{{ f.book }} · {{ f.currency }}</dt><dd>{{ f.spend }}</dd></div><div><dt>Расход на оплаченный заказ</dt><dd>{{ f.cpa or '—' }}</dd></div><div><dt>Валовой ROAS (поступления / расход)</dt><dd>{{ (f.roas + '×') if f.roas is not none else '—' }}</dd></div><div><dt>CAC новых покупателей</dt><dd>{{ f.cac or '—' }}</dd></div></dl>{% else %}<p>Фактический рекламный расход не привязан.</p>{% endfor %}

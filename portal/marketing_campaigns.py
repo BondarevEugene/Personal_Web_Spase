@@ -33,6 +33,10 @@ STAGES = ("new", "review", "contacted", "qualified", "won", "lost")
 TARGETS = {"/studio": "OmniFactory · заявка", **{path: label for path, label in PUBLIC_SOURCES.items()
                                                    if path != "/demo/blueprint"}}
 NUMEROLOGY_DESTINATION = "numerology-register"
+FOOD_DESTINATION = "food-porn-bot"
+FOOD_TRACKED_SOURCE = "food_porn"
+FOOD_TRACKED_MEDIUM = "tracked"
+FOOD_BOT_URL = "https://t.me/MenuDishesForLove_bot"
 NUMEROLOGY_REGISTER = "https://numerologyportal-production.up.railway.app/register"
 LIMIT = 200
 KYIV = ZoneInfo("Europe/Kyiv")
@@ -58,15 +62,22 @@ class MarketingCampaign(Base):
     @property
     def direction(self):
         # A stable, unique accounting direction; never parse free-form notes.
+        if self.destination == FOOD_DESTINATION:
+            return "ads:food:" + self.slug
         return "ads:" + self.id
 
     @property
     def product_campaign_code(self):
         # Stable opaque signup link; no account identifier or client data.
+        if self.destination == FOOD_DESTINATION:
+            return self.slug
         return self.source + "--num-" + self.id.replace("-", "")[:16]
 
     @property
     def landing_path(self):
+        if self.destination == FOOD_DESTINATION:
+            # Only validated registered Food campaign keys are written here.
+            return FOOD_BOT_URL + "?" + urlencode({"start": "adv_" + self.slug})
         if self.destination == NUMEROLOGY_DESTINATION:
             return NUMEROLOGY_REGISTER + "?" + urlencode({
                 "utm_source": self.source, "utm_campaign": self.product_campaign_code.split("--", 1)[1],
@@ -77,7 +88,7 @@ class MarketingCampaign(Base):
 
     @property
     def url(self):
-        return self.landing_path if self.destination == NUMEROLOGY_DESTINATION else "https://omnifactory.up.railway.app" + self.landing_path
+        return self.landing_path if self.destination in {NUMEROLOGY_DESTINATION, FOOD_DESTINATION} else "https://omnifactory.up.railway.app" + self.landing_path
 
     @property
     def tracking_url(self):
