@@ -65,3 +65,6 @@
   .ops .ops-nav:not([hidden]) { animation: ops-menu-reveal 160ms ease-out; }
   @keyframes ops-menu-reveal { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
 }
+
+/* Delegated read-only profiles have no mutation controls; the server independently denies writes. */
+.ops-read-only form[method="post"], .ops-read-only form[method="POST"] { display: none !important; }

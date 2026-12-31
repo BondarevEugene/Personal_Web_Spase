@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 
 from portal import product_marketing
 from portal.accounting_register import money
-from portal.bot_finance import finance_operator_ids
+from portal.bot_finance import finance_allowed
 from portal.db import session_factory
 from portal.marketing_campaigns import (
     FOOD_DESTINATION,
@@ -45,7 +45,7 @@ def campaign_page(request: Request, days: Literal["7", "30", "90"] = "30", saved
     first, today, start, end = period(datetime.now(UTC), int(days))
     with session_factory()() as db:
         operator = require_operator_page(request, db)
-        finance = operator.id.lower() in finance_operator_ids()
+        finance = finance_allowed(request, operator)
         campaigns = db.scalars(select(MarketingCampaign).where(MarketingCampaign.destination.in_(TARGETS)).order_by(MarketingCampaign.created_at.desc())).all()
         summary, counts, unattributed, more = lead_aggregate(db, start, end)
         spend = financial_rows(db, campaigns, first, today) if finance else {}
@@ -144,7 +144,7 @@ def performance_page(request: Request, days: Literal["7", "30", "90"] = "30", cr
     # waiting for a remote service. Finance access controls all receipt metrics.
     with session_factory()() as db:
         operator = require_operator_page(request, db)
-        if operator.id.lower() not in finance_operator_ids():
+        if not finance_allowed(request, operator):
             raise HTTPException(403, "Доступ только финансовой роли")
         operator_id = operator.id
     reports = product_marketing.read_reports(first, today)
@@ -152,7 +152,7 @@ def performance_page(request: Request, days: Literal["7", "30", "90"] = "30", cr
     with session_factory()() as db:
         # Recheck role/session after reads.
         operator = require_operator_page(request, db)
-        if operator.id != operator_id or operator.id.lower() not in finance_operator_ids():
+        if operator.id != operator_id or not finance_allowed(request, operator):
             raise HTTPException(403, "Доступ только финансовой роли")
         registry = db.scalars(select(MarketingCampaign).order_by(MarketingCampaign.created_at.desc())).all()
         studio = [c for c in registry if c.destination in TARGETS]
@@ -215,7 +215,7 @@ def register_product_campaign(request: Request, csrf_token: str = Form(""),
         raise HTTPException(422, "Укажите название, канал, формат и латинский код кампании.")
     with session_factory()() as db:
         operator = require_operator(request, db)
-        if operator.id.lower() not in finance_operator_ids():
+        if not finance_allowed(request, operator):
             raise HTTPException(403, "Доступ только финансовой роли")
         operator_id = operator.id
     first, today, _, _ = period(datetime.now(UTC), 7)
@@ -224,7 +224,7 @@ def register_product_campaign(request: Request, csrf_token: str = Form(""),
         raise HTTPException(409, "Источник Numerology не подтвердил поддержку кампаний")
     with session_factory()() as db:
         operator = require_operator(request, db)
-        if operator.id != operator_id or operator.id.lower() not in finance_operator_ids():
+        if operator.id != operator_id or not finance_allowed(request, operator):
             raise HTTPException(403, "Доступ только финансовой роли")
         if db.scalar(select(func.count()).select_from(MarketingCampaign)) >= LIMIT:
             raise HTTPException(409, "Лимит кампаний достигнут")
@@ -250,7 +250,7 @@ def register_food_tracking_link(request: Request, csrf_token: str = Form(""),
         raise HTTPException(422, "Некорректная метка Food_Porn")
     with session_factory()() as db:
         operator = require_operator(request, db)
-        if operator.id.lower() not in finance_operator_ids():
+        if not finance_allowed(request, operator):
             raise HTTPException(403, "Доступ только финансовой роли")
         operator_id = operator.id
     first,today,_,_=period(datetime.now(UTC),90)
@@ -263,7 +263,7 @@ def register_food_tracking_link(request: Request, csrf_token: str = Form(""),
         raise HTTPException(409, "Активная кампания не подтверждена Food_Porn")
     with session_factory()() as db:
         operator = require_operator(request, db)
-        if operator.id != operator_id or operator.id.lower() not in finance_operator_ids():
+        if operator.id != operator_id or not finance_allowed(request, operator):
             raise HTTPException(403, "Доступ только финансовой роли")
         existing = db.scalar(select(MarketingCampaign).where(
             MarketingCampaign.source==FOOD_TRACKED_SOURCE,

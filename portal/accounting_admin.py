@@ -34,7 +34,7 @@ from portal.accounting_register import (
 )
 from portal.accounting_sources import source_context, verified_payment
 from portal.bot_finance import (
-    finance_operator_ids,
+    finance_allowed,
     period_from_form,
     read_reports,
     source_configuration,
@@ -59,7 +59,7 @@ _UUID = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 
 def access(request, db):
     user = require_operator(request, db)
-    if user.id.lower() not in finance_operator_ids():
+    if not finance_allowed(request, user):
         raise HTTPException(403, "Требуется доступ к финансам")
     return user
 

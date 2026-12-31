@@ -108,6 +108,21 @@ def finance_operator_ids() -> set[str]:
     return role_ids("finance")
 
 
+def finance_allowed(request, user):
+    """Legacy finance access OR a specifically granted financial/marketing operation."""
+    if user.id.lower() in finance_operator_ids():
+        return True
+    from urllib.parse import parse_qs
+
+    from portal.rbac import grants_for, permitted, requirements
+
+    query = parse_qs(request.url.query, keep_blank_values=True)
+    req = requirements(request.method, request.url.path, query)
+    if req is None or not req[0] & {"finance", "accounting", "marketing"}:
+        return False
+    return permitted(grants_for(user.id), request.method, request.url.path, query)
+
+
 def source_configuration() -> tuple[Source, ...]:
     raw = os.getenv("OMNI_BOT_FINANCE_SOURCES", "").strip()
     if not raw:

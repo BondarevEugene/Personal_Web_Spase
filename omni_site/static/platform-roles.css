@@ -14,3 +14,7 @@
 .access-table time{white-space:nowrap}
 .access-table .ch-form{margin:0}
 @media(max-width:540px){.access-table th,.access-table td{padding:.45rem .3rem}.access-table table{font-size:.82rem}}
+.access-error {border: 1px solid #d98989; background: #321f29; padding: 1rem; margin: 1rem 0;}
+.access-console fieldset {border: 1px solid #385363; border-radius: .65rem; padding: .8rem;}
+.delegated-links {display:grid; grid-template-columns: repeat(auto-fit,minmax(min(240px,100%),1fr)); gap:.8rem; list-style:none;padding:0}
+.delegated-links a {display:block;border:1px solid #385363;border-radius:.6rem;padding:.9rem;}

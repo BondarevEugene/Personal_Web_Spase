@@ -2,29 +2,30 @@
 from alembic import context
 from sqlalchemy import create_engine, pool
 
-from portal.db import Base, migration_url
-import portal.models  # noqa: F401
 import omni_site.footer_store  # noqa: F401
-import portal.managed_web_observation  # noqa: F401
-import portal.mobile_releases  # noqa: F401
-import portal.control_mobile  # noqa: F401
-import portal.control_releases  # noqa: F401
-import portal.numerologics_monitor  # noqa: F401
-import portal.numerologics_pricing  # noqa: F401
-import portal.cloud_hub  # noqa: F401
-import portal.client_cloud_access  # noqa: F401
-import portal.platform_roles  # noqa: F401
-import portal.managed_bot_graphs  # noqa: F401
-import portal.accounting_register  # noqa: F401
-import portal.reporting_treasury  # noqa: F401
-import portal.stars_settings  # noqa: F401
-import portal.marketing_campaigns  # noqa: F401
-import portal.fleet_direct  # noqa: F401
-import portal.bot_control_store  # noqa: F401
-import portal.project_finance  # noqa: F401
-import portal.project_github  # noqa: F401
-import portal.project_team  # noqa: F401
+import portal.accounting_register
+import portal.bot_control_store
+import portal.client_cloud_access
+import portal.cloud_hub
+import portal.control_mobile
+import portal.control_releases
+import portal.fleet_direct
+import portal.managed_bot_graphs
+import portal.managed_web_observation
+import portal.marketing_campaigns
+import portal.mobile_releases
+import portal.models
+import portal.numerologics_monitor
+import portal.numerologics_pricing
+import portal.platform_roles
+import portal.project_finance
+import portal.project_github
+import portal.project_team
+import portal.rbac
+import portal.reporting_treasury
+import portal.stars_settings
 import portal.telegram_service_models  # noqa: F401
+from portal.db import Base, migration_url
 
 target_metadata = Base.metadata
 

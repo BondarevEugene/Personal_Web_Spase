@@ -22,6 +22,7 @@ from portal.models import (
     utcnow,
 )
 from portal.platform_roles import role_ids
+from portal.rbac import grants_for, request_allowed
 from portal.routes import (
     _SUPPORT_STATUS,
     WORKSPACE_LOGIN_TARGETS,
@@ -56,7 +57,10 @@ def require_operator(request: Request, db) -> Customer:
     if user is None:
         raise HTTPException(status_code=401, detail="Sign in to OmniFactory")
     if user.id.lower() not in operator_ids():
-        raise HTTPException(status_code=403, detail="Operator access required")
+        grants = grants_for(user.id)
+        if not grants or not request_allowed(grants, request):
+            raise HTTPException(status_code=403, detail="Недостаточно прав для этого раздела или действия")
+        request.state.omni_delegated_grants = grants
     request.state.omni_navigation_operator = user
     return user
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import secrets
 from datetime import timedelta
+from typing import Annotated
 from urllib.parse import urlencode
 from uuid import UUID
 
@@ -32,6 +33,14 @@ from portal.platform_roles import (
     RegistrationInvite,
     config_ids,
     role_ids,
+)
+from portal.rbac import (
+    OPERATIONS,
+    PROFILES,
+    SCOPES,
+    DelegatedGrant,
+    grants_for,
+    valid_grant,
 )
 from portal.routes import _USERNAME, create_login, current_customer, form_page
 from portal.security import hash_password, secure_request, token_hash, verify_csrf
@@ -87,7 +96,7 @@ def _render(request, name, **kwargs):
 def _center_page(request, user, db, **result):
     writable = user.id.lower() in config_ids("role_admin")
     roles = {key: role_ids(key) for key in ROLE_INFO}
-    assignments, invites, events = [], [], []
+    assignments, invites, events, delegated, accounts = [], [], [], [], []
     if writable:
         ids = set().union(*roles.values())
         if ids:
@@ -95,7 +104,17 @@ def _center_page(request, user, db, **result):
                 (key, key not in EDITABLE or customer.id.lower() in config_ids(key))
                 for key in ROLE_INFO if customer.id.lower() in roles[key]
             ]) for customer in db.scalars(select(Customer).where(Customer.id.in_(ids)).order_by(Customer.username))]
+        delegated = db.execute(select(DelegatedGrant, Customer.username).join(
+            Customer, Customer.id == DelegatedGrant.user_id).order_by(Customer.username, DelegatedGrant.role,
+            DelegatedGrant.product)).all()
+        accounts = db.scalars(select(Customer.username).where(Customer.is_active.is_(True))
+                              .order_by(Customer.username).limit(200)).all()
         invites = list(db.scalars(select(RegistrationInvite).order_by(RegistrationInvite.issued_at.desc()).limit(30)))
+        events = list(db.scalars(select(PlatformRoleEvent).order_by(PlatformRoleEvent.occurred_at.desc()).limit(30)))
+    own_delegated = grants_for(user.id)
+    audit_read = any(role in {"auditor", "director"} and scope == "all" and valid_grant(role, scope, ops)
+                     for role, scope, ops in own_delegated)
+    if audit_read and not writable:
         events = list(db.scalars(select(PlatformRoleEvent).order_by(PlatformRoleEvent.occurred_at.desc()).limit(30)))
     actors = {person.id: person.username for person in db.scalars(
         select(Customer).where(Customer.id.in_({event.actor_id for event in events})),
@@ -103,7 +122,10 @@ def _center_page(request, user, db, **result):
     return _render(request, "admin_platform_roles.html", user=user, writable=writable, roles=ROLE_INFO,
                    own=[key for key in roles if user.id.lower() in roles[key]], assignments=assignments,
                    invites=invites, events=events, actors=actors, now=utcnow(), editable=sorted(EDITABLE),
-                   identity_admin=is_nexus_owner(user), mail_ready=invite_mail.ready(), finance_enabled=user.id.lower() in finance_operator_ids(), **result)
+                   identity_admin=is_nexus_owner(user), mail_ready=invite_mail.ready(),
+                   finance_enabled=user.id.lower() in finance_operator_ids(), profiles=PROFILES,
+                   scopes=SCOPES, operations=OPERATIONS, delegated=delegated,
+                   own_delegated=own_delegated, audit_read=audit_read, accounts=accounts, **result)
 
 
 @router.get(CENTER, response_class=HTMLResponse)
@@ -126,9 +148,14 @@ def change_role(
             raise HTTPException(422, "Выберите доступную роль и действие")
         target = db.scalar(select(Customer).where(Customer.username == username.strip().lower()).with_for_update())
         if not target or not target.is_active:
-            raise HTTPException(404, "Активный аккаунт с таким логином не найден")
+            return _assignment_error(request, db, actor,
+                "Аккаунт ещё не зарегистрирован или отключён. Сначала создайте приглашение и дождитесь регистрации.", 404)
         if role == "support" and target.id.lower() in config_ids("role_admin") and action == "revoke":
             raise HTTPException(409, "Нельзя снять базовый доступ у закреплённого администратора ролей")
+        if action == "grant" and role == "support" and db.scalar(select(DelegatedGrant.user_id).where(
+            DelegatedGrant.user_id == target.id, DelegatedGrant.role == "director")):
+            return _assignment_error(request, db, actor,
+                "Операционный директор работает только на просмотр. Сначала отзовите эту роль.", 409)
         stored = db.get(PlatformRole, (target.id, role))
         configured = target.id.lower() in config_ids(role)
         if action == "revoke" and configured:
@@ -143,6 +170,66 @@ def change_role(
     return RedirectResponse(CENTER, status_code=303, headers=HEADERS)
 
 
+def _assignment_error(request, db, actor, message, status):
+    # Preserve API status and show the correction in the actual admin page.
+    response = _center_page(request, actor, db, assignment_error=message)
+    response.status_code = status
+    return response
+
+
+@router.post(CENTER + "/delegated")
+def delegated_assignment(
+    request: Request, csrf_token: str = Form(..., max_length=200),
+    username: str = Form(..., max_length=32), role: str = Form(..., max_length=24),
+    product: str = Form(..., max_length=24), operations: Annotated[list[str] | None, Form()] = None,
+    action: str = Form(..., max_length=8),
+):
+    with session_factory()() as db:
+        actor = _changes(request, db, csrf_token)
+        operations = operations or []
+        if (role not in PROFILES or product not in SCOPES or action not in {"grant", "revoke"}
+                or len(operations) > 5 or (action == "grant" and not valid_grant(role, product, operations))):
+            return _assignment_error(request, db, actor, "Недопустимая роль, область или набор операций.", 422)
+        target = db.scalar(select(Customer).where(Customer.username == username.strip().lower()).with_for_update())
+        if not target or not target.is_active:
+            return _assignment_error(request, db, actor,
+                "Аккаунт ещё не зарегистрирован или отключён. Сначала создайте приглашение.", 404)
+        if action == "grant" and role == "director":
+            if target.id.lower() in role_ids("support") or target.id.lower() in config_ids("role_admin"):
+                return _assignment_error(request, db, actor,
+                    "У аккаунта уже есть широкие права. Сначала отзовите прежнюю роль оператора, иначе режим только просмотра невозможен.", 409)
+            other = list(db.scalars(select(DelegatedGrant).where(DelegatedGrant.user_id == target.id)))
+            if any(set(grant.operations.split(",")) - {"read"} for grant in other):
+                return _assignment_error(request, db, actor,
+                    "У аккаунта есть права изменения или выгрузки. Сначала отзовите эти назначения.", 409)
+        if (action == "grant" and set(operations) - {"read"} and db.scalar(select(DelegatedGrant.user_id).where(
+                DelegatedGrant.user_id == target.id, DelegatedGrant.role == "director"))):
+            return _assignment_error(request, db, actor,
+                    "Операционный директор назначен в режиме только чтения. Сначала отзовите эту роль.", 409)
+        current = db.get(DelegatedGrant, (target.id, role, product))
+        # Directed changes are independent of legacy roles and cannot elevate
+        # a user to owner, role administrator or technical credential holder.
+        audit_base = f"{role}:{dict(all='all', food_porn='food', numerologicsbot='num', web_factory='web', **{'gen-os': 'gen'})[product]}"
+        audit_ops = {"read": "r", "create": "c", "edit": "e", "remove": "d", "export": "x"}
+        if action == "grant":
+            value = ",".join(sorted(set(operations)))
+            audit_role = audit_base + ":" + "".join(audit_ops[op] for op in sorted(set(operations)))
+            if current is None:
+                db.add(DelegatedGrant(user_id=target.id, role=role, product=product, operations=value))
+            elif current.operations != value:
+                current.operations = value
+            else:
+                return RedirectResponse(CENTER + "#delegated", status_code=303, headers=HEADERS)
+            _event(db, actor.id, target.username, "rbac_grant", audit_role)
+        elif current is not None:
+            audit_role = audit_base + ":" + "".join(audit_ops[op] for op in current.operations.split(",")
+                                                      if op in audit_ops)
+            db.delete(current)
+            _event(db, actor.id, target.username, "rbac_revoke", audit_role)
+        _commit(db)
+    return RedirectResponse(CENTER + "#delegated", status_code=303, headers=HEADERS)
+
+
 @router.post(CENTER + "/invites")
 def create_invite(
     request: Request, csrf_token: str = Form(..., max_length=200), username: str = Form(..., max_length=32),
@@ -153,9 +240,9 @@ def create_invite(
         user = _changes(request, db, csrf_token)
         login, email, name, company = username.strip().lower(), email.strip().lower(), name.strip(), organization.strip()
         if not _USERNAME.fullmatch(login) or not INVITE_EMAIL.fullmatch(email) or min(len(name), len(company)) < 2:
-            raise HTTPException(422, "Проверьте логин, email, имя и компанию")
+            return _assignment_error(request, db, user, "Проверьте логин, email, имя и компанию.", 422)
         if db.scalar(select(Customer.id).where(or_(Customer.email == email, Customer.username == login))):
-            raise HTTPException(409, "Такой логин или email уже принадлежит существующему аккаунту")
+            return _assignment_error(request, db, user, "Такой логин или email уже принадлежит существующему аккаунту. Назначьте роль существующему пользователю.", 409)
         now = utcnow()
         db.execute(update(RegistrationInvite).where(
             or_(RegistrationInvite.pending_login == login, RegistrationInvite.pending_email == email),

@@ -11,6 +11,7 @@
 <h1>{{ t("Рабочий кабинет") }}</h1>
 <p class="account-dashboard-lede">{{ t("Здравствуйте,") }} <strong>{{ user.display_name }}</strong> {{ t("· Организация") }} <strong>{{ org.name }}</strong> {{ t("· Аккаунт") }} <strong>{{ user.username }}</strong> {{ t("· Роль") }} <strong>{{ user.role }}</strong></p>
 {% if success %}<p class="account-success" role="status">{{ t("Настройки сохранены.") }}</p>{% endif %}
+{% if delegated_access %}<p><a class="button button-line" href="/admin">Панель управления OmniFactory ↗</a></p>{% endif %}
 {% if nexus_available %}
 <p><a class="button button-line" href="/account/nexus">◈ Nexus</a></p>
 {% endif %}
