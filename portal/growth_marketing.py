@@ -14,6 +14,9 @@ from portal.accounting_register import money
 from portal.bot_finance import finance_operator_ids
 from portal.db import session_factory
 from portal.marketing_campaigns import (
+    FOOD_DESTINATION,
+    FOOD_TRACKED_MEDIUM,
+    FOOD_TRACKED_SOURCE,
     KYIV,
     LIMIT,
     MEDIUMS,
@@ -100,7 +103,7 @@ def campaign_redirect(request: Request, campaign_id: str):
         raise HTTPException(404)
     with session_factory()() as db:
         campaign = db.get(MarketingCampaign, campaign_id)
-        if campaign is None or campaign.destination not in {*TARGETS, NUMEROLOGY_DESTINATION}:
+        if campaign is None or campaign.destination not in {*TARGETS, NUMEROLOGY_DESTINATION, FOOD_DESTINATION}:
             raise HTTPException(404)
         target = campaign.landing_path
         if request.method == "GET":
@@ -114,8 +117,28 @@ def campaign_redirect(request: Request, campaign_id: str):
 PERFORMANCE_PATH = "/support/growth/performance"
 
 
+def campaign_next_check(card):
+    """Prioritize investigation, never infer a causal conversion from counts."""
+    metrics=card["metrics"]
+    if metrics is None:
+        return "Проверьте обмен данными с продуктом: фактические показатели неизвестны."
+    if metrics.archived:
+        return "Архивная кампания: сохраняйте отчёт, не распространяйте новую ссылку."
+    if card["clicks"] is None:
+        return "Подключите счётчик короткой ссылки, чтобы видеть запросы перед входом в продукт."
+    if not card["clicks"]:
+        return "Проверьте размещение короткой ссылки. Запросов за период ещё нет."
+    if not metrics.starts:
+        return "Проверьте переход из внешней ссылки в продукт и наличие правильной метки."
+    if not metrics.orders:
+        return "Проверьте понятность первого предложения и путь от знакомства до заказа."
+    if not metrics.paid_orders:
+        return "Проверьте доступность оплаты и незавершённые заказы; не увеличивайте расходы вслепую."
+    return "Сверьте подтверждённые поступления, реальные расходы и возвраты в одинаковой валюте."
+
+
 @router.get(PERFORMANCE_PATH, response_class=HTMLResponse)
-def performance_page(request: Request, days: Literal["7", "30", "90"] = "30", created: bool = False):
+def performance_page(request: Request, days: Literal["7", "30", "90"] = "30", created: bool = False, food_link: bool = False):
     first, today, start, end = period(datetime.now(UTC), int(days))
     # Authenticate before source requests, and do not hold a DB connection while
     # waiting for a remote service. Finance access controls all receipt metrics.
@@ -134,26 +157,29 @@ def performance_page(request: Request, days: Literal["7", "30", "90"] = "30", cr
         registry = db.scalars(select(MarketingCampaign).order_by(MarketingCampaign.created_at.desc())).all()
         studio = [c for c in registry if c.destination in TARGETS]
         numeric = [c for c in registry if c.destination == NUMEROLOGY_DESTINATION]
+        food = [c for c in registry if c.destination == FOOD_DESTINATION]
         _, lead_groups, _, _ = lead_aggregate(db, start, end)
         clicks = click_totals(db, first, today)
         by_code = {c.product_campaign_code: c for c in numeric}
+        food_by_code = {c.product_campaign_code: c for c in food}
         cards = []
         for result in reports:
             known = set()
             for metrics in result.report.campaigns if result.report else ():
-                registered = by_code.get(metrics.code) if result.product == "numerology" else None
+                registered = (by_code.get(metrics.code) if result.product == "numerology" else
+                              food_by_code.get(metrics.code) if result.product == "food_porn" else None)
                 known.add(metrics.code)
                 code = registered.direction if registered else product_marketing.direction(result.product, metrics.code)
-                link = registered.tracking_url if registered else (
+                link = registered.tracking_url if registered and not metrics.archived else (
                     f"https://t.me/MenuDishesForLove_bot?start=adv_{metrics.code}"
                     if result.product == "food_porn" and not metrics.archived else None)
                 cards.append({"product": result.product, "campaign": registered, "metrics": metrics,
                               "code": code, "link": link, "clicks": clicks.get(registered.id, 0) if registered else None,
                               "state": "ok"})
-            if result.product == "numerology":
-                for registered in numeric:
+            if result.product in {"numerology", "food_porn"}:
+                for registered in (numeric if result.product == "numerology" else food):
                     if registered.product_campaign_code not in known:
-                        cards.append({"product": "numerology", "campaign": registered, "metrics": None,
+                        cards.append({"product": result.product, "campaign": registered, "metrics": None,
                                       "code": registered.direction, "link": registered.tracking_url,
                                       "clicks": clicks.get(registered.id, 0), "state": result.state})
         ledger = product_marketing.accounting_rows(db, {c.direction for c in studio} | {c["code"] for c in cards},
@@ -161,6 +187,7 @@ def performance_page(request: Request, days: Literal["7", "30", "90"] = "30", cr
         for card in cards:
             card["costs"] = product_marketing.product_costs(ledger.get(card["code"], ()), card["metrics"])
             card["gross"] = product_marketing.money_list(card["metrics"].gross) if card["metrics"] else []
+            card["next_check"] = campaign_next_check(card)
         # Sales in the studio are recorded by explicit direction, not the lead status.
         studio_cards = [{"campaign": c, "metrics": lead_groups.get(c.key, empty_counts()),
                          "clicks": clicks.get(c.id, 0), "finance": product_marketing.studio_costs(ledger.get(c.direction, ()))}
@@ -168,7 +195,7 @@ def performance_page(request: Request, days: Literal["7", "30", "90"] = "30", cr
         numeric_ready = any(r.product == "numerology" and r.report is not None
                             and r.report.coverage == "existing_attribution" for r in reports)
         response = form_page(request, "growth_performance.html", user=operator, first=first, today=today, days=days,
-                             overview=overview, cards=cards, studio_cards=studio_cards, created=created,
+                             overview=overview, cards=cards, studio_cards=studio_cards, created=created, food_link=food_link,
                              can_create=numeric_ready and len(registry) < LIMIT,
                              numeric_ready=numeric_ready, at_limit=len(registry) >= LIMIT,
                              products=product_marketing.PRODUCTS, offerings=product_marketing.OFFERINGS,
@@ -209,3 +236,52 @@ def register_product_campaign(request: Request, csrf_token: str = Form(""),
             db.rollback()
             raise HTTPException(409, "Кампания с такими UTM уже существует") from None
     return RedirectResponse(PERFORMANCE_PATH + "?created=true", status_code=303)
+
+
+@router.post(PERFORMANCE_PATH + "/food-link")
+def register_food_tracking_link(request: Request, csrf_token: str = Form(""),
+                                code: str = Form("", max_length=16)):
+    """Bind a short link only to an existing, remotely verified campaign.
+    
+    Uses the existing finance direction; no new bot campaign or ad purchase.
+    """
+    verify_csrf(request, csrf_token)
+    if not product_marketing.FOOD_CODE.fullmatch(code):
+        raise HTTPException(422, "Некорректная метка Food_Porn")
+    with session_factory()() as db:
+        operator = require_operator(request, db)
+        if operator.id.lower() not in finance_operator_ids():
+            raise HTTPException(403, "Доступ только финансовой роли")
+        operator_id = operator.id
+    first,today,_,_=period(datetime.now(UTC),90)
+    campaigns = [campaign for result in product_marketing.read_reports(first,today)
+                 if result.product == "food_porn" and result.report
+                 and result.report.coverage == "existing_attribution"
+                 for campaign in result.report.campaigns
+                 if campaign.code == code and not campaign.archived]
+    if len(campaigns)!=1:
+        raise HTTPException(409, "Активная кампания не подтверждена Food_Porn")
+    with session_factory()() as db:
+        operator = require_operator(request, db)
+        if operator.id != operator_id or operator.id.lower() not in finance_operator_ids():
+            raise HTTPException(403, "Доступ только финансовой роли")
+        existing = db.scalar(select(MarketingCampaign).where(
+            MarketingCampaign.source==FOOD_TRACKED_SOURCE,
+            MarketingCampaign.medium==FOOD_TRACKED_MEDIUM,
+            MarketingCampaign.slug==code,
+        ))
+        if existing:
+            if existing.destination!=FOOD_DESTINATION:
+                raise HTTPException(409, "Метка занята")
+            return RedirectResponse(PERFORMANCE_PATH + "?food_link=true",status_code=303)
+        if db.scalar(select(func.count()).select_from(MarketingCampaign))>=LIMIT:
+            raise HTTPException(409, "Лимит кампаний достигнут")
+        db.add(MarketingCampaign(actor_id=operator_id,
+            label=f"Food_Porn · {campaigns[0].offering} · {code}",source=FOOD_TRACKED_SOURCE,
+            medium=FOOD_TRACKED_MEDIUM,slug=code,destination=FOOD_DESTINATION))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(409,"Ссылка уже создаётся; обновите страницу") from None
+    return RedirectResponse(PERFORMANCE_PATH + "?food_link=true",status_code=303)
