@@ -1,0 +1,13 @@
+{% extends "operator_console.html" %}
+{% block title %}Мой рабочий кабинет · OmniFactory{% endblock %}
+{% block section_key %}overview{% endblock %}
+{% block content %}
+<section class="ch-panel">
+  <p>OMNIFACTORY / МОЙ КАБИНЕТ</p>
+  <h1>Доступные разделы</h1>
+  <p>Здесь только разделы, разрешённые вашей ролью. Права проверяются на сервере при каждом запросе.</p>
+  {% if nav_access.read_only %}<p><strong>Режим просмотра.</strong> Изменять данные и настройки нельзя.</p>{% endif %}
+  <ul class="delegated-links">{% for url, title in links %}<li><a href="{{ url }}">{{ title }} ↗</a></li>{% endfor %}</ul>
+  <a href="/admin/roles">Мои роли и область доступа</a>
+</section>
+{% endblock %}

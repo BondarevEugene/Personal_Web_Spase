@@ -8,7 +8,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from portal.accounting_register import AccountingBook
-from portal.bot_finance import finance_operator_ids
+from portal.bot_finance import finance_allowed
 from portal.db import session_factory
 from portal.reporting_bank import (
     CURRENCIES,
@@ -35,7 +35,7 @@ HEADERS = {"Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "Var
 
 def access(request, db, *, page=False):
     user = require_operator_page(request, db) if page else require_operator(request, db)
-    if user.id.lower() not in finance_operator_ids():
+    if not finance_allowed(request, user):
         raise HTTPException(403, "Требуется финансовая роль", headers=HEADERS)
     return user
 

@@ -14,6 +14,7 @@ from portal import numerologics_monitor
 from portal import operator_attention as attention
 from portal.bot_finance import (
     PERIOD_OPTIONS,
+    finance_allowed,
     finance_operator_ids,
     period_from_form,
     read_reports,
@@ -48,6 +49,7 @@ from portal.models import (
     SupportTicket,
 )
 from portal.nexus import is_nexus_owner
+from portal.rbac import destinations
 from portal.security import issue_csrf, new_csrf_token, verify_csrf
 from portal.support_admin import operator_ids, require_operator, require_operator_page
 from portal.support_attention import support_reply_queue
@@ -71,6 +73,11 @@ def admin_center(request: Request, check_bots: bool = False):
     today = _queue_today()
     with session_factory()() as db:
         operator = require_operator(request, db)
+        delegated = getattr(request.state, "omni_delegated_grants", ())
+        if delegated:
+            response = render(request, "admin_delegated.html", links=destinations(delegated))
+            response.headers.update({"Cache-Control": "private, no-store", "X-Robots-Tag": "noindex"})
+            return response
         finance_enabled = operator.id.lower() in finance_operator_ids()
         metrics = {
             "Organizations": db.scalar(select(func.count()).select_from(Organization)),
@@ -170,7 +177,8 @@ def bot_finance(
 ):
     with session_factory()() as db:
         operator = require_operator(request, db)
-        if operator.id.lower() not in finance_operator_ids():
+        delegated = getattr(request.state, "omni_delegated_grants", ())
+        if not finance_allowed(request, operator):
             raise HTTPException(403, "Finance access required")
     try:
         period = period_from_form(bucket, year)
@@ -185,6 +193,8 @@ def bot_finance(
     if bot and not selected and not configuration_error:
         raise HTTPException(404, "Бот не подключён")
     results = read_reports(selected, period)
+    if bot and (delegated or operator.id.lower() not in finance_operator_ids()):
+        sources = selected
     response = render(
         request, "admin_finance.html", finance_enabled=True, period=period, period_options=PERIOD_OPTIONS,
         selected_period=f"{period.kind}-{period.index}", sources=sources, selected_bot=bot,

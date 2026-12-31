@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import select
 
 from portal.accounting_register import AccountingBook
-from portal.bot_finance import finance_operator_ids
+from portal.bot_finance import finance_allowed
 from portal.db import session_factory
 from portal.nexus import is_nexus_owner
 from portal.reporting_decisions import (
@@ -45,7 +45,7 @@ FINANCIAL = {"finance", "accounting"}
 
 def scope(request, db, kind, book_id, *, page):
     operator = require_operator_page(request, db) if page else require_operator(request, db)
-    finance = operator.id.lower() in finance_operator_ids()
+    finance = finance_allowed(request, operator)
     if not finance and (kind in FINANCIAL or book_id):
         raise HTTPException(403, "Требуется финансовая роль")
     book = None

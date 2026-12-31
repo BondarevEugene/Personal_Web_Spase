@@ -12,7 +12,7 @@ def test_operator_console_navigation_and_assets(db_ready, monkeypatch):  # noqa:
         assert 'aria-label="Рабочие разделы"' in response.text
         assert f'href="{path}" aria-current="page"' in response.text
         assert "operator-console.css?v=2" in response.text
-        assert "operator-navigation.css?v=1" in response.text
+        assert "operator-navigation.css?v=2" in response.text
         assert "operator-navigation.js?v=1" in response.text
         assert 'aria-controls="ops-nav"' in response.text
         assert "Ежедневная работа" in response.text

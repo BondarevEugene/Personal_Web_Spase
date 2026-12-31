@@ -9,10 +9,11 @@
   {% block assets %}{% endblock %}
   <link rel="stylesheet" href="/studio-assets/operator-density.css?v=1">
   <script defer src="/studio-assets/operator-density.js?v=1"></script>
-  <link rel="stylesheet" href="/studio-assets/operator-navigation.css?v=1">
+  <link rel="stylesheet" href="/studio-assets/operator-navigation.css?v=2">
   <script defer src="/studio-assets/operator-navigation.js?v=1"></script>
 </head>
-<body class="ops">
+{% set nav_access = operator_nav_permissions(request) if operator_nav_permissions is defined else {"finance": false, "owner": false} %}
+<body class="ops{% if nav_access.read_only %} ops-read-only{% endif %}">
 {% macro icon(name) %}
 <svg class="ops-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   {% if name == 'overview' %}<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>
@@ -34,7 +35,6 @@
 {% if path_now in ['/admin/analytics','/admin/reports/treasury','/admin/reports/bank-reconciliation'] %}{% set section = 'finance' %}{% endif %}
 {% if path_now.startswith('/admin/roles') %}{% set section = 'settings' %}{% endif %}
 {% set label = {'overview':'Главная','leads':'Заявки','support':'Поддержка','fleet':'Боты','sites':'Сайты и порталы','finance':'Финансы','analytics':'Отчёты','settings':'Роли и доступ'}[section] %}
-{% set nav_access = operator_nav_permissions(request) if operator_nav_permissions is defined else {"finance": false, "owner": false} %}
 {% set nav_finance = nav_access.finance or finance_enabled %}
 {% set nav_owner = nav_access.owner %}
 {% set ops_nav_groups = [
@@ -58,6 +58,12 @@
       <button class="ops-density-toggle" type="button" aria-label="Плотность интерфейса" aria-pressed="false">↕ Компактно</button>
     </header>
     <nav id="ops-nav" class="ops-nav" aria-label="Рабочие разделы">
+      {% if nav_access.restricted %}
+      <div class="ops-nav-group"><h2>Мои рабочие разделы</h2>
+        <a href="/admin" {% if path_now == '/admin' %}aria-current="page"{% endif %}>{{ icon('overview') }}<span>Главная</span></a>
+        {% for href, title in nav_access.links %}<a href="{{ href }}"{% if request.url.path == href %} aria-current="page"{% endif %}>{{ icon('arrow') }}<span>{{ title }}</span></a>{% endfor %}
+      </div>
+      {% else %}
       {% for group, entries in ops_nav_groups %}
       <div class="ops-nav-group">
         <h2>{{ group }}</h2>
@@ -73,6 +79,7 @@
         {% endfor %}
       </div>
       {% endfor %}
+      {% endif %}
       <div class="ops-nav-group ops-nav-personal">
         <h2>Настройки</h2>
         <a href="/admin/roles"{% if section == 'settings' %} aria-current="{{ 'page' if path_now == '/admin/roles' else 'location' }}"{% endif %}>{{ icon('lock') }}<span>Роли и доступ</span></a>

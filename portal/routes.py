@@ -41,6 +41,7 @@ from portal.nexus import NOTICE as NEXUS_NOTICE
 from portal.nexus import is_nexus_owner, run_protocol
 from portal.operator_navigation import operator_nav_permissions
 from portal.platform_roles import RegistrationInvite
+from portal.rbac import grants_for
 from portal.security import (
     SESSION_COOKIE,
     hash_password,
@@ -318,6 +319,7 @@ def account(request: Request):
                          },
                          support_statuses=_SUPPORT_STATUS,
                          nexus_available=is_nexus_owner(user),
+                         delegated_access=bool(grants_for(user.id)),
                          success=request.query_params.get("updated") == "1")
 
 

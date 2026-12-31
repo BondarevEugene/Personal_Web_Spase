@@ -1,7 +1,7 @@
 {% extends "operator_console.html" %}
 {% block title %}Роли и доступ · OmniFactory{% endblock %}
 {% block section_key %}overview{% endblock %}
-{% block assets %}<link rel="stylesheet" href="/studio-assets/cloud-hub.css?v=1"><link rel="stylesheet" href="/studio-assets/platform-roles.css?v=1">{% endblock %}
+{% block assets %}<link rel="stylesheet" href="/studio-assets/cloud-hub.css?v=1"><link rel="stylesheet" href="/studio-assets/platform-roles.css?v=2">{% endblock %}
 {% block content %}
 <div class="ch-shell access-console">
 <nav class="ch-tabs" aria-label="Управление доступом"><a href="/admin">Панель управления</a><span aria-current="page">Роли и доступ</span></nav>
@@ -9,13 +9,16 @@
 <p>Кто может работать с поддержкой, финансами и облаком клиентов. Роли кабинета клиента не дают доступа к панели управления.</p></header>
 <nav class="access-nav" aria-label="Разделы управления доступом">
 <a href="#matrix">Роли</a>
-{% if writable %}<a href="#assignments">Назначения</a><a href="#invitations">Приглашения</a><a href="#journal">Журнал</a>{% endif %}
+{% if writable %}<a href="#delegated">Матрица полномочий</a><a href="#assignments">Назначения (прежние роли)</a><a href="#invitations">Приглашения</a><a href="#journal">Журнал</a>{% endif %}
 {% if writable or identity_admin %}<a href="/account/security/operations">Безопасность аккаунтов ↗</a><a href="/admin/roles/technical">Технические аккаунты / API ↗</a>{% endif %}<a href="#my-access">Мой доступ</a>
 </nav>
+{% if assignment_error %}<section class="ch-panel access-error" role="alert"><strong>Не удалось выполнить действие.</strong><p>{{ assignment_error }}</p><a href="#invitations">Перейти к приглашениям</a> · <a href="#delegated">К назначению ролей</a></section>{% endif %}
 <section class="ch-panel" aria-labelledby="my-access">
 <h2 id="my-access">Мой доступ</h2>
 <dl class="access-identity"><div><dt>Логин</dt><dd>{{ user.username }}</dd></div><div><dt>ID аккаунта</dt><dd><code>{{ user.id }}</code></dd></div>
 <div><dt>Роли</dt><dd>{% for key in own %}<span class="ch-badge">{{ roles[key][0] }}</span> {% else %}Нет назначенных ролей{% endfor %}</dd></div></dl>
+{% if identity_admin %}<p><strong>Владелец платформы</strong> · права учредителя закреплены в конфигурации.</p>{% endif %}
+{% for role, product, ops in own_delegated if role in profiles %}<p><strong>{{ profiles[role].title }}</strong> · {{ scopes[product] }} · {% for op in operations if op in ops %}{{ operations[op] }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endfor %}
 {% if not writable %}<p>Назначать роли и создавать приглашения может только администратор доступа.</p>{% endif %}
 </section>
 <section class="ch-panel" aria-labelledby="matrix"><h2 id="matrix">Матрица доступа</h2>
@@ -24,11 +27,36 @@
 {% for key, value in roles.items() %}<tr><th scope="row">{{ value[0] }}</th><td>{{ value[1] }}</td>
 <td>{{ "Через панель" if key in editable else "Только в настройках" }}</td></tr>{% endfor %}
 </tbody></table></div></section>
+<section class="ch-panel" aria-labelledby="profile-matrix">
+<h2 id="profile-matrix">Профессиональные роли</h2>
+<p>Новые роли назначаются независимо; несколько назначений объединяются. Старые широкие роли продолжают действовать. Не выдавайте их пользователю, которому нужен только просмотр.</p>
+<div class="access-table" tabindex="0" role="region" aria-label="Матрица полномочий">
+<table><thead><tr><th>Роль</th><th>Назначение</th>{% for op, label in operations.items() %}<th>{{ label }}</th>{% endfor %}</tr></thead><tbody>
+{% for key, profile in profiles.items() %}<tr><th scope="row">{{ profile.title }}</th><td>{{ profile.description }}</td>{% for op in operations %}<td>{{ "✓" if op in profile.operations else "—" }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+<p>Владелец и администратор ролей — защищённые полномочия конфигурации. Секреты, управление доступом, конфигурация провайдеров и запуск денежных операций не делегируются этой матрицей.</p>
+</section>
 {% if writable %}
-<section class="ch-panel" aria-labelledby="assignments"><h2 id="assignments">Назначения</h2>
+<section class="ch-panel" aria-labelledby="delegated">
+<h2 id="delegated">Матрица полномочий · назначить роль</h2>
+<p>Выберите зарегистрированный аккаунт, роль, область и необходимые операции. В режиме просмотра отметьте только «Просмотр». Ограничения продукта действуют только на изолированных страницах, агрегированные данные других продуктов недоступны.</p>
+<datalist id="active-logins">{% for login in accounts %}<option value="{{ login }}">{% endfor %}</datalist>
+<form class="ch-form" action="/admin/roles/delegated" method="post">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<label>Логин существующего аккаунта<input name="username" maxlength="32" required list="active-logins" autocomplete="off"></label>
+<label>Профессиональная роль<select name="role">{% for key, profile in profiles.items() %}<option value="{{ key }}">{{ profile.title }}</option>{% endfor %}</select></label>
+<label>Область доступа<select name="product">{% for key, label in scopes.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+<fieldset><legend>Разрешённые операции</legend>{% for key,label in operations.items() %}<label class="ch-checkbox"><input type="checkbox" name="operations" value="{{ key }}"{% if key == 'read' %} checked{% endif %}> {{ label }}</label>{% endfor %}</fieldset>
+<button type="submit" name="action" value="grant" class="ch-primary">Выдать профессиональную роль</button>
+</form>
+<div class="access-table" tabindex="0" role="region" aria-label="Делегированные полномочия"><table><thead><tr><th>Пользователь</th><th>Роль</th><th>Область</th><th>Операции</th><th>Действие</th></tr></thead><tbody>
+{% for grant, login in delegated if grant.role in profiles %}<tr><th scope="row">{{ login }}</th><td>{{ profiles[grant.role].title }}</td><td>{{ scopes[grant.product] }}</td><td>{% for key in operations if key in grant.operations.split(',') %}{{ operations[key] }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+<td><form method="post" action="/admin/roles/delegated" class="ch-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="username" value="{{ login }}"><input type="hidden" name="role" value="{{ grant.role }}"><input type="hidden" name="product" value="{{ grant.product }}"><button name="action" value="revoke">Отозвать</button></form></td></tr>
+{% else %}<tr><td colspan="5">Нет делегированных назначений.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="ch-panel" aria-labelledby="assignments"><h2 id="assignments">Прежние широкие роли</h2><p>Совместимость с прежними доступами. Для новых сотрудников предпочтительны профессиональные роли выше.</p>
 <form class="ch-form ch-inline" action="/admin/roles/assignment" method="post">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-<label>Логин существующего аккаунта<input name="username" maxlength="32" required autocomplete="off"></label>
+<label>Логин существующего аккаунта<input name="username" maxlength="32" required list="active-logins" autocomplete="off"></label>
 <label>Роль<select name="role">{% for key in editable %}<option value="{{ key }}">{{ roles[key][0] }}</option>{% endfor %}</select></label>
 <button type="submit" name="action" value="grant">Выдать роль</button>
 </form>
@@ -45,7 +73,7 @@
 </section>
 <section class="ch-panel" aria-labelledby="invitations">
 <h2 id="invitations">Приглашения</h2>
-<p>Логин и email задаются заранее. Приглашение действует сутки, создаёт обычный аккаунт и не выдаёт ролей админки.</p>
+<p>Логин и email задаются заранее. Приглашение действует сутки и создаёт обычный аккаунт. После принятия ссылки выберите зарегистрированный логин в матрице полномочий.</p>
 {% if invite_link %}
 <div class="ch-resource"><h3>Приглашение создано</h3><p role="status">{{ invite_status }}</p>
 <label class="ch-form">Одноразовая ссылка<input readonly value="{{ invite_link }}"></label>
@@ -72,14 +100,16 @@
 {% else %}—{% endif %}</td></tr>{% else %}<tr><td colspan="4">Нет приглашений.</td></tr>{% endfor %}
 </tbody></table></div>
 </section>
+{% endif %}
+{% if writable or audit_read %}
 <section class="ch-panel" aria-labelledby="journal"><h2 id="journal">Журнал</h2>
-{% set labels = {'grant':'Роль выдана','revoke':'Роль отозвана','invite':'Приглашение создано','mail':'Письмо принято почтовым сервером','cancel':'Приглашение отозвано','accepted':'Новый аккаунт зарегистрирован'} %}
+{% set labels = {'grant':'Роль выдана','revoke':'Роль отозвана','invite':'Приглашение создано','mail':'Письмо принято почтовым сервером','cancel':'Приглашение отозвано','accepted':'Новый аккаунт зарегистрирован','rbac_grant':'Выданы профессиональные полномочия','rbac_revoke':'Профессиональные полномочия отозваны'} %}
 <div class="access-table" tabindex="0" role="region" aria-label="Журнал изменений">
 <table><thead><tr><th scope="col">Дата (UTC)</th><th scope="col">Кто</th><th scope="col">Событие</th><th scope="col">Аккаунт</th><th scope="col">Роль</th></tr></thead><tbody>
 {% for event in events %}
 <tr><td><time datetime="{{ event.occurred_at.strftime('%Y-%m-%dT%H:%MZ') }}">{{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }}</time></td>
 <td>{{ actors.get(event.actor_id, "Аккаунт недоступен") }}</td><td>{{ labels.get(event.action, event.action) }}</td><td>{{ event.subject }}</td>
-<td>{{ roles[event.role][0] if event.role else "—" }}</td></tr>
+<td>{% if event.role in roles %}{{ roles[event.role][0] }}{% elif ':' in event.role %}{% set fields = event.role.split(':') %}{{ profiles[fields[0]].title if fields[0] in profiles else fields[0] }} · {{ {'all':'Все продукты','food':'Food_Porn','num':'Numerology','web':'Web Factory','gen':'GEN-OS'}.get(fields[1], fields[1]) }}{% if fields|length == 3 %} · {% for op, letter in [('read','r'),('create','c'),('edit','e'),('remove','d'),('export','x')] if letter in fields[2] %}{{ operations[op] }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}{% else %}{{ event.role or '—' }}{% endif %}</td></tr>
 {% else %}<tr><td colspan="5">Записей ещё нет.</td></tr>{% endfor %}
 </tbody></table></div>
 </section>
