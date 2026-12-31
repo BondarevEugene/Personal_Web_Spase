@@ -86,7 +86,7 @@ def telegram_notification_payload(chat_id: str) -> dict:
         "text": "OmniFactory · Новая заявка",
         "link_preview_options": {"is_disabled": True},
         "reply_markup": {
-            "inline_keyboard": [[{"text": "Открыть в CRM", "url": _GROWTH_INBOX}]],
+            "inline_keyboard": [[{"text": "📋 Открыть в CRM", "url": _GROWTH_INBOX}]],
         },
     }
 

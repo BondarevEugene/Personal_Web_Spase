@@ -242,3 +242,17 @@ def test_read_transport_uses_fixed_telegram_host_and_read_methods(monkeypatch):
         ("api.telegram.org", 4), ("GET", f"/bot{token}/getMe"), "closed",
         ("api.telegram.org", 4), ("GET", f"/bot{token}/getWebhookInfo"), "closed",
     ]
+
+
+def test_semantic_support_keys_and_legacy_text_continue_same_intake(desk):
+    client, _sessions, _ = desk
+    cid=76543210
+    result=post(client,"/start",1,cid=cid)
+    keys=[button["text"] for row in result.json()["reply_markup"]["keyboard"] for button in row]
+    assert keys == list(service.BUTTON_TITLES.values())
+    assert [title.split()[0] for title in keys] == ["🛠️","🚨","💡","💬"]
+    assert "телефона" in post(client,service.BUTTON_TITLES["idea"],2,cid=cid).json()["text"]
+    # A reply keyboard left on a user's phone before the update stays valid.
+    assert "телефона" in post(client,service.TITLES["consult"],3,cid=cid).json()["text"]
+    guest=post(client,"/start",1,cid=77777777)
+    assert service.BUTTON_TITLES["urgent"] not in [b["text"] for row in guest.json()["reply_markup"]["keyboard"] for b in row]

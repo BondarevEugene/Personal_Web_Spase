@@ -119,7 +119,7 @@ def test_studio_lead_persists_even_when_notification_is_unavailable(
             "link_preview_options": {"is_disabled": True},
             "reply_markup": {
                 "inline_keyboard": [[{
-                    "text": "Открыть в CRM",
+                    "text": "📋 Открыть в CRM",
                     "url": "https://omnifactory.up.railway.app/support/growth",
                 }]],
             },
